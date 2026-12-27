@@ -336,10 +336,17 @@ def choose_listen_endpoint(scope='lan'):
     return '127.0.0.1', '127.0.0.1', 'local'
 
 
-def pick_free_port(host):
+def _probe_bind(host, port):
+    '''探测端口可绑定性。必须带 SO_REUSEADDR（与 Node 服务端 listen 一致）：
+    刚停止的服务端留下的 TIME-WAIT 旧连接不算占用，否则每次重开都会顺延端口。'''
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind((host, 0))
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
         return sock.getsockname()[1]
+
+
+def pick_free_port(host):
+    return _probe_bind(host, 0)
 
 
 DEFAULT_COLLAB_PORT = 5810  # TeXWerk 默认端口；作为共享基准端口保持稳定 origin
@@ -356,12 +363,37 @@ def pick_stable_port(host, base_port=DEFAULT_COLLAB_PORT, max_tries=PORT_PROBE_S
     '''
     for port in range(int(base_port), int(base_port) + max(1, int(max_tries))):
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-                sock.bind((host, port))
-                return port
+            _probe_bind(host, port)
+            return port
         except OSError:
             continue
     return pick_free_port(host)
+
+
+def normalize_fixed_port(value):
+    '''把偏好值归一成 0（自动）或 1024–65535 的严格固定端口；非法值安全回 0。'''
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    port = int(value)
+    if 1024 <= port <= 65535:
+        return port
+    return 0
+
+
+def resolve_share_port(host, configured_port=0):
+    '''解析共享端口：0 走顺序探测；固定端口空闲才用，被占时报错绝不静默偏移。
+
+    静默顺延端口会让协作者收藏的 ``http://host:port/`` 指向另一台服务或打不开，
+    所以固定端口模式下端口冲突必须显式失败（port_in_use:<port>）。
+    '''
+    fixed = normalize_fixed_port(configured_port)
+    if not fixed:
+        return pick_stable_port(host)
+    try:
+        _probe_bind(host, fixed)
+    except OSError as error:
+        raise TexwerkError('port_in_use:' + str(fixed)) from error
+    return fixed
 
 
 def _popen_kwargs():
@@ -376,7 +408,8 @@ def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
                      project_id, ns_dir, bind_host, port, gitconfig=None,
                      external_compile=False, control_token=None,
                      compiler_label='NeoSetzer',
-                     agent_bridge_url=None, agent_bridge_token=None):
+                     agent_bridge_url=None, agent_bridge_token=None,
+                     extra_projects=None):
     '''构造外层 bwrap 参数（纯函数，便于单元测试断言安全边界）。
 
     注意顺序：先铺最小 tmpfs 根与系统目录，再 bind 宿主临时目录 ns_dir，
@@ -405,6 +438,13 @@ def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
         '--ro-bind', texwerk_real, texwerk_real,
         '--bind', project_real, os.path.join(ns_dir, 'root', project_id),
     ]
+    # 额外共享的项目各自 bind 到 <ns_dir>/root/<project_id> 一级目录（原目录直写），
+    # TeXWerk 会把 rootDir 下每个一级目录自动识别为一个项目并列入项目选择页。
+    for extra_id, extra_real in (extra_projects or []):
+        extra_id = clean_project_id(extra_id)
+        if extra_id != project_id and extra_real:
+            argv += ['--bind', extra_real,
+                     os.path.join(ns_dir, 'root', extra_id)]
     if gitconfig and os.path.isfile(gitconfig):
         argv += ['--ro-bind', os.path.realpath(gitconfig),
                  os.path.join(ns_dir, 'home', '.gitconfig')]
@@ -490,9 +530,16 @@ def project_web_url(base_url, project_id, file_path=None, user_name=None):
     return url
 
 
-class TexwerkServer(object):
-    '''单个项目的 TeXWerk 服务端子进程（包装在外层 bwrap 中）。
+def share_root_url(base_url):
+    '''对外分享的根地址（不带 ?project=）：打开 TeXWerk 项目选择页，列出全部共享项目。'''
+    return base_url.rstrip('/') + '/'
 
+
+class TexwerkServer(object):
+    '''托管共享项目的 TeXWerk 服务端子进程（包装在外层 bwrap 中）。
+
+    主项目为 self.project_dir（本机桥接/宿主编译所在项目）；extra_projects 中的
+    其它项目以一级子目录形式一同挂载到 <ns_dir>/root/ 下供 WebUI 项目页列出。
     start() 与 stop() 都应在工作线程调用；start() 内部会阻塞直到收到
     main.ts 输出的 `{"status":"serving", ...}` JSON 或超时/失败。
     '''
@@ -500,13 +547,16 @@ class TexwerkServer(object):
     def __init__(self, texwerk_dir, project_dir, project_id=None,
                  node_path='', share_scope='lan', external_compile=False,
                  compiler_label='NeoSetzer',
-                 agent_bridge_url=None, agent_bridge_token=None):
+                 agent_bridge_url=None, agent_bridge_token=None,
+                 share_port=0, extra_projects=None):
         self.texwerk_dir = os.path.realpath(os.path.expanduser(texwerk_dir or ''))
         self.project_dir = os.path.realpath(os.path.expanduser(project_dir or ''))
         self.project_id = clean_project_id(
             project_id or os.path.basename(self.project_dir.rstrip('/')) or 'project')
         self.node_path = node_path or ''
         self.share_scope = share_scope or 'lan'
+        self.share_port = share_port
+        self.extra_projects = list(extra_projects or [])
         self.external_compile = bool(external_compile)
         self.compiler_label = compiler_label or 'NeoSetzer'
         self.control_token = secrets.token_hex(24) if self.external_compile else None
@@ -536,10 +586,13 @@ class TexwerkServer(object):
         node_real = os.path.realpath(info['node_exe'])
         bwrap_real = os.path.realpath(info['bwrap_path'])
         bind_host, adv_host, eff_scope = choose_listen_endpoint(self.share_scope)
-        port = pick_stable_port(bind_host)
+        port = resolve_share_port(bind_host, self.share_port)
+        extra_mounts = self._extra_mount_pairs()
 
         ns_dir = tempfile.mkdtemp(prefix='neosetzer-texwerk-')
         os.makedirs(os.path.join(ns_dir, 'root', self.project_id), exist_ok=True)
+        for extra_id, _extra_real in extra_mounts:
+            os.makedirs(os.path.join(ns_dir, 'root', extra_id), exist_ok=True)
         os.makedirs(os.path.join(ns_dir, 'home'), exist_ok=True)
         with open(os.path.join(ns_dir, 'node'), 'w', encoding='utf-8'):
             pass
@@ -556,7 +609,8 @@ class TexwerkServer(object):
             control_token=self.control_token,
             compiler_label=self.compiler_label,
             agent_bridge_url=self.agent_bridge_url,
-            agent_bridge_token=self.agent_bridge_token)
+            agent_bridge_token=self.agent_bridge_token,
+            extra_projects=extra_mounts)
         if sandbox.is_flatpak() and not os.path.exists(argv[0]):
             argv = sandbox.spawn_argv(argv)
 
@@ -668,8 +722,27 @@ class TexwerkServer(object):
         summary = self._stderr_summary()
         return code + (':' + summary if summary else '')
 
+    def _extra_mount_pairs(self):
+        '''去重并清洗额外项目 [(project_id, real_dir)]，排除主项目与重复 id/路径。'''
+        pairs = []
+        seen_ids = {self.project_id}
+        seen_dirs = {self.project_dir}
+        for raw_id, raw_dir in self.extra_projects:
+            if not raw_dir:
+                continue
+            real = os.path.realpath(os.path.expanduser(raw_dir))
+            pid = clean_project_id(raw_id)
+            if (pid in seen_ids or real in seen_dirs or not os.path.isdir(real)):
+                continue
+            seen_ids.add(pid)
+            seen_dirs.add(real)
+            pairs.append((pid, real))
+        return pairs
+
     def web_url(self, file_path=None):
-        return project_web_url(self.base_url, self.project_id, file_path)
+        if file_path:
+            return project_web_url(self.base_url, self.project_id, file_path)
+        return share_root_url(self.base_url)
 
     def is_running(self):
         return self.process is not None and self.process.poll() is None
@@ -725,5 +798,6 @@ __all__ = [
     'build_bwrap_argv', 'check_texwerk_dir', 'choose_listen_endpoint',
     'clean_project_id', 'default_user_name', 'detect_tailscale_ipv4',
     'pick_free_port', 'pick_stable_port', 'DEFAULT_COLLAB_PORT', 'PORT_PROBE_SPAN',
+    'normalize_fixed_port', 'resolve_share_port', 'share_root_url',
     'probe_texwerk', 'project_web_url',
 ]

@@ -22,6 +22,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import types
 import time
 import unittest
 from urllib.parse import parse_qs, urlparse
@@ -461,7 +462,8 @@ class TestTexwerkEndToEnd(unittest.TestCase):
             srv.start(timeout=30)
             self.assertEqual(srv.bind_host, '127.0.0.1')
             self.assertTrue(srv.base_url.startswith('http://127.0.0.1:'))
-            self.assertIn('project=collab', srv.web_url())
+            self.assertEqual(srv.web_url(), srv.base_url.rstrip('/') + '/')
+            self.assertNotIn('project=', srv.web_url())
 
             me = server.api_request(srv.base_url, project_id, 'GET', '/api/me', user_name='Alice')
             self.assertIsNotNone(me)
@@ -1119,7 +1121,15 @@ class TestGtkCollabIntegration(unittest.TestCase):
             # setup 分支与 ready 分支都能无异常构建
             controller._build_content(('setup', 'idle'))
             controller._build_content(('ready', 'idle'))
+            self.assertIsNotNone(controller._port_row)
+            self.assertTrue(controller._port_row.get_sensitive())
+            controller._port_row.set_value(61234)
+            self.assertEqual(ws.settings.get_value('preferences', 'texwerk_share_port'), 61234)
+            controller._port_row.set_value(0)
+            self.assertEqual(ws.settings.get_value('preferences', 'texwerk_share_port'), 0)
             controller._build_content(('ready', 'starting'))
+            self.assertFalse(controller._port_row.get_sensitive())
+            self.assertIn('61234', controller._friendly_reason('port_in_use:61234'))
             dummy = _DummySession(ws)
             dummy.state = 'active'
             dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
@@ -1401,6 +1411,198 @@ class TestGtkCollabIntegration(unittest.TestCase):
 
         self.assertIsInstance(DEFAULT_COLLAB_PORT, int)
 
+    def test_resolve_share_port_fixed_strictness_and_root_url(self):
+        import socket
+        from setzer.settings.settings import Settings, _IMPORT_NUMBER_RANGES
+
+        s = Settings.__new__(Settings)
+        s.defaults = {}
+        s.set_defaults()
+        self.assertEqual(s.defaults['preferences']['texwerk_share_port'], 0)
+        self.assertEqual(_IMPORT_NUMBER_RANGES['texwerk_share_port'], (0, 65535))
+
+        self.assertEqual(server.normalize_fixed_port(0), 0)
+        self.assertEqual(server.normalize_fixed_port(1023), 0)
+        self.assertEqual(server.normalize_fixed_port(1024), 1024)
+        self.assertEqual(server.normalize_fixed_port(65535), 65535)
+        self.assertEqual(server.normalize_fixed_port(70000), 0)
+        self.assertEqual(server.normalize_fixed_port(True), 0)
+        self.assertEqual(server.normalize_fixed_port('5810'), 0)
+        self.assertEqual(
+            server.share_root_url('http://192.168.31.50:5810/'),
+            'http://192.168.31.50:5810/')
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(('127.0.0.1', 0))
+            fixed = probe.getsockname()[1]
+        if fixed < 1024:
+            self.skipTest('ephemeral port below 1024')
+
+        # 固定端口被占用：必须报 port_in_use 而非顺延到其它端口。
+        holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        holder.bind(('127.0.0.1', fixed))
+        holder.listen(1)
+        try:
+            with self.assertRaises(server.TexwerkError) as ctx:
+                server.resolve_share_port('127.0.0.1', fixed)
+            self.assertEqual(str(ctx.exception), 'port_in_use:%d' % fixed)
+        finally:
+            holder.close()
+
+        # 端口释放后精确命中固定端口；0 自动模式返回可绑定端口。
+        self.assertEqual(server.resolve_share_port('127.0.0.1', fixed), fixed)
+        auto_port = server.resolve_share_port('127.0.0.1', 0)
+        self.assertNotEqual(auto_port, fixed)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as check:
+            check.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            check.bind(('127.0.0.1', auto_port))
+
+    def test_probe_and_fixed_port_ignore_server_time_wait(self):
+        '''刚停止的服务端留下的 TIME-WAIT 旧连接不能把基准端口顺延到 +1。'''
+        import socket
+        base_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        base_srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        base_srv.bind(('127.0.0.1', 0))
+        base_srv.listen(4)
+        base = base_srv.getsockname()[1]
+
+        cli = socket.create_connection(('127.0.0.1', base))
+        conn, _addr = base_srv.accept()
+        # 服务端先主动关闭连接 -> 服务端侧端口进入 TIME-WAIT。
+        conn.close()
+        cli.settimeout(2)
+        try:
+            while cli.recv(1024):
+                pass
+        except OSError:
+            pass
+        cli.close()
+        base_srv.close()
+
+        # 确认裸 bind（无 SO_REUSEADDR）确实会被 TIME-WAIT 挡住（否则说明内核已清完，测试环境差异跳过）。
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as bare:
+            try:
+                bare.bind(('127.0.0.1', base))
+            except OSError:
+                pass
+            else:
+                self.skipTest('no lingering TIME-WAIT on server port in this kernel timing')
+
+        self.assertEqual(server.pick_stable_port('127.0.0.1', base_port=base), base)
+        self.assertEqual(server.resolve_share_port('127.0.0.1', base), base)
+
+    def test_workspace_stop_keeps_stopping_session_until_stopped(self):
+        '''stop 未收尾完成前 start_collab_session 必须复用旧会话，不能另起进程重叠。'''
+        from setzer.workspace.workspace import Workspace
+
+        class FakeSession:
+            def __init__(self):
+                self.state = 'active'
+                self._listeners = []
+
+            def connect_listener(self, cb):
+                if cb not in self._listeners:
+                    self._listeners.append(cb)
+
+            def disconnect_listener(self, cb):
+                if cb in self._listeners:
+                    self._listeners.remove(cb)
+
+            def notify(self):
+                for cb in list(self._listeners):
+                    cb(self)
+
+            def stop(self, block=False):
+                self.state = 'stopping'
+
+        host = types.SimpleNamespace(_collab_session=FakeSession())
+        host_type = type(host)
+        start_fn = Workspace.start_collab_session.__get__(host, host_type)
+        stop_fn = Workspace.stop_collab_session.__get__(host, host_type)
+        # 绑定 workspace 上的私有监听回调
+        host._on_collab_session_stopped = Workspace._on_collab_session_stopped.__get__(host, host_type)
+
+        stop_fn()
+        old = host._collab_session
+        self.assertIsNotNone(old)
+        self.assertEqual(old.state, 'stopping')
+
+        # 停止未完成时调用 start 不得新建会话（state 仍是 stopping，start 返回 None 不报错）。
+        self.assertIs(start_fn('/tmp', project_id=None), old)
+        self.assertIs(host._collab_session, old)
+
+        # 收尾完成 -> stopped 通知 -> 释放 _collab_session 引用。
+        old.state = 'stopped'
+        old.notify()
+        self.assertIsNone(host._collab_session)
+        self.assertEqual(old._listeners, [])
+
+    def test_collect_shared_projects_and_extra_bwrap_binds_pure(self):
+        from setzer.collab.session import collect_shared_project_dirs
+
+        class FakeDoc:
+            def __init__(self, filename):
+                self._filename = filename
+
+            def get_filename(self):
+                return self._filename
+
+        class FakeWS:
+            def __init__(self, dirs, docs):
+                self.project_directories = dirs
+                self.open_documents = docs
+
+            def get_root_or_active_latex_document(self, doc):
+                return doc
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d1 = os.path.join(tmp, 'one', 'paper')
+            nested = os.path.join(d1, 'subproj')
+            d2 = os.path.join(tmp, 'two', 'paper')
+            loose = os.path.join(tmp, 'loose')
+            for d in (d1, nested, d2, loose):
+                os.makedirs(d, exist_ok=True)
+            for f in (os.path.join(d1, 'main.tex'), os.path.join(nested, 'n.tex'),
+                      os.path.join(d2, 'main.tex'), os.path.join(loose, 'a.tex')):
+                with open(f, 'w', encoding='utf-8') as h:
+                    h.write('x')
+
+            ws = FakeWS(
+                [d2, d1, nested, os.path.join(tmp, 'missing')],
+                [FakeDoc(os.path.join(loose, 'a.tex')),
+                 FakeDoc(os.path.join(nested, 'n.tex')), FakeDoc(None)])
+            collected = collect_shared_project_dirs(ws, d1)
+            dirs = [path for _pid, path in collected]
+            ids = [pid for pid, _path in collected]
+            self.assertEqual(dirs[0], os.path.realpath(d1))
+            self.assertEqual(ids[0], 'paper')
+            self.assertNotIn(os.path.realpath(nested), dirs)
+            self.assertIn(os.path.realpath(d2), dirs)
+            self.assertIn(os.path.realpath(loose), dirs)
+            self.assertEqual(len(dirs), len(set(dirs)))
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertEqual(ids[dirs.index(os.path.realpath(d2))], 'paper-2')
+
+            pid2 = ids[dirs.index(os.path.realpath(d2))]
+            argv = server.build_bwrap_argv(
+                '/usr/bin/bwrap', '/usr/bin/node', '/opt/tw', d1, 'paper',
+                '/tmp/ns-multi', '127.0.0.1', 5810,
+                extra_projects=[(pid2, d2), ('paper', d2)])
+            bind_pairs = [(argv[i + 1], argv[i + 2])
+                          for i in range(len(argv) - 2) if argv[i] == '--bind']
+            self.assertIn((os.path.realpath(d1), '/tmp/ns-multi/root/paper'), bind_pairs)
+            self.assertIn((os.path.realpath(d2), '/tmp/ns-multi/root/' + pid2), bind_pairs)
+            self.assertNotIn((os.path.realpath(d2), '/tmp/ns-multi/root/paper'), bind_pairs)
+            sep = argv.index('--')
+            self.assertEqual(argv[sep + 3], '/tmp/ns-multi/root')
+
+            srv = server.TexwerkServer(
+                '/opt/tw', d1, project_id='paper', share_scope='local',
+                share_port=61234,
+                extra_projects=[(pid2, d2), ('paper', d2), ('gone', '/nonexistent-xyz')])
+            self.assertEqual(srv.share_port, 61234)
+            self.assertEqual(srv._extra_mount_pairs(), [(pid2, os.path.realpath(d2))])
+
     def test_adw_avatar_bright_palette_and_capsule_aggregation_pure(self):
         from setzer.collab.cursors import (
             adw_avatar_color_class, adw_avatar_bright_hex, adw_avatar_bright_rgb)
@@ -1437,8 +1639,9 @@ class TestGtkCollabIntegration(unittest.TestCase):
         session.hello_event = {'you': {'name': 'Sam', 'color': '#3584e4'}}
         session.peers = [
             {'clientId': 0, 'name': 'Sam', 'color': '#3584e4', 'file': 'self.tex', 'lastUpdated': 999},
-            {'clientId': 1, 'name': 'Alice', 'color': '#337fdc', 'file': 'a.tex', 'lastUpdated': 100},
-            {'clientId': 2, 'name': 'Alice', 'color': '#337fdc', 'file': 'b.tex', 'lastUpdated': 300},
+            # Alice 同一浏览器开两个标签：共享 device -> 合并成一个头像并选最新会话。
+            {'clientId': 1, 'name': 'Alice', 'color': '#337fdc', 'device': 'dev-alice', 'file': 'a.tex', 'lastUpdated': 100},
+            {'clientId': 2, 'name': 'Alice', 'color': '#337fdc', 'device': 'dev-alice', 'file': 'b.tex', 'lastUpdated': 300},
             {'clientId': 3, 'name': 'Bob', 'color': '#e01b24', 'file': None, 'lastUpdated': 200},
             {'clientId': 4, 'name': 'Sam · agent', 'color': '#00aa00', 'file': 'agent.tex', 'agent': True, 'lastUpdated': 50},
         ]
@@ -1472,11 +1675,40 @@ class TestGtkCollabIntegration(unittest.TestCase):
         self.assertEqual(resolve_peer_abs_path('/tmp/proj', 'ch1/intro.tex'),
                          os.path.realpath('/tmp/proj/ch1/intro.tex'))
 
+        # 两个同名同色但不同 device（或旧客户端仅不同 clientId）的人是不同协作者：
+        # 胶囊必须各出一个头像，点击各自 key 跳到各自的会话，绝不折叠成一人。
+        session.peers = [
+            {'clientId': 21, 'name': 'Sam', 'color': '#337fdc', 'device': 'dev-phone-A',
+             'file': 'chap1.tex', 'lastUpdated': 10},
+            {'clientId': 22, 'name': 'Sam', 'color': '#337fdc', 'device': 'dev-phone-B',
+             'file': 'chap2.tex', 'lastUpdated': 20},
+            {'clientId': 23, 'name': 'Legacy', 'color': '#3584e4',
+             'file': 'l1.tex', 'lastUpdated': 5},
+            {'clientId': 24, 'name': 'Legacy', 'color': '#3584e4',
+             'file': 'l2.tex', 'lastUpdated': 6},
+        ]
+        twins = build_capsule_people(session)
+        self.assertEqual(twins['people'] and len(twins['people']), 4)
+        self.assertEqual(len({p['key'] for p in twins['people']}), 4)
+        self.assertEqual([p['name'] for p in twins['people'][:2]], ['Legacy', 'Legacy'])
+        legacy0, legacy1 = twins['people'][0], twins['people'][1]
+        self.assertEqual(find_active_peer_for_person(session, legacy0['key'])['clientId'], 23)
+        self.assertEqual(find_active_peer_for_person(session, legacy1['key'])['clientId'], 24)
+        sams = [p for p in twins['people'] if p['name'] == 'Sam']
+        self.assertEqual({find_active_peer_for_person(session, p['key'])['clientId'] for p in sams}, {21, 22})
+        # 同一 device 刷新后的新旧两个 clientId 合并为一个头像，并选中活跃 clientId
+        session.peers.append({'clientId': 25, 'name': 'Sam', 'color': '#337fdc',
+                              'device': 'dev-phone-A', 'file': 'chap3.tex', 'lastUpdated': 99})
+        after_refresh = build_capsule_people(session)
+        self.assertEqual(len(after_refresh['people']), 4)
+        sam_a = next(p for p in after_refresh['people'] if p['key'] == 'dev:dev-phone-A')
+        self.assertEqual(sam_a['active_client_id'], 25)
+
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_collab_capsule_jump_webui_semantics(self):
         from gi.repository import GLib
         from unittest import mock
-        from setzer.collab.collab_capsule import jump_to_peer, person_key
+        from setzer.collab.collab_capsule import jump_to_peer, _peer_person_key
 
         Gtk = self.Gtk
         with tempfile.TemporaryDirectory() as root:
@@ -1522,11 +1754,11 @@ class TestGtkCollabIntegration(unittest.TestCase):
                 'state': 'active',
                 'root_dir': root,
             })()
-            key = person_key('Alice', '#337fdc')
             session.peers = [
                 {'clientId': 9, 'name': 'Alice', 'color': '#337fdc', 'file': 'other.tex',
                  'head': text.index('line3') + 2, 'anchor': None, 'lastUpdated': 10},
             ]
+            key = _peer_person_key(session.peers[0])
             insert_pos = doc.source_buffer.get_iter_at_offset(1)
             doc.source_buffer.place_cursor(insert_pos)
             before_pos = doc.source_buffer.get_property('cursor-position')
@@ -1599,6 +1831,15 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertTrue(controller.capsule.get_visible())
             self.assertIs(controller.capsule.get_parent(), overlay)
             self.assertFalse(overlay.get_measure_overlay(controller.capsule))
+
+            # 远端光标层（cursors.py）在 awareness 消息里可能晚于胶囊挂载；
+            # Gtk.Overlay 按加入顺序绘制，胶囊必须被提到最顶层，避免被光标/名牌盖住。
+            cursor_layer = Gtk.DrawingArea()
+            overlay.add_overlay(cursor_layer)
+            controller._update_capsule()
+            self.assertIs(overlay.get_last_child(), controller.capsule)
+            self.assertFalse(overlay.get_measure_overlay(controller.capsule))
+            overlay.remove_overlay(cursor_layer)
 
             # 胶囊头像直接用 Adw.Avatar：真人 show_initials=True、文本为完整 name；
             # agent 头像 show_initials=False 且带图标。
@@ -2076,6 +2317,8 @@ class TestForkHostCompile(TestGtkCollabIntegration):
             self.assertTrue(session.send_chat_message('Chat reply from desktop'))
             self.assertTrue(session.set_comment_resolved(tid, True))
 
+            last_web_state = []
+
             def web_sees_done():
                 try:
                     cdata = api_request(session.base_url, project_id, 'GET', '/api/comments')
@@ -2084,13 +2327,16 @@ class TestForkHostCompile(TestGtkCollabIntegration):
                     mtexts = [m['text'] for m in mine['messages']] if mine else []
                     chdata = api_request(session.base_url, project_id, 'GET', '/api/chat')
                     chtexts = [m['text'] for m in (chdata or {}).get('messages', [])]
+                    last_web_state[:] = [tid, mine is not None, mtexts, chtexts[-3:]]
                     return (mine is not None and mine.get('resolved') is True
                             and 'Reply from NeoSetzer' in mtexts
                             and 'Chat reply from desktop' in chtexts)
-                except Exception:
+                except Exception as exc:
+                    last_web_state[:] = [type(exc).__name__, str(exc)[:200]]
                     return False
 
-            self.assertTrue(pump_until(web_sees_done, 15))
+            self.assertTrue(pump_until(web_sees_done, 15),
+                            f'web_sees_done state={last_web_state} local_threads={session.comment_threads}')
             self.assertTrue(pump_until(lambda: session.open_comment_count == 0, 15))
             self.assertTrue(pump_until(
                 lambda: all(not e[2] for e in session._highlight_buffers.values()), 10))
@@ -2562,6 +2808,710 @@ class TestForkHostCompile(TestGtkCollabIntegration):
         finally:
             session.stop(block=True)
             shutil.rmtree(root, ignore_errors=True)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_extra_project_pdf_seed_and_host_compile_routing(self):
+        import base64
+        import types
+        from gi.repository import GLib
+        from setzer.collab import host_build as hb_mod
+        from setzer.collab.session import CollabSession
+        from setzer.helpers.observable import Observable
+
+        root_tmp = tempfile.mkdtemp(prefix='tw-extra-coord-')
+        d1 = os.path.join(root_tmp, 'one')
+        d2 = os.path.join(root_tmp, 'two')
+        d3 = os.path.join(root_tmp, 'three')
+        for d in (d1, d2, d3):
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, 'main.tex'), 'w', encoding='utf-8') as fh:
+                fh.write('\\documentclass{article}\\begin{document}x\\end{document}\n')
+
+        init_pdf2 = b'%PDF-1.4\n%extra-initial-pdf\n%%EOF\n'
+        pdf2_path = os.path.join(d2, 'main.pdf')
+        with open(pdf2_path, 'wb') as fh:
+            fh.write(init_pdf2)
+
+        class FakeBS(Observable):
+            def __init__(self, out_pdf):
+                super().__init__()
+                self.build_state = 'idle'
+                self.out_pdf = out_pdf
+                self.build_log_data = {'items': [], 'error_count': 0, 'warning_count': 0}
+                self.last_output_directory = os.path.dirname(out_pdf)
+                self.calls = 0
+                self.doc = None
+
+            def get_build_state(self):
+                return self.build_state
+
+            def set_build_mode(self, mode):
+                self.build_mode = mode
+
+            def start_building(self):
+                self.calls += 1
+                self.build_state = 'building_in_progress'
+
+                def finish():
+                    os.makedirs(os.path.dirname(self.out_pdf), exist_ok=True)
+                    payload = b'%PDF-1.4\n%rebuilt-by-extra-' + str(self.calls).encode() + b'\n%%EOF\n'
+                    with open(self.out_pdf, 'wb') as fh:
+                        fh.write(payload)
+                    if self.doc is not None:
+                        self.doc.preview.pdf_filename = self.out_pdf
+                    self.build_state = 'idle'
+                    self.add_change_code('build_state_change', 'idle')
+                    return False
+
+                GLib.timeout_add(30, finish)
+
+        bs1 = FakeBS(os.path.join(d1, 'out', 'main.pdf'))
+        bs2 = FakeBS(os.path.join(d2, 'out', 'main.pdf'))
+        doc1 = self._make_document(os.path.join(d1, 'main.tex'), 'one')
+        doc2 = self._make_document(os.path.join(d2, 'main.tex'), 'two')
+        bs1.doc = doc1
+        bs2.doc = doc2
+        doc1.build_system = bs1
+        doc2.build_system = bs2
+        doc1.preview = types.SimpleNamespace(pdf_filename=None)
+        doc2.preview = types.SimpleNamespace(pdf_filename=pdf2_path)
+
+        ws = self._make_workspace(d1, doc1)
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [d1, d2]
+        ws.get_root_or_active_latex_document = lambda document=None: document or doc1
+        ws.get_magic_root_or_active_latex_document = lambda source_document=None: source_document or doc1
+
+        session = CollabSession(ws, d1, project_id='proj1')
+        session.state = 'active'
+        session.external_compile = True
+        session.base_url = 'http://127.0.0.1:9'
+        session.control_token = 'tok'
+        session.server = types.SimpleNamespace()
+        session.user_name = 'HostUser'
+        session.compile_info = {'sentinel': True}
+        session.shared_projects = [
+            ('proj1', os.path.realpath(d1)),
+            ('proj2', os.path.realpath(d2)),
+            ('proj3', os.path.realpath(d3)),
+        ]
+
+        calls = []
+        orig_request = hb_mod.api_request
+        orig_toast = hb_mod.toast.show
+        hb_mod.toast.show = lambda *a, **k: None
+
+        def fake_request(base_url, project_id, method, path, body=None, token=None, timeout=30, **kw):
+            calls.append((project_id, path, body, token))
+            return {'compile': {'rev': 99, 'hasPdf': True, 'state': 'done', 'ok': True}}
+
+        hb_mod.api_request = fake_request
+        coord = hb_mod.HostBuildCoordinator(session)
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            ctx = GLib.MainContext.default()
+            while time.monotonic() < end:
+                while ctx.pending():
+                    ctx.iteration(False)
+                time.sleep(0.01)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        try:
+            # 1. 非主项目已有 PDF 被播种到对应 project_id，不触碰主项目
+            self.assertTrue(coord.seed_extra_projects_pdfs())
+            self.assertTrue(pump_until(lambda: any(
+                pid == 'proj2' and path == '/api/host/compile' for pid, path, _b, _t in calls), 5))
+            pump(0.3)
+            seed_posts = [(pid, b) for pid, path, b, _t in calls if path == '/api/host/compile']
+            self.assertEqual(len(seed_posts), 1)
+            self.assertEqual(seed_posts[0][0], 'proj2')
+            self.assertEqual(seed_posts[0][1]['mainFile'], 'main.tex')
+            self.assertEqual(base64.b64decode(seed_posts[0][1]['pdfBase64']), init_pdf2)
+            self.assertIn(('proj2', '/api/settings'), [(pid, path) for pid, path, _b, _t in calls])
+            # 再次播种不会重发已播种的 proj2（proj3 尚无 PDF，允许后续补播）
+            coord.seed_extra_projects_pdfs()
+            pump(0.3)
+            proj2_seed_posts = [b for pid, path, b, _t in calls
+                                if pid == 'proj2' and path == '/api/host/compile']
+            self.assertEqual(len(proj2_seed_posts), 1)
+
+            # 2. 网页在非主项目上点编译：同一请求 id 重复送达只编译一次，PDF 回传到该项目
+            calls.clear()
+            coord.handle_remote_compile_request('proj2', {'id': 'req-A', 'by': 'PhoneUser'})
+            coord.handle_remote_compile_request('proj2', {'id': 'req-A', 'by': 'PhoneUser'})
+            ok = pump_until(lambda: any(
+                pid == 'proj2' and path == '/api/host/compile'
+                and isinstance(b, dict) and b.get('phase') == 'done' for pid, path, b, _t in calls), 10)
+            self.assertTrue(ok, f'extra compile not published: {calls}')
+            pump(0.3)
+            phases = [b.get('phase') for pid, path, b, _t in calls if path == '/api/host/compile']
+            self.assertEqual(phases, ['flush', 'running', 'done'])
+            done_body = [b for _pid, _p, b, _t in calls
+                         if _p == '/api/host/compile' and b.get('phase') == 'done'][0]
+            self.assertTrue(done_body['ok'])
+            with open(bs2.out_pdf, 'rb') as fh:
+                self.assertEqual(base64.b64decode(done_body['pdfBase64']), fh.read())
+            self.assertEqual(bs1.calls, 0)
+            self.assertEqual(session.compile_info, {'sentinel': True})
+
+            # 3. 未在 NeoSetzer 中打开的非主项目：报告可读错误且不把协调器卡 busy
+            calls.clear()
+            coord.handle_remote_compile_request('proj3', {'id': 'req-B', 'by': 'PhoneUser'})
+            self.assertTrue(pump_until(lambda: any(
+                pid == 'proj3' and path == '/api/host/compile'
+                and b.get('phase') == 'done' and b.get('ok') is False
+                for pid, path, b, _t in calls), 5))
+            pump(0.2)
+            self.assertFalse(coord.busy)
+            self.assertFalse(coord.flushing)
+        finally:
+            coord.shutdown()
+            hb_mod.api_request = orig_request
+            hb_mod.toast.show = orig_toast
+            shutil.rmtree(root_tmp, ignore_errors=True)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_multi_project_webui_pdf_and_compile_end_to_end(self):
+        '''真实 TeXWerk 服务端：非主项目 PDF 自动播种；网页点编译经回环回调触发 NeoSetzer 构建该项目。'''
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        import subprocess
+        import time
+        import urllib.error
+        import urllib.request
+        from gi.repository import GLib
+        from setzer.collab.session import CollabSession
+        from setzer.collab.server import api_request
+        from setzer.helpers.observable import Observable
+
+        fork_dir = os.path.realpath(fork_checkout_for_tests())
+        phitex_bin = shutil.which('phitex') or os.path.expanduser('~/.local/bin/phitex')
+        phitex_dir = os.path.dirname(phitex_bin)
+        if phitex_dir not in os.environ.get('PATH', ''):
+            os.environ['PATH'] = phitex_dir + ':' + os.environ.get('PATH', '')
+
+        base_tmp = tempfile.mkdtemp(prefix='tw-multi-proj-')
+        root1 = os.path.join(base_tmp, 'firstproj')
+        root2 = os.path.join(base_tmp, 'secondproj')
+        os.makedirs(root1, exist_ok=True)
+        os.makedirs(root2, exist_ok=True)
+        main1 = os.path.join(root1, 'main.tex')
+        main2 = os.path.join(root2, 'main.tex')
+        with open(main1, 'w', encoding='utf-8') as fh:
+            fh.write('\\documentclass{article}\n\\begin{document}\nPrimaryOnlyText\n\\end{document}\n')
+        with open(main2, 'w', encoding='utf-8') as fh:
+            fh.write('\\documentclass{article}\n\\begin{document}\nExtraInitialPdfText\n\\end{document}\n')
+
+        # 先让第二个项目磁盘上有现成的 PDF（模拟 NeoSetzer 里已打开并预览过的另一项目）。
+        pre = subprocess.run(
+            [phitex_bin, 'build', '--engine', 'xelatex', '-o', root2, main2],
+            cwd=root2, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        self.assertEqual(pre.returncode, 0, (pre.stderr or '')[-500:])
+        initial_pdf2 = os.path.join(root2, 'main.pdf')
+        self.assertTrue(os.path.isfile(initial_pdf2))
+
+        doc1 = self._make_document(main1, open(main1, encoding='utf-8').read())
+        doc2 = self._make_document(main2, open(main2, encoding='utf-8').read())
+        doc1.controller = None
+        doc2.controller = None
+
+        class PreviewStub:
+            def __init__(self, pdf):
+                self.pdf_filename = pdf
+
+            def set_pdf_filename(self, path):
+                self.pdf_filename = path
+
+        doc1.preview = PreviewStub(None)
+        doc2.preview = PreviewStub(initial_pdf2)
+
+        def make_bs(doc, out_dir):
+            class BS(Observable):
+                def __init__(self):
+                    super().__init__()
+                    self.build_state = 'idle'
+                    self.is_auto_build = False
+                    self.build_log_data = {'items': [], 'error_count': 0, 'warning_count': 0}
+                    self.last_output_directory = out_dir
+                    self.calls = 0
+
+                def get_build_state(self):
+                    return self.build_state
+
+                def set_build_mode(self, mode):
+                    pass
+
+                def change(self, state):
+                    self.build_state = state
+                    self.add_change_code('build_state_change', state)
+
+                def start_building(self):
+                    self.change('building_in_progress')
+                    self.calls += 1
+                    src = doc.get_filename()
+
+                    def worker():
+                        os.makedirs(out_dir, exist_ok=True)
+                        r = subprocess.run(
+                            [phitex_bin, 'build', '--engine', 'xelatex', '-o', out_dir, src],
+                            cwd=os.path.dirname(src), stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=120)
+                        pdf = os.path.join(out_dir, os.path.splitext(os.path.basename(src))[0] + '.pdf')
+                        ok = r.returncode == 0 and os.path.isfile(pdf)
+
+                        def done():
+                            self.build_log_data = {
+                                'items': [] if ok else [('Error', 'LaTeX', src, 2, 'build failed')],
+                                'error_count': 0 if ok else 1, 'warning_count': 0,
+                            }
+                            if ok:
+                                doc.preview.set_pdf_filename(pdf)
+                            self.change('idle')
+                            return False
+
+                        GLib.idle_add(done)
+
+                    threading.Thread(target=worker, daemon=True).start()
+
+            return BS()
+
+        bs1 = make_bs(doc1, os.path.join(root1, 'out'))
+        bs2 = make_bs(doc2, os.path.join(root2, 'out'))
+        doc1.build_system = bs1
+        doc2.build_system = bs2
+
+        ws = self._make_workspace(root1, doc1)
+        ws.settings.values['texwerk_directory'] = fork_dir
+        ws.settings.values['texwerk_share_scope'] = 'local'
+        ws.settings.values['texwerk_web_compile'] = 'auto'
+        ws.settings.values['auto_build'] = False
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [root1, root2]
+        ws.get_root_or_active_latex_document = lambda document=None: document or doc1
+        ws.get_magic_root_or_active_latex_document = lambda source_document=None: source_document or doc1
+
+        session = CollabSession(ws, root1, project_id='firstproj')
+        session.start()
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            ctx = GLib.MainContext.default()
+            while time.monotonic() < end:
+                while ctx.pending():
+                    ctx.iteration(False)
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def fetch_pdf_bytes(pid):
+            try:
+                with opener.open(f'{session.base_url}/pdf/{pid}/output.pdf?name=Web', timeout=5) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as err:
+                err.read()
+                return err.code, b''
+
+        try:
+            self.assertTrue(pump_until(
+                lambda: session.state in ('active', 'error'), 25), session.state_detail)
+            self.assertEqual(session.state, 'active', session.state_detail)
+            extra_ids = [pid for pid, _d in session.shared_projects if pid != session.project_id]
+            self.assertEqual(extra_ids, ['secondproj'])
+            extra_pid = extra_ids[0]
+
+            # 1) 网页打开非主项目即可拿到已播种的现成 PDF，无需先编译
+            with open(initial_pdf2, 'rb') as fh:
+                expected_seed = fh.read()
+            self.assertTrue(pump_until(
+                lambda: fetch_pdf_bytes(extra_pid) == (200, expected_seed), 20))
+            self.assertEqual(bs2.calls, 0)
+
+            # 2) 网页端修改非主项目源码后点击编译：经 /compile-request 回调由 NeoSetzer 编译该项目
+            marker = 'ExtraWebEdit' + str(int(time.time()) % 1000000)
+            new_tex = ('\\documentclass{article}\n\\begin{document}\n'
+                       + marker + '\n\\end{document}\n')
+            api_request(session.base_url, extra_pid, 'PUT', '/api/file',
+                        user_name='WebUser', query={'path': 'main.tex'},
+                        body=new_tex.encode('utf-8'))
+            r = api_request(session.base_url, extra_pid, 'POST', '/api/compile',
+                            user_name='WebUser')
+            self.assertTrue(r['accepted'])
+            self.assertTrue(pump_until(
+                lambda: bs2.calls >= 1 and fetch_pdf_bytes(extra_pid)[0] == 200
+                and fetch_pdf_bytes(extra_pid)[1] != expected_seed
+                and fetch_pdf_bytes(extra_pid)[1].startswith(b'%PDF-'), 60))
+            self.assertEqual(bs1.calls, 0, 'compiling extra project must not rebuild primary project')
+            with open(doc2.preview.pdf_filename, 'rb') as fh:
+                built_bytes = fh.read()
+            self.assertEqual(fetch_pdf_bytes(extra_pid)[1], built_bytes)
+            if shutil.which('pdftotext'):
+                r_txt = subprocess.run(
+                    ['pdftotext', doc2.preview.pdf_filename, '-'],
+                    capture_output=True, text=True, timeout=15)
+                self.assertIn(marker, r_txt.stdout)
+        finally:
+            session.stop(block=True)
+            shutil.rmtree(base_tmp, ignore_errors=True)
+
+    def test_webui_synctex_precise_forward_and_inverse_e2e(self):
+        '''WebUI /api/synctex/view|edit|lines 全部经宿主桥走 NeoSetzer 精准链，跨文件与坐标落点准确。'''
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        if not (shutil.which('pdflatex') and shutil.which('synctex')):
+            self.skipTest('pdflatex / synctex missing')
+        import subprocess
+        import time
+        import types
+        from unittest import mock
+        from gi.repository import GLib
+        from setzer.collab import sync_bridge
+        from setzer.collab.session import CollabSession
+        from setzer.collab.server import api_request
+        from setzer.document.build_system.build_system import BuildSystem
+        from setzer.helpers.observable import Observable
+
+        fork_dir = os.path.realpath(fork_checkout_for_tests())
+        base_tmp = tempfile.mkdtemp(prefix='tw-synctex-proj-')
+        root1 = os.path.join(base_tmp, 'firstproj')
+        root2 = os.path.join(base_tmp, 'secondproj')
+        os.makedirs(root1, exist_ok=True)
+        os.makedirs(root2, exist_ok=True)
+        main1 = os.path.join(root1, 'main.tex')
+        main2 = os.path.join(root2, 'main.tex')
+        sub2 = os.path.join(root2, 'sub.tex')
+        with open(main1, 'w', encoding='utf-8') as fh:
+            fh.write('\\documentclass{article}\n\\begin{document}\nMainProjLineOne\n\\end{document}\n')
+        with open(main2, 'w', encoding='utf-8') as fh:
+            fh.write('\\documentclass{article}\n\\begin{document}\n\nRootDocFirstLine\n\n\\input{sub}\n\\end{document}\n')
+        with open(sub2, 'w', encoding='utf-8') as fh:
+            fh.write('SubAlphaUniqueSentence.\n\nSubGammaDistinctSentence.\n')
+
+        def run_pdflatex(src):
+            out_dir = os.path.join(os.path.dirname(src), 'out')
+            os.makedirs(out_dir, exist_ok=True)
+            r = subprocess.run(
+                ['pdflatex', '-interaction=nonstopmode', '-synctex=1',
+                 '-output-directory=' + out_dir, src],
+                cwd=os.path.dirname(src), stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=60)
+            pdf = os.path.join(out_dir, os.path.splitext(os.path.basename(src))[0] + '.pdf')
+            return r.returncode == 0 and os.path.isfile(pdf), pdf
+
+        ok_seed, seed_pdf2 = run_pdflatex(main2)
+        self.assertTrue(ok_seed)
+
+        doc1 = self._make_document(main1, open(main1, encoding='utf-8').read())
+        doc2 = self._make_document(main2, open(main2, encoding='utf-8').read())
+        doc1.controller = None
+        doc2.controller = None
+
+        class PreviewStub:
+            def __init__(self, pdf=None):
+                self.pdf_filename = pdf
+
+            def set_pdf_filename(self, path):
+                self.pdf_filename = path
+
+        doc1.preview = PreviewStub()
+        doc2.preview = PreviewStub(seed_pdf2)
+
+        def make_bs(doc):
+            class BS(Observable):
+                def __init__(self):
+                    super().__init__()
+                    self.build_state = 'idle'
+                    self.is_auto_build = False
+                    self.build_log_data = {'items': [], 'error_count': 0, 'warning_count': 0}
+                    self.last_output_directory = os.path.join(os.path.dirname(doc.get_filename()), 'out')
+                    self.calls = 0
+
+                def get_build_state(self):
+                    return self.build_state
+
+                def set_build_mode(self, mode):
+                    pass
+
+                def change(self, state):
+                    self.build_state = state
+                    self.add_change_code('build_state_change', state)
+
+                def is_phitex_live_build(self):
+                    return False
+
+                def synctex_is_fresh(self):
+                    return True
+
+                def _phitex_synctex_lines_unreliable(self):
+                    return False
+
+                def start_building(self):
+                    self.change('building_in_progress')
+                    self.calls += 1
+                    src = doc.get_filename()
+
+                    def worker():
+                        ok, pdf = run_pdflatex(src)
+
+                        def done():
+                            self.build_log_data = {
+                                'items': [] if ok else [('Error', 'LaTeX', src, 2, 'build failed')],
+                                'error_count': 0 if ok else 1, 'warning_count': 0,
+                            }
+                            if ok:
+                                doc.preview.set_pdf_filename(pdf)
+                            self.change('idle')
+                            return False
+
+                        GLib.idle_add(done)
+
+                    threading.Thread(target=worker, daemon=True).start()
+
+            bs = BS()
+            bs._map_pdf_offset_to_source = types.MethodType(BuildSystem._map_pdf_offset_to_source, bs)
+            bs.get_synctex_word_bounds = types.MethodType(BuildSystem.get_synctex_word_bounds, bs)
+            return bs
+
+        bs1, bs2 = make_bs(doc1), make_bs(doc2)
+        doc1.build_system = bs1
+        doc2.build_system = bs2
+
+        ws = self._make_workspace(root1, doc1)
+        ws.settings.values['texwerk_directory'] = fork_dir
+        ws.settings.values['texwerk_share_scope'] = 'local'
+        ws.settings.values['texwerk_web_compile'] = 'auto'
+        ws.settings.values['auto_build'] = False
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [root1, root2]
+        ws.get_root_or_active_latex_document = lambda document=None: document or doc1
+        ws.get_magic_root_or_active_latex_document = lambda source_document=None: source_document or doc1
+
+        session = CollabSession(ws, root1, project_id='firstproj')
+        session.start()
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            ctx = GLib.MainContext.default()
+            while time.monotonic() < end:
+                while ctx.pending():
+                    ctx.iteration(False)
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        def api_async(method, pid, path, query=None, body=None):
+            box = {}
+
+            def worker():
+                try:
+                    box['value'] = api_request(
+                        session.base_url, pid, method, path,
+                        user_name='WebUser', query=query, body=body, timeout=20)
+                except Exception as error:
+                    box['error'] = error
+
+            threading.Thread(target=worker, daemon=True).start()
+            end = time.monotonic() + 25
+            while time.monotonic() < end and 'value' not in box and 'error' not in box:
+                pump(0.05)
+            if 'error' in box:
+                raise box['error']
+            self.assertIn('value', box, 'async api_request timed out: ' + path)
+            return box['value']
+
+        bridge_calls = []
+        orig_handle = sync_bridge.handle_synctex_request
+
+        def spy_handle(sess, path, payload):
+            bridge_calls.append((path, dict(payload or {})))
+            return orig_handle(sess, path, payload)
+
+        try:
+            self.assertTrue(pump_until(
+                lambda: session.state in ('active', 'error'), 25), session.state_detail)
+            self.assertEqual(session.state, 'active', session.state_detail)
+            self.assertIsNotNone(session.agent_bridge)
+            extra_pid = [pid for pid, _d in session.shared_projects if pid != session.project_id][0]
+
+            # 非主项目开场自动播种已有 PDF + synctex：等 adopted PDF 可访问（即 project.lastPdf 已就位）。
+            import urllib.request
+
+            def pdf_ready():
+                try:
+                    with urllib.request.urlopen(
+                            f'{session.base_url}/pdf/{extra_pid}/output.pdf?name=Web', timeout=3) as resp:
+                        return resp.status == 200
+                except Exception as error:
+                    if hasattr(error, 'close'):
+                        try:
+                            error.close()
+                        except Exception:
+                            pass
+                    return False
+
+            with mock.patch.object(sync_bridge, 'handle_synctex_request', side_effect=spy_handle):
+                self.assertTrue(pump_until(pdf_ready, 30), 'seeded PDF never became available on TeXWerk')
+                self.assertTrue(os.path.isfile(os.path.join(root2, '.texwerk', 'build', 'main.synctex.gz')))
+
+                # 1) 正查：WebUI 请求子文件 sub.tex 第 1/3 行 → 各自独立页内高度，且带 rect 高亮框
+                v1 = api_async('GET', extra_pid, '/api/synctex/view',
+                               query={'file': 'sub.tex', 'line': '1'})
+                v3 = api_async('GET', extra_pid, '/api/synctex/view',
+                               query={'file': 'sub.tex', 'line': '3'})
+                self.assertEqual(v1.get('page'), 1, v1)
+                self.assertEqual(v3.get('page'), 1, v3)
+                self.assertIn('rect', v1)
+                self.assertLess(v1['y'], v3['y'], (v1, v3))
+
+                # 2) 反查：用正查 line 3 矩形内一点反查 → 精确回到 sub.tex:3 而非 bwrap 外路径
+                rect3 = v3['rect']
+                click_x = rect3['x'] + 5.0
+                click_y = rect3['y'] + rect3['h'] * 0.6
+                e_back = api_async('GET', extra_pid, '/api/synctex/edit', query={
+                    'page': str(v3['page']), 'x': str(click_x), 'y': str(click_y)})
+                self.assertEqual(e_back.get('file'), 'sub.tex', e_back)
+                self.assertEqual(e_back.get('line'), 3, e_back)
+                self.assertIsInstance(e_back.get('column'), int)
+
+                # 反查根文件 main.tex 的 RootDocFirstLine（第 4 行）
+                vm = api_async('GET', extra_pid, '/api/synctex/view',
+                               query={'file': 'main.tex', 'line': '4'})
+                self.assertEqual(vm.get('page'), 1, vm)
+                rm = vm['rect']
+                em = api_async('GET', extra_pid, '/api/synctex/edit', query={
+                    'page': '1', 'x': str(rm['x'] + 5.0), 'y': str(rm['y'] + rm['h'] * 0.6)})
+                self.assertEqual(em.get('file'), 'main.tex', em)
+                self.assertEqual(em.get('line'), 4, em)
+
+                # 3) 批量 lines（评论/AI 钉子的定位源）：返回与 pdfPosition 同构的 page/top/bottom
+                pins = api_async('POST', extra_pid, '/api/synctex/lines', body={
+                    'items': [{'file': 'sub.tex', 'line': 1}, {'file': 'sub.tex', 'line': 3}]})
+                results = pins.get('results') or []
+                self.assertEqual(len(results), 2, pins)
+                self.assertIsNotNone(results[0], pins)
+                self.assertIsNotNone(results[1], pins)
+                self.assertEqual(results[0]['page'], 1)
+                self.assertLess(results[0]['top'], results[1]['top'], pins)
+
+            paths_hit = [p for p, _b in bridge_calls]
+            self.assertGreaterEqual(paths_hit.count('/synctex/forward'), 3, paths_hit)
+            self.assertGreaterEqual(paths_hit.count('/synctex/backward'), 2, paths_hit)
+            self.assertIn('/synctex/lines', paths_hit, paths_hit)
+            # 请求里的 pdfRelPath 必须指向 adopted PDF（.texwerk/build），不是 NeoSetzer 预览路径。
+            for _path, payload in bridge_calls:
+                self.assertIn('.texwerk', payload.get('pdfRelPath', ''), payload)
+        finally:
+            session.stop(block=True)
+            shutil.rmtree(base_tmp, ignore_errors=True)
+
+
+class SyncBridgeUnitTest(unittest.TestCase):
+    '''不依赖 TeXWerk 服务的 sync_bridge 纯逻辑与安全边界测试。'''
+
+    def test_backward_column_mapping_and_path_guards(self):
+        import types
+        from types import SimpleNamespace
+        from unittest import mock
+        from setzer.collab import sync_bridge
+        from setzer.document.build_system.build_system import BuildSystem
+
+        with tempfile.TemporaryDirectory() as root:
+            root_real = os.path.realpath(root)
+            sub_path = os.path.join(root_real, 'sub.tex')
+            src = 'Header command\n\n  Beta gamma DeltaWord in prose line\n'
+            with open(sub_path, 'w', encoding='utf-8') as fh:
+                fh.write(src)
+
+            class Doc:
+                def __init__(self):
+                    self.build_system = None
+                    self.preview = SimpleNamespace(pdf_filename=None)
+
+                def get_filename(self):
+                    return sub_path
+
+                def get_all_text(self):
+                    return src
+
+            class FakeBS:
+                def synctex_is_fresh(self):
+                    return True
+
+                def _phitex_synctex_lines_unreliable(self):
+                    return False
+
+            bs = FakeBS()
+            bs._map_pdf_offset_to_source = types.MethodType(BuildSystem._map_pdf_offset_to_source, bs)
+            bs.get_synctex_word_bounds = types.MethodType(BuildSystem.get_synctex_word_bounds, bs)
+            doc = Doc()
+            doc.build_system = bs
+
+            class WS:
+                def get_all_documents(self):
+                    return [doc]
+
+            session = SimpleNamespace(
+                project_id='projA', root_dir=root_real,
+                shared_projects=[('projA', root_real)], workspace=WS(), server=None)
+
+            pdf_file = os.path.join(root_real, 'main.pdf')
+            with open(pdf_file, 'wb') as fh:
+                fh.write(b'%PDF-1.4\n')
+
+            details = {
+                'word': 'gamma', 'context': 'Beta gamma DeltaWord', 'pdf_line_offset': 5,
+                'pdf_line_text': 'Beta gamma DeltaWord in prose line',
+                'glyph_rects': [], 'n_pages': 1, 'page_height': 800.0,
+            }
+            with mock.patch.object(sync_bridge, '_run_on_main', side_effect=lambda fn, timeout=6.0: fn()), \
+                    mock.patch.object(sync_bridge, '_pdf_point_details', return_value=details), \
+                    mock.patch.object(sync_bridge.synctex_query, 'synctex_directory_for_source', return_value=root_real), \
+                    mock.patch.object(sync_bridge.synctex_query, 'query_source_position',
+                                      return_value={'filename': sub_path, 'line': 3, 'column': None, 'offset': None}):
+                res = sync_bridge.backward_sync(session, {
+                    'project': 'projA', 'pdfPath': pdf_file, 'page': 1, 'x': 50, 'y': 50})
+                self.assertTrue(res['ok'] and res['handled'], res)
+                self.assertEqual(res['file'], 'sub.tex')
+                self.assertEqual(res['line'], 3)
+                # PDF offset 5 ('gamma' 起点) 映射到源码行内 'gamma' 的位置（1-based）
+                expected_col = src.split('\n')[2].index('gamma') + 1
+                self.assertEqual(res['column'], expected_col)
+
+                # 项目外 Input 路径必须拒绝，不能泄漏给 WebUI 或越界打开。
+                with mock.patch.object(sync_bridge.synctex_query, 'query_source_position',
+                                      return_value={'filename': '/etc/passwd', 'line': 1}):
+                    outside = sync_bridge.backward_sync(session, {
+                        'project': 'projA', 'pdfPath': pdf_file, 'page': 1, 'x': 50, 'y': 50})
+                    self.assertIsNone(outside['file'])
+
+            self.assertIsNone(sync_bridge._allowed_pdf_path(session, root_real, '/etc/passwd'))
+            self.assertIsNone(sync_bridge._safe_join_project(root_real, '../../etc/passwd'))
+            unknown = sync_bridge.forward_sync(session, {
+                'project': 'other-proj', 'pdfPath': pdf_file, 'file': 'sub.tex', 'line': 1})
+            self.assertFalse(unknown['ok'])
 
 
 class _DummySession(object):

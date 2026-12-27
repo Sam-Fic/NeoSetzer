@@ -33,9 +33,24 @@ from setzer.collab.collab_capsule import (
 from setzer.collab.qr import QRCodeWidget
 from setzer.collab.server import (
     TEXWERK_URL, check_texwerk_dir, default_user_name, probe_texwerk)
-from setzer.collab.session import project_directory_for_document
+from setzer.collab.session import (
+    collect_shared_project_dirs, project_directory_for_document)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import install_prompts, toast
+
+
+def _label_spin_steppers(widget):
+    '''给 Adw.SpinRow 内嵌 SpinButton 的加减图标按钮补 tooltip（满足图标按钮提示规范）。'''
+    if isinstance(widget, Gtk.Button):
+        icon = widget.get_icon_name() or ''
+        if icon == 'value-decrease-symbolic':
+            widget.set_tooltip_text(_('Decrease'))
+        elif icon == 'value-increase-symbolic':
+            widget.set_tooltip_text(_('Increase'))
+    child = widget.get_first_child()
+    while child is not None:
+        _label_spin_steppers(child)
+        child = child.get_next_sibling()
 
 
 class CollabShareDialog(DialogView):
@@ -108,6 +123,7 @@ class CollabHeaderController(object):
         self._form_list = None
         self._user_entry = None
         self._scope_row = None
+        self._port_row = None
         self._web_compile_row = None
         self._pending_box = None
         self._agent_button = None
@@ -262,6 +278,7 @@ class CollabHeaderController(object):
         self._form_list = None
         self._user_entry = None
         self._scope_row = None
+        self._port_row = None
         self._web_compile_row = None
         self._pending_box = None
         self._agent_button = None
@@ -274,7 +291,7 @@ class CollabHeaderController(object):
     def _structure_key(self):
         session = self._observed_session
         state = session.state if session is not None else 'idle'
-        if state in ('starting', 'connecting'):
+        if state in ('starting', 'connecting', 'stopping'):
             phase = 'starting'
         elif state == 'active':
             phase = 'active'
@@ -327,11 +344,26 @@ class CollabHeaderController(object):
                 info.add_css_class('dimmed')
                 active_doc = self.workspace.get_active_document()
                 folder = project_directory_for_document(self.workspace, active_doc) or ''
-                folder_text = _('Sharing folder: {folder}').format(folder=folder)
+                projects = collect_shared_project_dirs(self.workspace, folder) if folder else []
+                names = [os.path.basename(path.rstrip(os.sep)) or path
+                         for _pid, path in projects]
+                preview = ', '.join(names[:4])
+                if len(names) > 4:
+                    preview += ', …'
+                if names:
+                    folder_text = _('Sharing {count} open project(s): {names}').format(
+                        count=len(names), names=preview)
+                    folder_text += '\n' + _(
+                        'The share link opens a project list (no ?project= suffix). '
+                        'Projects opened after sharing starts are not included.')
+                else:
+                    folder_text = ''
                 if folder:
                     folder_text += '\n' + _('TeXWerk stores its metadata in .texwerk and initializes Git if the folder has none. Your folder is not moved.')
                 info.set_label(folder_text)
-                if folder:
+                if projects:
+                    info.set_tooltip_text('\n'.join(path for _pid, path in projects))
+                elif folder:
                     info.set_tooltip_text(folder)
                 self._content.append(info)
 
@@ -527,6 +559,21 @@ class CollabHeaderController(object):
         self._scope_row.connect('notify::selected', self._on_scope_changed)
         listbox.append(self._scope_row)
 
+        self._port_row = Adw.SpinRow()
+        self._port_row.set_title(_('Fixed Port'))
+        self._port_row.set_subtitle(
+            _('0 = auto (starts at 5810); 1024-65535 = fixed for bookmarks'))
+        port_adjustment = Gtk.Adjustment(
+            value=float(self._configured_port()), lower=0, upper=65535,
+            step_increment=1, page_increment=10)
+        self._port_row.set_adjustment(port_adjustment)
+        self._port_row.set_digits(0)
+        self._port_row.set_numeric(True)
+        self._port_row.set_value(self._configured_port())
+        _label_spin_steppers(self._port_row)
+        self._port_row.connect('notify::value', self._on_port_changed)
+        listbox.append(self._port_row)
+
         # 网页端编译策略在共享进行中也可切换，因此不放进 disabled 循环。
         self._web_compile_row = Adw.ComboRow()
         self._web_compile_row.set_title(_('Web Compile Requests'))
@@ -543,7 +590,7 @@ class CollabHeaderController(object):
         self._web_compile_row.connect('notify::selected', self._on_web_compile_changed)
         listbox.append(self._web_compile_row)
 
-        for row in (self._user_entry, self._scope_row):
+        for row in (self._user_entry, self._scope_row, self._port_row):
             row.set_sensitive(not disabled)
         self._content.append(listbox)
 
@@ -719,10 +766,16 @@ class CollabHeaderController(object):
             self._update_discuss_badge(False)
             return
 
+        # Gtk.Overlay 按加入顺序绘制（后加入者在最上层）。远端光标层由
+        # cursors.py 在 awareness 消息里按需创建，可能晚于胶囊挂载；此处始终
+        # 把胶囊提到 overlay 末尾，避免光标竖线/名牌胶囊盖住头像胶囊。
         if self.capsule.get_parent() is not overlay:
             self._detach_capsule()
             overlay.add_overlay(self.capsule)
-            overlay.set_measure_overlay(self.capsule, False)
+        elif overlay.get_last_child() is not self.capsule:
+            overlay.remove_overlay(self.capsule)
+            overlay.add_overlay(self.capsule)
+        overlay.set_measure_overlay(self.capsule, False)
         self._capsule_doc = doc
         self.capsule.set_visible(True)
         self.capsule.refresh_people(session)
@@ -773,14 +826,20 @@ class CollabHeaderController(object):
 
     @staticmethod
     def _session_member_names(session):
+        from setzer.collab.collab_capsule import _peer_person_key
         names = []
+        seen_keys = set()
         for peer in getattr(session, 'peers', None) or []:
             if not isinstance(peer, dict):
                 continue
             name = str(peer.get('name') or '').strip()
-            if name and name not in names:
+            if not name:
+                continue
+            key = _peer_person_key(peer)
+            if key not in seen_keys:
+                seen_keys.add(key)
                 names.append(name)
-        if not names:
+        if not names and not getattr(session, 'peers', None):
             for name in session.get_member_names() or []:
                 name = str(name or '').strip()
                 if name and name not in names:
@@ -842,7 +901,25 @@ class CollabHeaderController(object):
             return reasons.get(code, _('TeXWerk server did not start.'))
         if raw.startswith('ws_'):
             return _('Connection closed by TeXWerk ({detail}).').format(detail=raw)
+        if code == 'port_in_use':
+            port_str = raw.split(':', 1)[1] if ':' in raw else ''
+            return _('Port {port} is already in use. Close the other program sharing it or choose another port.').format(
+                port=port_str)
         return reasons.get(code, _('TeXWerk server reported an error.'))
+
+    def _configured_port(self):
+        value = self.settings.get_value('preferences', 'texwerk_share_port') or 0
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            return 0
+        return value if 0 <= value <= 65535 else 0
+
+    def _on_port_changed(self, row, pspec):
+        port = int(round(row.get_value()))
+        if not 0 <= port <= 65535:
+            port = 0
+        self.settings.set_value('preferences', 'texwerk_share_port', port)
 
     # ---------- 控件回调 ----------
 

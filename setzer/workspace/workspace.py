@@ -3256,6 +3256,8 @@ class Workspace(Observable):
         '''启动/复用当前项目的 TeXWerk 协作会话（必须在主线程调用）。'''
         if self._collab_session is not None and self._collab_session.state not in ('stopped', 'error'):
             return self._collab_session
+        if self._collab_session is not None:
+            self._collab_session.disconnect_listener(self._on_collab_session_stopped)
         from setzer.collab.session import CollabSession
         session = CollabSession(self, root_dir, project_id=project_id)
         self._collab_session = session
@@ -3263,11 +3265,25 @@ class Workspace(Observable):
         return session
 
     def stop_collab_session(self):
-        '''停止当前协作会话并同步解绑全部文档（子进程收尾在后台进行）。'''
+        '''停止当前协作会话并同步解绑全部文档（子进程收尾在后台进行）。
+
+        后台收尾期间保留 _collab_session 引用（state == 'stopping'），避免 UI 立刻
+        发起下一次启动、与尚未释放端口的旧服务端进程重叠并存；进入 stopped 后再释放。
+        '''
         session = self._collab_session
-        if session is not None:
-            session.stop(block=False)
-        self._collab_session = None
+        if session is None:
+            return
+        session.connect_listener(self._on_collab_session_stopped)
+        session.stop(block=False)
+        if session.state in ('stopped', 'error'):
+            session.disconnect_listener(self._on_collab_session_stopped)
+            if self._collab_session is session:
+                self._collab_session = None
+
+    def _on_collab_session_stopped(self, session):
+        if getattr(session, 'state', None) == 'stopped' and self._collab_session is session:
+            session.disconnect_listener(self._on_collab_session_stopped)
+            self._collab_session = None
 
     def shutdown_agent_session(self):
         '''应用退出时结束全部 Agent 子进程（未创建过则零开销）。

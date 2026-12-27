@@ -73,6 +73,7 @@ _IMPORT_NUMBER_RANGES = {
     'auto_build_delay': (0.5, 30.0),
     'editor_font_zoom_level': (0.1, 10.0),
     'ui_zoom_level': (0.1, 10.0),
+    'texwerk_share_port': (0, 65535),
 }
 
 
@@ -384,6 +385,9 @@ class Settings(Observable):
         self.defaults['preferences']['texwerk_node_path'] = ''
         self.defaults['preferences']['texwerk_user_name'] = ''
         self.defaults['preferences']['texwerk_share_scope'] = 'lan'
+        # texwerk_share_port：0 = 自动（从 5810 起顺序探测空闲端口）；1024–65535 =
+        # 严格固定端口，被占用时报 port_in_use 拒绝启动而不静默换端口（保住收藏链接）。
+        self.defaults['preferences']['texwerk_share_port'] = 0
         # texwerk_web_compile：fork 外部编译模式下网页端「编译」按钮的行为。
         #   'auto' = 网页端请求编译，NeoSetzer 收到后自动用本机编译器编译；
         #   'ask'  = 网页端请求编译，由本机用户在共享弹窗里确认后编译；

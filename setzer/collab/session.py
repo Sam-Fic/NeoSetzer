@@ -25,7 +25,7 @@ from setzer.collab.bridge import SidecarBridge
 from setzer.collab.cursors import CursorOverlayManager
 from setzer.collab.server import (
     TexwerkServer, api_request, clean_project_id, default_user_name,
-    project_web_url, supports_host_compile)
+    project_web_url, share_root_url, supports_host_compile)
 from setzer.helpers import toast
 
 BINARY_EXTENSIONS = {
@@ -80,6 +80,68 @@ def project_directory_for_document(workspace, document):
     return os.path.dirname(filename)
 
 
+def _path_is_within(child_real, parent_real):
+    if child_real == parent_real:
+        return True
+    prefix = parent_real.rstrip(os.sep) + os.sep
+    return child_real.startswith(prefix)
+
+
+def collect_shared_project_dirs(workspace, primary_root_dir, primary_project_id=None):
+    '''汇总开启共享时要一起暴露给 TeXWerk 的项目目录，返回 [(project_id, abs_dir)]。
+
+    顺序：主项目（primary_root_dir）在最前并保留指定 project_id；其后依次是
+    workspace.project_directories 与其余已打开已保存文档所属的项目目录。
+    全部取 realpath 并去重、跳过非目录，且跳过落在已选根目录内部的嵌套目录，
+    避免同一目录被当作多个项目重复挂载。共享范围是调用时的快照。
+    '''
+    primary_real = os.path.realpath(os.path.expanduser(primary_root_dir)) if primary_root_dir else ''
+    candidates = []
+    if primary_real:
+        candidates.append(primary_real)
+    for d in (getattr(workspace, 'project_directories', None) or []):
+        if d:
+            candidates.append(os.path.realpath(os.path.expanduser(d)))
+    for doc in (getattr(workspace, 'open_documents', None) or []):
+        try:
+            if doc is None or not doc.get_filename():
+                continue
+            root = project_directory_for_document(workspace, doc)
+        except Exception:
+            root = None
+        if root:
+            candidates.append(os.path.realpath(os.path.expanduser(root)))
+
+    roots = []
+    for cand in candidates:
+        if not cand or not os.path.isdir(cand):
+            continue
+        if any(_path_is_within(cand, chosen) for chosen in roots):
+            continue
+        roots.append(cand)
+    if primary_real and primary_real not in roots:
+        # 极端情况下主目录不可访问时仍把调用方传入的主项目放首位，交由启动流程报错。
+        roots.insert(0, primary_real)
+
+    result = []
+    used_ids = set()
+    for index, root in enumerate(roots):
+        if index == 0:
+            base_id = clean_project_id(
+                primary_project_id or os.path.basename(root.rstrip(os.sep)) or 'project')
+        else:
+            base_id = clean_project_id(os.path.basename(root.rstrip(os.sep)) or 'project')
+        pid = base_id
+        counter = 2
+        while pid in used_ids:
+            suffix = '-' + str(counter)
+            pid = base_id[:max(1, 120 - len(suffix))] + suffix
+            counter += 1
+        used_ids.add(pid)
+        result.append((pid, root))
+    return result
+
+
 class _DocBinding(object):
 
     def __init__(self, document, rel_path):
@@ -106,6 +168,7 @@ class CollabSession(object):
         self.root_dir = os.path.realpath(os.path.expanduser(root_dir))
         self.project_id = clean_project_id(
             project_id or os.path.basename(self.root_dir.rstrip(os.sep)) or 'project')
+        self.shared_projects = []
         self.state = 'idle'          # idle / starting / connecting / active / stopping / stopped / error
         self.state_detail = ''
         self.share_url = None
@@ -119,6 +182,7 @@ class CollabSession(object):
         self.peers = []              # 远端 awareness 列表（不含自己）
         self.open_comment_count = 0
         self.comment_threads = []      # 由 sidecar discuss 快照实时更新（码点偏移）
+        self.comment_prompt_presets = []  # Y.Doc commentPrompts 映射快照
         self.chat_messages = []
         self.unread_chat_count = 0
         self.unread_mention_count = 0
@@ -192,6 +256,12 @@ class CollabSession(object):
         texwerk_dir = (self.settings.get_value('preferences', 'texwerk_directory') or '').strip()
         node_path = (self.settings.get_value('preferences', 'texwerk_node_path') or '').strip()
         share_scope = self.settings.get_value('preferences', 'texwerk_share_scope') or 'lan'
+        share_port = self.settings.get_value('preferences', 'texwerk_share_port') or 0
+        shared_projects = collect_shared_project_dirs(
+            self.workspace, self.root_dir, primary_project_id=self.project_id)
+        self.shared_projects = shared_projects
+        extra_projects = [(pid, path) for pid, path in shared_projects
+                          if os.path.realpath(path) != self.root_dir]
         self._set_state('starting')
         # Workspace 继承的是 Setzer 自家 Observable：disconnect(code, callback)
         # 需要原始回调引用；回调签名是 callback(observable, parameter)。
@@ -216,7 +286,8 @@ class CollabSession(object):
                         node_path=node_path, share_scope=share_scope,
                         external_compile=want_ext, compiler_label='NeoSetzer',
                         agent_bridge_url=agent_bridge.url if agent_bridge else None,
-                        agent_bridge_token=agent_bridge.token if agent_bridge else None)
+                        agent_bridge_token=agent_bridge.token if agent_bridge else None,
+                        share_port=share_port, extra_projects=extra_projects)
                     server.start()
                 except Exception:
                     if agent_bridge is not None:
@@ -413,6 +484,7 @@ class CollabSession(object):
         self._ws_handlers = []
         self._clear_comment_highlights()
         self.comment_threads = []
+        self.comment_prompt_presets = []
         self.chat_messages = []
         self.open_comment_count = 0
         self.unread_chat_count = 0
@@ -467,10 +539,11 @@ class CollabSession(object):
             self._attach_open_documents()
             self._schedule_cursor_report()
             if first and self.base_url:
-                self.share_url = project_web_url(self.base_url, self.project_id)
+                self.share_url = share_root_url(self.base_url)
             if self.external_compile:
                 self._get_host_build().push_remote_policy()
                 self._get_host_build().seed_existing_pdf()
+                self._get_host_build().seed_extra_projects_pdfs()
             self._set_state('active')
             self._ai_sync.on_session_active()
         elif mtype == 'attached':
@@ -1030,6 +1103,9 @@ class CollabSession(object):
         threads = msg.get('comments') if isinstance(msg.get('comments'), list) else []
         chat = msg.get('chat') if isinstance(msg.get('chat'), list) else []
         self.comment_threads = threads
+        if isinstance(msg.get('promptPresets'), list):
+            self.comment_prompt_presets = [
+                preset for preset in msg['promptPresets'] if isinstance(preset, dict)]
         self.chat_messages = chat[-2000:]
         self.open_comment_count = sum(1 for t in threads if not t.get('resolved'))
 
@@ -1130,7 +1206,7 @@ class CollabSession(object):
 
     # ---------- 评论 / 聊天写操作（走服务端 API，服务端写 Y.Doc 并广播） ----------
 
-    def _post_discuss(self, api_path, body, error_context):
+    def _post_discuss(self, api_path, body, error_context, on_success=None, on_error=None):
         if self._stopping or not self.base_url or not self.project_id:
             toast.show(_('Live collaboration is not active.'), timeout=4)
             return False
@@ -1144,18 +1220,34 @@ class CollabSession(object):
             except Exception as error:
                 err = str(error)
             if err is not None:
-                GLib.idle_add(self._on_post_error, error_context, err)
-            elif self.bridge is not None:
-                # 服务端已写 Y.Doc；立即请 sidecar 快照一次，随后 WS 帧到达还会再推一次。
-                self.bridge.send({'cmd': 'request_discuss'})
+                GLib.idle_add(self._on_post_error, error_context, err, on_error)
+            else:
+                if self.bridge is not None:
+                    # 服务端已写 Y.Doc；立即请 sidecar 快照一次，随后 WS 帧到达还会再推一次。
+                    self.bridge.send({'cmd': 'request_discuss'})
+                if on_success is not None:
+                    GLib.idle_add(self._run_post_success, on_success)
             return True
 
         threading.Thread(target=worker, daemon=True).start()
         return True
 
-    def _on_post_error(self, context, reason):
+    def _on_post_error(self, context, reason, on_error=None):
         if not self._stopping:
             toast.show('{ctx}: {reason}'.format(ctx=context, reason=reason)[:300], timeout=6)
+            if on_error is not None:
+                try:
+                    on_error()
+                except Exception:
+                    pass
+        return False
+
+    def _run_post_success(self, callback):
+        if not self._stopping:
+            try:
+                callback()
+            except Exception:
+                pass
         return False
 
     def create_comment(self, rel_path, from_off, to_off, text, line=None):
@@ -1234,6 +1326,104 @@ class CollabSession(object):
         if isinstance(ref, dict) and ref:
             body['ref'] = ref
         return self._post_discuss('/api/chat', body, _('Failed to send chat message'))
+
+    # ---------- 评论提示词预设（项目共享，Y.Doc commentPrompts 映射） ----------
+
+    def create_prompt_preset(self, name, template, on_success=None, on_error=None):
+        name = (name or '').strip()
+        template = (template or '').strip()
+        if not name or not template:
+            return False
+        return self._post_discuss(
+            '/api/prompt-presets',
+            {'op': 'create', 'name': name, 'template': template},
+            _('Failed to save prompt preset'), on_success=on_success, on_error=on_error)
+
+    def update_prompt_preset(self, preset_id, template=None, name=None, on_success=None):
+        if not preset_id:
+            return False
+        body = {'op': 'update', 'id': preset_id}
+        if name is not None:
+            clean_name = (name or '').strip()
+            if not clean_name:
+                return False
+            body['name'] = clean_name
+        if template is not None:
+            clean_template = (template or '').strip()
+            if not clean_template:
+                return False
+            body['template'] = clean_template
+        return self._post_discuss(
+            '/api/prompt-presets', body,
+            _('Failed to update prompt preset'), on_success=on_success)
+
+    def delete_prompt_preset(self, preset_id, on_success=None):
+        if not preset_id:
+            return False
+        return self._post_discuss(
+            '/api/prompt-presets', {'op': 'delete', 'id': preset_id},
+            _('Failed to delete prompt preset'), on_success=on_success)
+
+    def create_ai_annotations_from_comments(self, threads, template):
+        '''为选中的评论线程各创建一条本地 AI 批注（未发送）。
+
+        返回 (entries, skipped)，entries 为 [(document, annotation), ...]；
+        批注会经 AiAnnotationSync 自动发布到 WebUI，也可交给
+        send_ai_annotations() 立即派发给宿主 AI。
+        '''
+        from setzer.collab.comment_prompts import render_comment_prompt
+
+        entries = []
+        skipped = []
+        root_real = os.path.realpath(self.root_dir) if self.root_dir else ''
+        for thread in threads or []:
+            rel = thread.get('path') or ''
+            from_cp = thread.get('from')
+            to_cp = thread.get('to')
+            if (not rel or from_cp is None or to_cp is None
+                    or int(to_cp) <= int(from_cp)):
+                skipped.append(thread)
+                continue
+            abs_path = os.path.realpath(os.path.join(root_real, rel))
+            if (not root_real or not _path_is_within(abs_path, root_real)
+                    or not os.path.isfile(abs_path)):
+                skipped.append(thread)
+                continue
+            document = self.workspace.get_document_by_filename(abs_path)
+            if document is None:
+                try:
+                    document = self.workspace.open_document_by_filename(abs_path)
+                except Exception:
+                    document = None
+            if document is None or getattr(document, 'source_buffer', None) is None:
+                skipped.append(thread)
+                continue
+            if getattr(document, '_loading_from_disk', False):
+                skipped.append(thread)
+                continue
+            buffer_end = document.source_buffer.get_end_iter().get_offset()
+            start = int(from_cp)
+            end = int(to_cp)
+            if start < 0 or end > buffer_end:
+                skipped.append(thread)
+                continue
+            model = getattr(document, 'ai_annotations', None)
+            if model is None:
+                skipped.append(thread)
+                continue
+            comment = render_comment_prompt(template, self.project_id, [thread])
+            annotation = model.add_at_range(start, end, comment=comment, preset=None)
+            if annotation is None:
+                skipped.append(thread)
+                continue
+            entries.append((document, annotation))
+        return entries, skipped
+
+    def send_ai_annotations(self, entries, on_sent=None):
+        '''把本地创建的 AI 批注交给宿主 AI 派发；返回 (ok, message)。'''
+        if self._ai_sync is None:
+            return False, _('Live collaboration is not active.')
+        return self._ai_sync.send_local_annotations(entries, on_sent=on_sent)
 
     # ---------- 编辑器内未关闭评论范围高亮（只加 tag，不改文本、不进 Y.Text） ----------
 

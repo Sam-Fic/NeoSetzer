@@ -43,6 +43,7 @@ class HostBuildCoordinator(object):
         self.flushing = False
         self.queued = False
         self._queued_auto = True
+        self._queued_project_ids = []
         self.pending_requests = []
 
         self._gen = 1
@@ -55,9 +56,14 @@ class HostBuildCoordinator(object):
         self._saw_building = False
         self._build_started_at = 0.0
         self._build_main_rel = 'main.tex'
+        self._build_project_id = None
+        self._build_project_root = None
         self._watchdog_timeout = None
         self._auto_build_timeout = None
         self._seeded_pdf = False
+        self._seeded_extra_projects = set()
+        self._seeding_extra_inflight = set()
+        self._recent_request_ids = {}
 
     # ---------- 对外入口 ----------
 
@@ -70,17 +76,47 @@ class HostBuildCoordinator(object):
             self.session._notify_listeners()
         if sync_remote and self.session.external_compile and self.session.base_url:
             base_url = self.session.base_url
-            project_id = self.session.project_id
+            project_ids = [pid for pid, _d in self._shared_projects()]
             token = self.session.control_token
 
             def worker():
-                try:
-                    api_request(base_url, project_id, 'POST', '/api/host/policy',
-                                body={'webCompile': policy}, token=token, timeout=15)
-                except Exception:
-                    pass
+                for project_id in project_ids:
+                    try:
+                        api_request(base_url, project_id, 'POST', '/api/host/policy',
+                                    body={'webCompile': policy}, token=token, timeout=15)
+                    except Exception:
+                        pass
 
             threading.Thread(target=worker, daemon=True).start()
+
+    def _shared_projects(self):
+        '''[(project_id, real_root_dir)]，主项目在最前；兼容未设 shared_projects 的旧测试桩。'''
+        session = self.session
+        pairs = []
+        seen = set()
+        for pid, pdir in (getattr(session, 'shared_projects', None) or []):
+            if pid and pdir and pid not in seen:
+                seen.add(pid)
+                pairs.append((pid, os.path.realpath(os.path.expanduser(pdir))))
+        primary_pid = getattr(session, 'project_id', None)
+        primary_root = getattr(session, 'root_dir', None)
+        if primary_pid and primary_root and primary_pid not in seen:
+            pairs.insert(0, (primary_pid, os.path.realpath(primary_root)))
+        return pairs
+
+    @staticmethod
+    def _rel_in_dir(root_dir, filename):
+        if not root_dir or not filename:
+            return None
+        real = os.path.realpath(filename)
+        root = os.path.realpath(root_dir)
+        if real == root or not real.startswith(root.rstrip(os.sep) + os.sep):
+            return None
+        rel = os.path.relpath(real, root).replace(os.sep, '/')
+        parts = rel.split('/')
+        if not parts or parts[0] in ('.git', '.texwerk'):
+            return None
+        return rel
 
     def push_remote_policy(self):
         '''会话启动后把本地配置的策略同步给 fork 服务端。'''
@@ -211,9 +247,234 @@ class HostBuildCoordinator(object):
         sibling = os.path.splitext(filename)[0] + '.pdf'
         return sibling if os.path.exists(sibling) else None
 
-    def request_compile(self, is_auto=False):
-        '''请求一次由 NeoSetzer 执行的原生构建（与在途构建合并去抖）。'''
+    def seed_extra_projects_pdfs(self):
+        '''把其余共享项目已生成的 PDF 逐个发布到各自 TeXWerk 项目，不触发编译。
+
+        在单个后台线程中顺序上传；正在构建某项目的会话已立即把该项目标记为已播种，
+        避免迟到的旧 PDF 覆盖刚编译出的新 PDF。某项目暂时没有 PDF 时不记为已播种，
+        之后仍可通过补播尝试。
+        '''
         session = self.session
+        if (session._stopping or not session.external_compile or not session.base_url):
+            return False
+        primary_root = os.path.realpath(session.root_dir)
+        todo = []
+        for pid, pdir in self._shared_projects():
+            if pid == session.project_id and pdir == primary_root:
+                continue
+            if pid in self._seeded_extra_projects or pid in self._seeding_extra_inflight:
+                continue
+            todo.append((pid, pdir))
+        if not todo:
+            return False
+        for pid, _pdir in todo:
+            self._seeding_extra_inflight.add(pid)
+
+        def worker():
+            try:
+                for pid, pdir in todo:
+                    if session._stopping:
+                        break
+                    if pid in self._seeded_extra_projects:
+                        continue
+                    try:
+                        ok = self._seed_one_extra_project(pid, pdir)
+                    except Exception:
+                        ok = False
+                    if ok:
+                        self._seeded_extra_projects.add(pid)
+            finally:
+                for pid, _pdir in todo:
+                    self._seeding_extra_inflight.discard(pid)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _seed_one_extra_project(self, pid, pdir):
+        found = self._find_existing_pdf_in_dir(pdir)
+        if found is None:
+            return False
+        tex_rel, pdf_path = found
+        session = self.session
+        # 先设置 mainFile 再发 compile 快照，浏览器 hello / SyncTeX 与 PDF 对应同一入口。
+        try:
+            api_request(session.base_url, pid, 'POST', '/api/settings',
+                        user_name=session.user_name, body={'mainFile': tex_rel}, timeout=10)
+        except Exception:
+            pass
+        if pid in self._seeded_extra_projects:
+            return False
+        body = self._build_existing_pdf_body(pdf_path, tex_rel)
+        if body is None:
+            return False
+        api_request(session.base_url, pid, 'POST', '/api/host/compile',
+                    body=body, token=session.control_token, timeout=30)
+        return True
+
+    def _build_existing_pdf_body(self, pdf_path, main_rel):
+        try:
+            with open(pdf_path, 'rb') as fh:
+                pdf_bytes = fh.read()
+            if not pdf_bytes.startswith(b'%PDF-'):
+                return None
+            pdf_b64 = base64.b64encode(pdf_bytes).decode('ascii')
+        except OSError:
+            return None
+        synctex_b64 = None
+        stem = os.path.splitext(os.path.basename(main_rel))[0]
+        synctex_path = self._find_synctex_file(pdf_path, stem, None, None)
+        if synctex_path:
+            try:
+                with open(synctex_path, 'rb') as fh:
+                    synctex_b64 = base64.b64encode(fh.read()).decode('ascii')
+            except OSError:
+                pass
+        log_text = ''
+        log_path = os.path.splitext(pdf_path)[0] + '.log'
+        try:
+            if os.path.isfile(log_path):
+                with open(log_path, 'rb') as fh:
+                    log_text = fh.read()[-LOG_READ_LIMIT:].decode('latin1', errors='replace')
+        except OSError:
+            pass
+        return {
+            'phase': 'done', 'ok': True, 'mainFile': main_rel,
+            'pdfBase64': pdf_b64, 'synctexBase64': synctex_b64,
+            'issues': [], 'log': log_text,
+            'output': 'Showing existing PDF from NeoSetzer (no rebuild).',
+            'startedAt': int(time.time() * 1000), 'by': 'NeoSetzer',
+        }
+
+    def _find_existing_pdf_in_dir(self, pdir):
+        '''在项目目录里找可对应的 (主 tex 相对路径, 已有 PDF 绝对路径)。只读磁盘。'''
+        session = self.session
+        ws = session.workspace
+        candidates = []  # [(tex_abs, doc_or_None)]
+        seen_tex = set()
+
+        def add_candidate(tex_abs, doc):
+            if not tex_abs or tex_abs in seen_tex:
+                return
+            if self._rel_in_dir(pdir, tex_abs) is None:
+                return
+            seen_tex.add(tex_abs)
+            candidates.append((tex_abs, doc))
+
+        open_docs = list(getattr(ws, 'open_documents', None) or [])
+        for doc in open_docs:
+            try:
+                fn = doc.get_filename() if doc is not None else None
+            except Exception:
+                fn = None
+            if not fn or self._rel_in_dir(pdir, fn) is None:
+                continue
+            root_doc = None
+            getter = getattr(ws, 'get_root_or_active_latex_document', None)
+            if callable(getter):
+                try:
+                    root_doc = getter(doc)
+                except Exception:
+                    root_doc = None
+            if root_doc is not None and root_doc is not doc:
+                try:
+                    add_candidate(os.path.realpath(root_doc.get_filename()), root_doc)
+                except Exception:
+                    pass
+            add_candidate(os.path.realpath(fn), doc)
+
+        def sort_key(item):
+            tex_abs = item[0]
+            base = os.path.basename(tex_abs).lower()
+            return (0 if (os.path.dirname(tex_abs) == os.path.realpath(pdir)
+                          and base == 'main.tex') else 1, tex_abs)
+
+        candidates.sort(key=sort_key)
+        try:
+            disk_tex = sorted(
+                os.path.join(pdir, name) for name in os.listdir(pdir)
+                if name.lower().endswith('.tex')
+                and os.path.isfile(os.path.join(pdir, name)))
+        except OSError:
+            disk_tex = []
+        for tex_abs in sorted(disk_tex, key=lambda t: (os.path.basename(t).lower() != 'main.tex', t)):
+            add_candidate(os.path.realpath(tex_abs), None)
+
+        for tex_abs, doc in candidates:
+            pdf_path = getattr(getattr(doc, 'preview', None), 'pdf_filename', None) if doc is not None else None
+            if not (pdf_path and self._is_nonempty_pdf(pdf_path)):
+                pdf_path = self._fallback_existing_pdf_for_source(tex_abs)
+            if pdf_path and self._is_nonempty_pdf(pdf_path):
+                return self._rel_in_dir(pdir, tex_abs), pdf_path
+        return None
+
+    def _project_dir_for_pid(self, project_id):
+        session = self.session
+        for pid, pdir in self._shared_projects():
+            if pid == project_id:
+                return pdir
+        return session.root_dir if project_id == session.project_id else None
+
+    def _find_extra_root_and_main(self, project_id, pdir):
+        '''为非主项目找 (可构建的 root_doc, 相对该项目根目录的 mainFile)。'''
+        session = self.session
+        ws = session.workspace
+        docs = []
+        for doc in list(getattr(ws, 'open_documents', None) or []):
+            try:
+                fn = doc.get_filename() if doc is not None else None
+            except Exception:
+                fn = None
+            if (fn and getattr(doc, 'build_system', None) is not None
+                    and self._rel_in_dir(pdir, fn) is not None):
+                docs.append(doc)
+        active_getter = getattr(ws, 'get_active_document', None)
+        active = None
+        try:
+            active = active_getter() if callable(active_getter) else None
+        except Exception:
+            active = None
+        docs.sort(key=lambda d: (
+            0 if d is active else 1,
+            0 if os.path.basename(d.get_filename() or '').lower() == 'main.tex' else 1,
+            d.get_filename() or ''))
+
+        tried = set()
+        for doc in docs:
+            resolved_list = [doc]
+            for getter_name in ('get_root_or_active_latex_document',
+                                'get_magic_root_or_active_latex_document'):
+                getter = getattr(ws, getter_name, None)
+                if callable(getter):
+                    try:
+                        rd = getter(doc)
+                    except Exception:
+                        rd = None
+                    if rd is not None:
+                        resolved_list.insert(0, rd)
+            for rd in resolved_list:
+                if rd is None or id(rd) in tried:
+                    continue
+                tried.add(id(rd))
+                try:
+                    fn = rd.get_filename()
+                except Exception:
+                    fn = None
+                if (fn and not getattr(rd, '_is_shutdown', False)
+                        and getattr(rd, 'build_system', None) is not None):
+                    main_rel = self._rel_in_dir(pdir, fn)
+                    if main_rel:
+                        return rd, main_rel
+        return None, None
+
+    def request_compile(self, is_auto=False, project_id=None):
+        '''请求一次由 NeoSetzer 执行的原生构建（与在途构建合并去抖）。
+
+        project_id 缺省为主项目（保持原有 sidecar flush barrier 语义）；非主项目
+        不经过 sidecar barrier（它们的 Y.Doc 在 TeXWerk 服务端，不在 sidecar），
+        直接请求 fork persistAll 后用该项目目录内的根文档 build_system 编译。
+        '''
+        session = self.session
+        target_pid = project_id or session.project_id
         if session._stopping or session.state not in ('active', 'connecting'):
             return False
         if not session.external_compile:
@@ -221,46 +482,106 @@ class HostBuildCoordinator(object):
         if self.busy or self.flushing:
             self.queued = True
             self._queued_auto = self._queued_auto and bool(is_auto)
+            if target_pid and target_pid not in self._queued_project_ids:
+                self._queued_project_ids.append(target_pid)
             return True
 
-        root_doc = self._find_root_document()
-        main_rel = self._main_rel_for(root_doc)
-        if root_doc is None or not main_rel:
-            toast.show(_('No buildable LaTeX document found for collaboration compile.'), timeout=5)
-            return False
-        if session.bridge is None:
-            return False
+        pdir = self._project_dir_for_pid(target_pid)
+        if target_pid == session.project_id:
+            root_doc = self._find_root_document()
+            main_rel = self._main_rel_for(root_doc)
+            if root_doc is None or not main_rel:
+                toast.show(_('No buildable LaTeX document found for collaboration compile.'), timeout=5)
+                return False
+        else:
+            if not pdir:
+                return False
+            root_doc, main_rel = self._find_extra_root_and_main(target_pid, pdir)
+            if root_doc is None or not main_rel:
+                self._report_extra_unbuildable(target_pid, pdir)
+                return False
 
+        # 构建开始后，避免尚未落地的旧 PDF 播种迟到覆盖新产物。
+        if target_pid != session.project_id:
+            self._seeded_extra_projects.add(target_pid)
         self.flushing = True
         self._queued_auto = bool(is_auto)
         # 把本机尚未发出的 buffer 增量先发给 sidecar，保证 persistAll 落盘最新。
-        for binding in list(session.bindings.values()):
+        for binding in list(getattr(session, 'bindings', {}).values()):
             try:
                 session.flush_document(binding.document)
             except Exception:
                 pass
 
-        self._barrier_seq += 1
-        barrier_id = self._barrier_seq
-        self._pending_flush = {
+        pf = {
             'gen': self._gen,
             'root_doc': root_doc,
             'main_rel': main_rel,
+            'project_id': target_pid,
+            'project_root': pdir,
             'is_auto': bool(is_auto),
             'started_at': int(time.time() * 1000),
-            'barrier_id': barrier_id,
+            'barrier_id': None,
             'flushed': False,
         }
-        session.bridge.send({'cmd': 'flush_barrier', 'id': barrier_id})
-        self._barrier_timeout = GLib.timeout_add(2000, self._on_barrier_timeout, barrier_id)
+        self._pending_flush = pf
+        if target_pid == session.project_id:
+            if session.bridge is None:
+                self.flushing = False
+                self._pending_flush = None
+                return False
+            self._barrier_seq += 1
+            barrier_id = self._barrier_seq
+            pf['barrier_id'] = barrier_id
+            session.bridge.send({'cmd': 'flush_barrier', 'id': barrier_id})
+            self._barrier_timeout = GLib.timeout_add(2000, self._on_barrier_timeout, barrier_id)
+        else:
+            pf['flushed'] = True
+            self._flush_and_run_on_server(pf)
         return True
+
+    def _report_extra_unbuildable(self, target_pid, pdir):
+        '''该项目未在 NeoSetzer 中打开为可编译文档：提示本机用户，并在 WebUI 日志面板说明原因（保留已显示的旧 PDF）。'''
+        session = self.session
+        msg = _('This shared project is not open as a buildable LaTeX document in NeoSetzer; open it on the host to compile it here.')
+        toast.show(msg, timeout=6, key='collab-extra-build-unavailable')
+        main_file = 'main.tex'
+        server_main = (getattr(session, 'server_settings', {}) or {}).get('mainFile')
+        if isinstance(server_main, str) and server_main:
+            main_file = server_main
+        base_url = session.base_url
+        token = session.control_token
+        body = {
+            'phase': 'done', 'ok': False, 'mainFile': main_file,
+            'issues': [{'level': 'error', 'file': '', 'line': None, 'message': msg}],
+            'log': msg, 'output': msg,
+            'startedAt': int(time.time() * 1000), 'by': 'NeoSetzer',
+        }
+
+        def worker():
+            try:
+                api_request(base_url, target_pid, 'POST', '/api/host/compile',
+                            body=body, token=token, timeout=15)
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def approve_requests(self):
         '''用户在弹窗或 toast 里确认处理积累的网页编译请求。'''
+        project_ids = []
+        for item in self.pending_requests:
+            pid = item.get('project_id') or self.session.project_id
+            if pid not in project_ids:
+                project_ids.append(pid)
         if self.pending_requests:
             self.pending_requests = []
             self.session._notify_listeners()
-        return self.request_compile(is_auto=False)
+        if not project_ids:
+            project_ids = [self.session.project_id]
+        for pid in project_ids:
+            self.request_compile(is_auto=False, project_id=pid)
+        return True
 
     def dismiss_requests(self):
         if self.pending_requests:
@@ -273,9 +594,11 @@ class HostBuildCoordinator(object):
         self.busy = False
         self.flushing = False
         self.queued = False
+        self._queued_project_ids = []
         self._pending_flush = None
         self.pending_requests = []
         self._seeded_pdf = True
+        self._recent_request_ids = {}
         if self._barrier_timeout is not None:
             GLib.Source.remove(self._barrier_timeout)
             self._barrier_timeout = None
@@ -292,33 +615,54 @@ class HostBuildCoordinator(object):
     def handle_server_event(self, event):
         etype = event.get('t')
         if etype == 'compile_request':
-            policy = self.session.web_compile_policy
-            if policy == 'deny' or self.session._stopping:
-                return
-            by = str(event.get('by') or 'A collaborator')[:60]
-            if policy == 'auto':
-                toast.show(
-                    _('{name} requested a compile — building with NeoSetzer.').format(name=by),
-                    timeout=3, key='collab-web-compile')
-                self.request_compile(is_auto=True)
-            else:
-                self.pending_requests.append({
-                    'id': str(event.get('id') or ''),
-                    'by': by,
-                    'clean': bool(event.get('clean')),
-                })
-                if len(self.pending_requests) > 30:
-                    self.pending_requests = self.pending_requests[-30:]
-                self.session._notify_listeners()
-                count = len(self.pending_requests)
-                toast.show(
-                    _('{count} collaborator compile request(s) waiting for your approval.').format(count=count),
-                    timeout=8, key='collab-compile-approval',
-                    button_label=_('Compile Now'), on_button_clicked=self.approve_requests)
+            self.handle_remote_compile_request(self.session.project_id, event)
         elif etype == 'host_control':
             control = event.get('control') or {}
             # 本地设置为主；服务端回显仅用于记录。
             self.session.remote_host_control = control
+
+    def handle_remote_compile_request(self, project_id, event):
+        '''统一的网页编译请求入口（sidecar WS 或 agent_bridge 回调）。
+
+        主项目请求可能同时经 WS 与 HTTP 回调到达，按请求 id 去重（60 秒窗口）。
+        必须在 GTK 主线程调用。
+        '''
+        project_id = project_id or self.session.project_id
+        req_id = str(event.get('id') or '')
+        now = time.monotonic()
+        for key, ts in list(self._recent_request_ids.items()):
+            if now - ts > 60.0:
+                self._recent_request_ids.pop(key, None)
+        dedupe_key = '{}|{}'.format(project_id, req_id) if req_id else ''
+        if dedupe_key:
+            if dedupe_key in self._recent_request_ids:
+                return False
+            self._recent_request_ids[dedupe_key] = now
+
+        policy = self.session.web_compile_policy
+        if policy == 'deny' or self.session._stopping:
+            return False
+        by = str(event.get('by') or 'A collaborator')[:60]
+        if policy == 'auto':
+            toast.show(
+                _('{name} requested a compile — building with NeoSetzer.').format(name=by),
+                timeout=3, key='collab-web-compile')
+            return self.request_compile(is_auto=True, project_id=project_id)
+        self.pending_requests.append({
+            'id': req_id,
+            'by': by,
+            'clean': bool(event.get('clean')),
+            'project_id': project_id,
+        })
+        if len(self.pending_requests) > 30:
+            self.pending_requests = self.pending_requests[-30:]
+        self.session._notify_listeners()
+        count = len(self.pending_requests)
+        toast.show(
+            _('{count} collaborator compile request(s) waiting for your approval.').format(count=count),
+            timeout=8, key='collab-compile-approval',
+            button_label=_('Compile Now'), on_button_clicked=self.approve_requests)
+        return True
 
     def notify_document_changed(self, document):
         '''协作受管文档变动时按 NeoSetzer 自身的 auto_build 偏好排自动编译。'''
@@ -386,7 +730,7 @@ class HostBuildCoordinator(object):
             return False
         self._pending_flush = None
         base_url = session.base_url
-        project_id = session.project_id
+        project_id = pf.get('project_id') or session.project_id
         token = session.control_token
         main_rel = pf['main_rel']
         label = self._compiler_label(root_doc=pf['root_doc'])
@@ -433,6 +777,8 @@ class HostBuildCoordinator(object):
         self._build_main_rel = pf['main_rel']
         self._build_root_doc = root_doc
         self._build_label = label
+        self._build_project_id = pf.get('project_id') or self.session.project_id
+        self._build_project_root = pf.get('project_root') or self.session.root_dir
 
         self._disconnect_bs()
         self._bs = bs
@@ -502,6 +848,8 @@ class HostBuildCoordinator(object):
         gen = self._gen
         root_doc = self._build_root_doc
         main_rel = self._build_main_rel
+        project_id = self._build_project_id or session.project_id
+        project_root = self._build_project_root or session.root_dir
         started_ms = int(self._build_started_at * 1000)
         label = getattr(self, '_build_label', None) or 'NeoSetzer'
 
@@ -527,7 +875,7 @@ class HostBuildCoordinator(object):
                     line_int = None
             except (TypeError, ValueError):
                 line_int = None
-            rel_name = self._issue_rel_path(fname)
+            rel_name = self._issue_rel_path(fname, project_root)
             issues.append({
                 'level': level, 'file': rel_name, 'line': line_int,
                 'message': str(desc)[:1000],
@@ -571,7 +919,6 @@ class HostBuildCoordinator(object):
                       warns=int(bld.get('warning_count', 0) or 0) if bld else 0)
 
         base_url = session.base_url
-        project_id = session.project_id
         token = session.control_token
         body = {
             'phase': 'done', 'ok': ok, 'mainFile': main_rel,
@@ -588,13 +935,13 @@ class HostBuildCoordinator(object):
                                       body=body, token=token, timeout=30)
             except Exception as error:
                 err = str(error)
-            GLib.idle_add(self._on_publish_done, gen, payload, err)
+            GLib.idle_add(self._on_publish_done, gen, payload, err, project_id)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_publish_done(self, gen, payload, err):
+    def _on_publish_done(self, gen, payload, err, project_id=None):
         self.busy = False
-        if payload and isinstance(payload.get('compile'), dict):
+        if (project_id is None or project_id == self.session.project_id) and payload and isinstance(payload.get('compile'), dict):
             self.session.compile_info = payload['compile']
         if err is not None and not self.session._stopping:
             toast.show(_('Publishing shared PDF failed: {reason}').format(reason=err), timeout=5)
@@ -609,15 +956,19 @@ class HostBuildCoordinator(object):
             self._watchdog_timeout = None
         self._disconnect_bs()
         self.session._notify_listeners()
-        if self.queued and not self.session._stopping:
+        if (self.queued or self._queued_project_ids) and not self.session._stopping:
             queued_auto = self._queued_auto
-            self.queued = False
+            next_pid = (self._queued_project_ids.pop(0)
+                        if self._queued_project_ids else self.session.project_id)
+            self.queued = bool(self._queued_project_ids)
             self._queued_auto = True
-            GLib.timeout_add(80, self._run_queued_once, queued_auto)
+            GLib.timeout_add(80, self._run_queued_once, queued_auto, next_pid)
+        else:
+            self.queued = False
 
-    def _run_queued_once(self, queued_auto):
+    def _run_queued_once(self, queued_auto, project_id=None):
         if not self.session._stopping:
-            self.request_compile(is_auto=queued_auto)
+            self.request_compile(is_auto=queued_auto, project_id=project_id)
         return False
 
     # ---------- 辅助 ----------
@@ -671,9 +1022,13 @@ class HostBuildCoordinator(object):
                  'lualatex': 'LuaLaTeX', 'tectonic': 'Tectonic'}
         return 'NeoSetzer ({})'.format(names.get(interp, str(interp)))
 
-    def _issue_rel_path(self, fname):
+    def _issue_rel_path(self, fname, project_root=None):
         text = str(fname or '')
         if os.path.isabs(text):
+            if project_root:
+                rel = self._rel_in_dir(project_root, text)
+                if rel:
+                    return rel
             rel = self.session.rel_path_for_filename(text)
             if rel:
                 return rel

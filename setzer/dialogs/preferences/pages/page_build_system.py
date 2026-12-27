@@ -162,6 +162,12 @@ class PageBuildSystem(object):
             self.texwerk_scope_values.index(scope))
         self.view.option_texwerk_share_scope.connect(
             'notify::selected', self.on_texwerk_scope_changed)
+        port = self.settings.get_value('preferences', 'texwerk_share_port') or 0
+        if not isinstance(port, int) or isinstance(port, bool) or not 0 <= port <= 65535:
+            port = 0
+        self.view.option_texwerk_share_port.set_value(port)
+        self.view.option_texwerk_share_port.connect(
+            'notify::value', self.on_texwerk_port_changed)
         wc = self.settings.get_value('preferences', 'texwerk_web_compile')
         if wc not in self.texwerk_web_compile_values:
             wc = 'auto'
@@ -1036,6 +1042,12 @@ class PageBuildSystem(object):
                 'preferences', 'texwerk_share_scope',
                 self.texwerk_scope_values[index])
 
+    def on_texwerk_port_changed(self, row, pspec):
+        port = int(round(row.get_value()))
+        if not 0 <= port <= 65535:
+            port = 0
+        self.settings.set_value('preferences', 'texwerk_share_port', port)
+
     def on_texwerk_web_compile_changed(self, row, pspec):
         index = row.get_selected()
         if 0 <= index < len(self.texwerk_web_compile_values):
@@ -1573,6 +1585,17 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         scope_model.append(_('This Computer Only (127.0.0.1)'))
         self.option_texwerk_share_scope.set_model(scope_model)
         group_texwerk.add(self.option_texwerk_share_scope)
+
+        self.option_texwerk_share_port = Adw.SpinRow()
+        self.option_texwerk_share_port.set_title(_('Fixed Share Port'))
+        self.option_texwerk_share_port.set_subtitle(
+            _('0 = auto (starts at 5810); set 1024-65535 so bookmarks never break. Applies next start.'))
+        port_adjustment = Gtk.Adjustment(
+            value=0, lower=0, upper=65535, step_increment=1, page_increment=10)
+        self.option_texwerk_share_port.set_adjustment(port_adjustment)
+        self.option_texwerk_share_port.set_digits(0)
+        self.option_texwerk_share_port.set_numeric(True)
+        group_texwerk.add(self.option_texwerk_share_port)
 
         self.option_texwerk_web_compile = Adw.ComboRow()
         self.option_texwerk_web_compile.set_title(_('Web Compile Requests (Fork)'))
