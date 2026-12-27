@@ -708,6 +708,57 @@ GTK ≥ 4.14 的无显示环境下 `Gtk.init()` **成功**、`Gdk.Display.get_de
 
 `set_synctex_rectangles(..., scroll=False)` 只显示高亮，不移动视野，也不发出用于抬起独立预览窗口的 `synctex_forward`。手动编译、自动编译和保存并编译都走这一行为；只有 Shift+F7 / 工具栏的显式正向同步使用 `scroll=True`（F7 仅查看 PDF）。空结果、无目标矩形或 `_scroll_to_rectangle()` 失败时也不应抬窗。回归测试：[test_preview_build_no_scroll.py](../../tests/python/test_preview_build_no_scroll.py)。
 
+### 7.4 源码→PDF 正向同步的落点纵向居中
+
+正向同步跳到 PDF 时，落点应落在**视口高度中点**（`_scroll_to_rectangle(..., center_y=True)`），不要贴顶：贴顶时目标上方没有任何上下文，读者只看到一行孤字，跳完还得自己往下滚才知道落在哪一段。居中后目标上下各留半页。
+
+- `center_y=True` 只管纵向，横向仍走"最小位移滚进视野"（`center=True` 才会连横向一起居中，那是 Diff 导航 / 预览内查找的用法）。
+- 文档开头处上方没有内容，纵向居中算出的负偏移由 `scroll_to_position` 夹到 0（目标仍贴顶，属物理上限）；结尾处同理受 adjustment 上界限制。
+- 回归测试：[test_preview_dest_scroll.py](../../tests/python/test_preview_dest_scroll.py)（`test_vertical_centered_scroll_puts_rectangle_mid_viewport`）。
+### 7.5 多行命中按整块居中，不要只盯第一个盒
+
+一行源码在 PDF 里可能占多行（自动换行的段落、align/多行公式、表格行、item 的长文本），synctex 会返回多个盒；只按第一个盒定位的话，其余行落在视口外，读者只看到一行字。`_merge_hit_rectangles` 先把**首个命中所在页**的所有盒合成一个纵向块（`_scroll_to_rectangles` 再按块居中）。
+
+- 横向保留首个命中的左右边界：横向若也用整块边界，表格行那种横跨整页宽度的命中会把视野拽到块的最右端，原目标行反而滑出画面。
+- 只合并同页的盒：跨页命中时长出巨大包围盒，居中后落点会跑到两页之间。
+- 回归测试：[test_preview_dest_scroll.py](../../tests/python/test_preview_dest_scroll.py)（`test_multi_line_hit_is_centered_as_one_block` 等）。
+### 7.6 跳转要带一小段滚动动画
+
+源码→PDF 的跳转用 `scroll_to_position_animated`（`ScrollingWidget`）而不是瞬移：瞬移会丢掉空间感，用户看不出往哪跳、跳了多远。一小段平滑滚动把过程演出来就够了。
+
+**保持曲线形状，用时长控制速度。** 曾试过给每帧位移加硬上限（限速），结果曲线中段被压成匀速直线，观感像滑轨而不是滚动——硬截断会把曲线形状毁掉。正确做法是：
+
+- 曲线固定 ease-out（起步快、收尾稳），峰值速度是平均速度的 3 倍；
+- 时长由「峰值单帧位移」反推：`3 × 距离 / (峰值位移 × 60)`，峰值位移取视口高度的 1/3（至少 260px），时长夹在 0.14s~0.45s。峰值那一帧也只走约 1/3 屏，视觉上连续；跳转要利索，宁短勿拖；
+- 每帧位移另留一个宽松硬上限（1.5 视口），只在帧率极低时兜底，正常情况永远碰不到，因此不影响曲线形状；
+- 帧率低时动画自动拉长而不是跳帧（每帧仍不超过硬上限），看门狗 timeout 也要按 `距离 / 上限` 额外留时间。
+
+- 动画由 FrameClock 的 tick callback 驱动，与显示器刷新率对齐；只写 adjustment，不重绘画布（GSK 平移已渲染的纹理），开销与惯性减速同量级。
+- 「减弱动画」偏好开启时直接落位（等于瞬移）；用户滚轮一动手、或发生缩放（画布几何重建、目标失效）都会立即中止动画。
+- 动画进行中若帧回调没跑起来（窗口不可见/无刷新），看门狗 timeout 会兜底直接落到目标，绝不把用户留在半路。
+- 惯性减速（`_decel_tick`）与程序化动画必须互斥：两者都写 adjustment，同时跑会互相拉扯。
+- 回归测试：[test_scrolling_widget_animation.py](../../tests/python/test_scrolling_widget_animation.py)。
+
+### 7.7 滚动动画的每帧成本：掉帧多半不是位移，是每帧重绘
+
+「跳转动画很卡」的第一反应常是调曲线，实际多数情况是**每帧都在重画整幅画布**。排查顺序（从贵到便宜）：
+
+- **整幅画布重绘**：滚动本身不重绘（GSK 平移快照纹理），但「视口滚出上次绘制范围就补绘」会在快速滚动时每帧触发一次整幅重绘（Python draw + 若干页 cairo 绘制）。跳转动画期间把超扫扩到覆盖整条路径（`_overscan_height`，最多额外 3 个视口），起点重绘一次就够，动画全程纯平移。
+- **纹理到达引发的重绘**：动画途中页面纹理陆续到达，每批都立刻重绘 = 每帧重画。动画期间合并成最多每 60ms 一次（`_schedule_anim_redraw`）。
+- **页码徽章定位**：徽章坐标只随布局变，不随滚动变。滚动每帧重复 `Gtk.Fixed.move` 会让**画布尺寸**的 Overlay/Fixed 每帧重新布局（长 PDF 上极贵）。位置没变就别动它。
+- **命中测试**：`update_cursor()` 在鼠标不在预览上时本就很早返回，通常不是瓶颈。
+
+回归测试：[test_preview_scroll_frame_cost.py](../../tests/python/test_preview_scroll_frame_cost.py)。
+
+### 7.8 编辑器侧高亮淡出要从 tag 的实际浓度起算，不能重乘 accent 原始 alpha
+
+编辑器侧的高亮 tag 建时用降过 alpha 的副本（`_HIGHLIGHT_SECTION_MAX_ALPHA`，0.20）。淡出循环若按 `ColorManager.get_ui_color('highlight_tag_textview')` 的**原始 alpha**（accent 不透明，1.0）重新乘满强度，淡出第一帧 alpha 会从 0.20 突跳到 1.0：肉眼看到「淡橙 → 闪一下特别浓的纯橙 → 消失」。
+
+- 淡出的起点必须是 tag 创建时的浓度，不是主题色的原始 alpha；两者一旦不同步就会出现浓度闪跳。
+- 系数沿用 PDF 侧 `start_fade_loop` 的同一条 ease 曲线（编辑器与 PDF 两边手感一致），且不要把系数取整成固定档数（如 `int(... * 20)`）——取整会在淡出过程中留下台阶。
+- `get_ui_color` 返回缓存共享引用，不能就地改 alpha；要改色值必须新建 `Gdk.RGBA` 副本（见 §3.2 的取色约定）。
+- 回归测试：[test_highlight_fade.py](../../tests/python/test_highlight_fade.py)。
+
 ## 8 快捷键解析
 
 ### 8.1 accelerator 字符串解析大小写敏感

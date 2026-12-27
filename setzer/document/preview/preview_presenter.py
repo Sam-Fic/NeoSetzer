@@ -147,6 +147,8 @@ class PreviewPresenter(object):
         # 该覆盖范围时必须补一次重绘，否则滚入「已缓存但未画进快照」的区域会
         # 显示空白，只能靠鼠标移动等无关事件碰巧触发重绘才恢复。
         self._drawn_page_range = None
+        # 动画期间的合并重绘定时器（纹理到达时不再每帧重画整幅画布）。
+        self._anim_redraw_id = None
         self.view.content.connect('scrolling_offset_changed', self.on_scrolling_offset_change)
 
         # 高亮的 device 空间叠层缓存：page → (surface, key)。
@@ -238,6 +240,7 @@ class PreviewPresenter(object):
         self.view.drawing_area.queue_draw()
         result = preview.diff_result
         if result is None:
+            self._diff_failed_toast_shown = False
             return
         if result.get('source', 'ai') == 'git':
             # Git 页的「工作区 vs HEAD」：用户主动点击触发，预览自动切到
@@ -247,20 +250,33 @@ class PreviewPresenter(object):
             # diff 构建自己编译失败：报告失败，绝不假装成功（papilot 的
             # 原则——失败要么报出来，要么不出结果，不出"截断的成功"）。
             self._show_diff_failed_toast(preview.diff_failure_detail)
+        else:
+            # 成功结果说明失败链已结束：下一次再失败时重新提醒一次。
+            self._diff_failed_toast_shown = False
 
     def _show_diff_failed_toast(self, detail=''):
-        '''diff 排版失败的唯一反馈文案（结果失败与 PDF 加载失败共用）。
+        '''diff 排版失败的唯一 toast 反馈（结果失败与 PDF 加载失败共用）。
 
-        detail 是 compare 自带的 errors 首条（file:line: message）：同一句
-        「可能文档有错」对用户没有可操作性，原生诊断能直接指出是哪一行。
+        一条失败链只弹一次：自动 compare 在失败期间每轮都会送回 failed 结果
+        （且 detail 可能随行号变化），只靠时间节流会每隔几秒重弹。这里用
+        标志位锁到 diff 成功/清空为止；详情交给 Diff 空状态的持久原因文本，
+        toast 只给一句短文案和 Details 入口，不再拼 200 字符的 TeX 日志。
         '''
+        if getattr(self, '_diff_failed_toast_shown', False):
+            return
         message = _('Failed to typeset the diff; the document may have errors')
-        if detail:
-            message = '{} — {}'.format(message, detail)
-        toast_helpers.show(
+        shown = toast_helpers.show(
             message,
             timeout=5, throttle_ms=8000, key='diff_view_failed',
-            overlay=self.view.toast_overlay)
+            overlay=getattr(self.view, 'toast_overlay', None),
+            button_label=_('Details'),
+            on_button_clicked=self._show_diff_failure_details)
+        if shown:
+            self._diff_failed_toast_shown = True
+
+    def _show_diff_failure_details(self):
+        '''打开 Diff 档：排版失败时落在 Diff 空状态页读持久失败原因。'''
+        self.show_diff_view(auto_baseline=False)
 
     def on_diff_view_load_failed(self, preview):
         '''结果存在但 diff PDF 打不开：清结果时也要把失败说出来。
@@ -402,7 +418,71 @@ class PreviewPresenter(object):
                 for page in list(cache):
                     if page not in active_pages:
                         del cache[page]
+        anim_getter = getattr(self, '_anim_target_y', None)
+        anim_target = anim_getter() if callable(anim_getter) else None
+        if anim_target is not None:
+            # 动画期间纹理陆续到达：每次都立刻重绘等于每帧重画整幅画布。
+            # 合并成最多每 60ms 一次，动画结束后自然补上最后一次。
+            self._schedule_anim_redraw()
+            return
         self.view.drawing_area.queue_draw()
+
+    def _schedule_anim_redraw(self):
+        '''动画期间合并重绘：最多每 60ms 一次。
+
+        纹理在动画途中陆续到达，每到一批就立刻重绘等于每帧重画整幅画布
+        （Python draw + 若干页 cairo 绘制），正是滚动掉帧的成本大头。
+        合并后动画期间每 60ms 补一次，动画结束后的最后一次照常触发。
+        '''
+        if self._anim_redraw_id is not None:
+            return
+        self._anim_redraw_id = GLib.timeout_add(60, self._flush_anim_redraw)
+
+    def _flush_anim_redraw(self):
+        self._anim_redraw_id = None
+        self.view.drawing_area.queue_draw()
+        return GLib.SOURCE_REMOVE
+
+    def _overscan_height(self, visible_height, scrolling_offset_y):
+        '''超扫高度：视口上下各多画一个视口高。
+
+        动画进行中额外扩到覆盖整条路径（最多 3 个视口）：动画期间只需在
+        起点重绘一次，之后每帧都是纯纹理平移，不再触发「滚出覆盖范围就
+        补绘」——那条路径每帧重绘整幅画布，是滚动掉帧的主因。
+        '''
+        overscan = visible_height
+        anim_getter = getattr(self, '_anim_target_y', None)
+        anim_target_y = anim_getter() if callable(anim_getter) else None
+        if anim_target_y is not None:
+            path = abs(anim_target_y - scrolling_offset_y)
+            # 额外覆盖最多 3 个视口：覆盖得越多，动画期间要画的页越多，
+            # 单帧成本也越高；超长跳转仍需中途补绘。
+            overscan = max(overscan, min(path, 3.0 * visible_height) + visible_height)
+        return overscan
+
+    def _anim_target_y(self):
+        '''程序化滚动动画的目标 y 偏移；没有动画（或拿不到）时返回 None。
+
+        用 getattr 取方法：测试里常用「抽取单个方法 + 轻量桩」的写法，
+        桩上没有这个方法时按“没有动画”处理即可。
+        '''
+        getter = getattr(self, '_scroll_anim_target_y', None)
+        if not callable(getter):
+            return None
+        try:
+            return getter()
+        except Exception:
+            return None
+
+    def _scroll_anim_target_y(self):
+        content = getattr(self.view, 'content', None)
+        getter = getattr(content, 'scroll_anim_target_y', None)
+        if not callable(getter):
+            return None
+        try:
+            return getter()
+        except Exception:
+            return None
 
     def on_scrolling_offset_change(self, *arguments):
         '''滚动偏移变化：检查视口是否滚出了最近一次 draw 的覆盖范围。
@@ -583,7 +663,7 @@ class PreviewPresenter(object):
         # 快照中画好；只画视口页的话，滚入「纹理已缓存但未画进快照」的区域
         # 会连页面底色都没有、一片空白。超扫一个视口保证连续滚动中最多每滚过
         # 一个视口高才需要一次重绘（由 on_scrolling_offset_change 触发）。
-        overscan = visible_height
+        overscan = self._overscan_height(visible_height, scrolling_offset_y)
         # per-page：直接用 layout.get_page_by_offset 找首页 0-based。
         first_page = max(0, layout.get_page_by_offset(max(scrolling_offset_y - overscan, 0)) - 1)
         # 末页：找"视口底 + 超扫"所在的页（clamp 到 n-1）。

@@ -16,10 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
+import time
+
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
+from setzer.helpers import animation_prefs
 from setzer.helpers.observable import Observable
 
 
@@ -58,6 +61,11 @@ class ScrollingWidget(Observable):
         # 取代原先 GObject.timeout_add(15ms) 的固定 66fps 上限及帧抖动。
         self._deceleration_id = None
         self._decel_data = None
+        # 程序化滚动动画（"跳到某处"时的平滑滚动）。与惯性减速分开管理：
+        # 两者都写 adjustment，同时跑会互相拉扯。
+        self._scroll_anim_id = None
+        self._scroll_anim = None
+        self._scroll_anim_watchdog_id = None
 
         self.view = Gtk.ScrolledWindow()
         self.view.set_overlay_scrolling(True)
@@ -141,6 +149,7 @@ class ScrollingWidget(Observable):
 
     def _on_destroy(self, widget=None):
         self.cancel_deceleration()
+        self.cancel_scroll_animation()
 
     def queue_draw(self):
         self.content.queue_draw()
@@ -162,9 +171,149 @@ class ScrollingWidget(Observable):
         self.fixed.move(widget, float(x), float(y))
 
     def scroll_to_position(self, position):
+        # 瞬时定位：进行中的平滑滚动必须让位，否则两套动画会同时写
+        # adjustment，位置在两处之间来回跳。
+        self.cancel_scroll_animation()
         yoffset = max(position[1], 0)
         xoffset = max(position[0], 0)
         self.scroll_now([xoffset, yoffset])
+
+    def scroll_to_position_animated(self, position, duration=None):
+        '''平滑滚动到画布坐标 position。
+
+        瞬移会让用户丢掉空间概念：从编辑器跳到 PDF 时，一段有方向的滚动
+        能让人看出"往哪跳、跳了多远"。动画由 FrameClock 驱动，与显示器刷新率
+        对齐；开启「减弱动画」时直接落位。
+
+        - 新动画顶掉进行中的动画，用户一动手（滚轮/惯性）也立即中止；
+        - 曲线是 ease-out（起步快、收尾稳），**不**对每帧位移硬限速：
+          硬截断会把曲线中段压成直线，看起来像匀速滑轨而不是滚动；
+        - 时长由「峰值单帧位移」反推：ease-out 的峰值速度是平均速度的
+          3 倍，按 3 × 距离 / (峰值位移 × 60) 取时长，峰值那一帧也只走
+          约 1/3 屏，观感连续；时长夹在 0.14s~0.45s（跳转要利索，别拖）；
+        - 只写 adjustment，不重绘画布（GSK 平移已渲染的纹理），与惯性减速
+          走同一条路径。
+        '''
+        target = [max(position[0], 0), max(position[1], 0)]
+        self.cancel_scroll_animation()
+        self.cancel_deceleration()
+        start = [self.adjustment_x.get_value(), self.adjustment_y.get_value()]
+        distance = max(abs(target[0] - start[0]), abs(target[1] - start[1]))
+        if distance < 1.0:
+            self.scroll_now(target)
+            return
+        viewport_height = self.adjustment_y.get_page_size() or 0.0
+        # 峰值那一帧允许走多远（观感上限）：约 1/3 屏。ease-out 的峰值速度
+        # 是平均速度的 3 倍，按它反推时长，曲线形状保持不变。
+        peak_step = max(0.35 * viewport_height, 260.0)
+        # 兜底用的硬上限：只在帧率极低（某帧耗时爆表）时兜一下，防止一帧
+        # 跨过整页；正常帧率下永远碰不到，因此不会把曲线压平。
+        max_step = max(1.5 * viewport_height, 600.0)
+        if duration is None:
+            duration = min(0.45, max(0.14, 3.0 * distance / (peak_step * 60.0)))
+        if duration <= 0 or animation_prefs.is_reduced():
+            self.scroll_now(target)
+            return
+        self._scroll_anim = {
+            'start': start,
+            'current': list(start),
+            'target': target,
+            'peak_step': peak_step,
+            'max_step': max_step,
+            'time_start': time.monotonic(),
+            'duration': duration,
+        }
+        self._scroll_anim_id = self.content.add_tick_callback(
+            self._scroll_anim_tick)
+        # 兜底：帧回调没跑起来（窗口不可见、无刷新）时动画会停在半路，
+        # 看门狗到点直接落位，绝不把用户留在半路上。额外留出限速需要的
+        # 时间（帧率低时动画会拉长而不是跳帧）。
+        self._scroll_anim_watchdog_id = GLib.timeout_add(
+            int(duration * 1000) + int(distance / max_step * 1000) + 300,
+            self._scroll_anim_watchdog)
+
+    def scroll_anim_target_y(self):
+        '''程序化滚动动画的目标 y 偏移；没有动画时返回 None。
+
+        预览据此把超扫范围扩到覆盖整条路径：动画期间只需在起点重绘
+        一次，之后每一帧都是纯纹理平移，不再触发「滚出覆盖范围就补绘」
+        那条每帧重绘整幅画布的路径。
+        '''
+        anim = self._scroll_anim
+        if anim is None:
+            return None
+        return anim['target'][1]
+
+    def cancel_scroll_animation(self):
+        '''中止进行中的平滑滚动动画（不改变当前位置）。'''
+        if self._scroll_anim_id is not None:
+            try:
+                self.content.remove_tick_callback(self._scroll_anim_id)
+            except Exception:
+                pass
+            self._scroll_anim_id = None
+        if self._scroll_anim_watchdog_id is not None:
+            try:
+                GLib.source_remove(self._scroll_anim_watchdog_id)
+            except Exception:
+                pass
+            self._scroll_anim_watchdog_id = None
+        self._scroll_anim = None
+
+    def _scroll_anim_watchdog(self):
+        '''看门狗：动画超时未结束就直接落到目标位置。'''
+        self._scroll_anim_watchdog_id = None
+        anim = self._scroll_anim
+        if anim is None:
+            return False
+        self.cancel_scroll_animation()
+        self.scroll_now(anim['target'])
+        return False
+
+    def _scroll_anim_tick(self, widget, frame_clock):
+        '''由 FrameClock 每帧调用，驱动平滑滚动动画。
+
+        返回 True 继续下一帧，返回 False 停止并清理。曲线用 smoothstep
+        （起步与收尾都缓，峰值速度是平均速度的 1.5 倍），并对单帧位移
+        限速：帧率低时动画拉长而不是跳帧，观感始终是"滚过去"。
+        '''
+        anim = self._scroll_anim
+        if anim is None:
+            self._scroll_anim_id = None
+            return False
+        elapsed = time.monotonic() - anim['time_start']
+        progress = min(1.0, max(0.0, elapsed / anim['duration']))
+        # ease-out 三次方：起步快、收尾稳。峰值速度是平均速度的 3 倍，
+        # 时长已按峰值单帧位移反推，所以曲线本身不会被截断变形。
+        eased = 1.0 - (1.0 - progress) ** 3
+        current = anim['current']
+        target = anim['target']
+        max_step = anim['max_step']
+        step = []
+        for axis in (0, 1):
+            desired = anim['start'][axis] + (target[axis] - anim['start'][axis]) * eased
+            delta = desired - current[axis]
+            if delta > max_step:
+                delta = max_step
+            elif delta < -max_step:
+                delta = -max_step
+            step.append(current[axis] + delta)
+        anim['current'] = step
+        if (progress >= 1.0
+                and abs(step[0] - target[0]) < 0.5
+                and abs(step[1] - target[1]) < 0.5):
+            self.scroll_now(target)
+            self._scroll_anim = None
+            self._scroll_anim_id = None
+            if self._scroll_anim_watchdog_id is not None:
+                try:
+                    GLib.source_remove(self._scroll_anim_watchdog_id)
+                except Exception:
+                    pass
+                self._scroll_anim_watchdog_id = None
+            return False
+        self.scroll_now(step)
+        return True
 
     def scroll_now(self, position):
         self.adjustment_x.set_value(position[0])
@@ -179,6 +328,9 @@ class ScrollingWidget(Observable):
         unit = controller.get_unit()
 
         if event_state & modifiers == 0:
+            # 用户一动手就接管视野：中止进行中的平滑滚动动画，否则两套位移
+            # 叠加，用户会觉得"页面自己在动还跟着我动"。
+            self.cancel_scroll_animation()
             if unit == Gdk.ScrollUnit.WHEEL:
                 dx *= self.adjustment_x.get_page_size() ** (2/3)
                 dy *= self.adjustment_y.get_page_size() ** (2/3)
@@ -351,6 +503,8 @@ class ScrollingWidget(Observable):
         if not success:
             return
         self.zoom_gesture_started = True
+        # 缩放会重建布局、改变画布几何，进行中的滚动动画目标随之失效。
+        self.cancel_scroll_animation()
         self.add_change_code('pinch_zoom', ('begin', 1.0, cx, cy))
 
     def on_zoom_gesture_update(self, gesture, n_events):

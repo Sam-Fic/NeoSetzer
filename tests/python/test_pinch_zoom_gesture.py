@@ -70,9 +70,14 @@ class FakeController:
     def __init__(self, started=False):
         self.zoom_gesture_started = started
         self.codes = []
+        self.animations_cancelled = 0
 
     def add_change_code(self, name, data=None):
         self.codes.append((name, data))
+
+    def cancel_scroll_animation(self):
+        # 缩放会重建布局，进行中的滚动动画目标随之失效，必须中止。
+        self.animations_cancelled += 1
 
     def pinch_phases(self):
         return [data[0] for name, data in self.codes if name == 'pinch_zoom']

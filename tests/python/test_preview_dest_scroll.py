@@ -71,9 +71,13 @@ class _Content:
         self.width = 600
         self.height = 400
         self.calls = []
+        self.animated_calls = []
 
     def scroll_to_position(self, position):
         self.calls.append(tuple(position))
+
+    def scroll_to_position_animated(self, position, duration=None):
+        self.animated_calls.append(tuple(position))
 
 
 class _View:
@@ -284,6 +288,112 @@ class TestPreviewMixedPageGeometry(unittest.TestCase):
         self.assertTrue(model._scroll_to_rectangle(position, center=True))
         self.assertAlmostEqual(content.calls[0][0], expected[0])
         self.assertAlmostEqual(content.calls[0][1], expected[1])
+
+    def test_vertical_centered_scroll_puts_rectangle_mid_viewport(self):
+        '''源码→PDF 正向同步：落点纵向居中（不再贴顶），横向仍最小位移。'''
+        scroll = _preview_method('_scroll_to_rectangle')
+        to_canvas = _preview_method('original_to_canvas')
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        position = {'page': 2, 'h': 20.0, 'v': 140.0,
+                    'width': 30.0, 'height': 12.0}
+        model, _, content = _build(rotation=0, sizes=sizes)
+        model.original_to_canvas = to_canvas.__get__(model)
+        model._scroll_to_rectangle = scroll.__get__(model)
+        first = model.original_to_canvas(1, 20.0, 128.0)
+        second = model.original_to_canvas(1, 50.0, 140.0)
+        left, top = min(first[0], second[0]), min(first[1], second[1])
+        width, height = abs(second[0] - first[0]), abs(second[1] - first[1])
+        expected_x = max(min(left - 18, content.scrolling_offset_x),
+                         left + width - content.width + 18)
+        expected_y = top + height / 2 - content.height / 2
+        self.assertTrue(model._scroll_to_rectangle(position, center_y=True))
+        self.assertEqual(len(content.calls), 1)
+        self.assertAlmostEqual(content.calls[0][0], expected_x)
+        self.assertAlmostEqual(content.calls[0][1], expected_y)
+
+    def _bind(self, model, sizes, rotation=0):
+        '''把滚动相关的 Preview 方法绑到测试模型上。'''
+        model.original_to_canvas = _preview_method('original_to_canvas').__get__(model)
+        model._merge_hit_rectangles = _preview_method(
+            '_merge_hit_rectangles').__get__(model)
+        model._scroll_to_rectangle = _preview_method(
+            '_scroll_to_rectangle').__get__(model)
+        model._scroll_to_rectangles = _preview_method(
+            '_scroll_to_rectangles').__get__(model)
+        return model
+
+    def test_multi_line_hit_is_centered_as_one_block(self):
+        '''一行源码占 PDF 多行时：整块作为一个整体居中，横向仍锚在首行。'''
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        # 同一页的两行（v 是下边缘距页顶，越大越靠下）
+        lines = [{'page': 2, 'h': 20.0, 'v': 140.0,
+                  'width': 30.0, 'height': 12.0},
+                 {'page': 2, 'h': 20.0, 'v': 160.0,
+                  'width': 30.0, 'height': 12.0}]
+        model, _, content = _build(rotation=0, sizes=sizes)
+        self._bind(model, sizes)
+        merged = model._merge_hit_rectangles(lines)
+        # 纵向取整块上下边界，横向保持首个命中的左右边界
+        self.assertAlmostEqual(merged['v'], 160.0)
+        self.assertAlmostEqual(merged['height'], 32.0)
+        self.assertAlmostEqual(merged['h'], 20.0)
+        self.assertAlmostEqual(merged['width'], 30.0)
+        self.assertTrue(model._scroll_to_rectangles(lines, center_y=True))
+        first = model.original_to_canvas(1, merged['h'],
+                                         merged['v'] - merged['height'])
+        second = model.original_to_canvas(1, merged['h'] + merged['width'],
+                                          merged['v'])
+        left, top = min(first[0], second[0]), min(first[1], second[1])
+        width, height = abs(second[0] - first[0]), abs(second[1] - first[1])
+        expected_x = max(min(left - 18, content.scrolling_offset_x),
+                         left + width - content.width + 18)
+        expected_y = top + height / 2 - content.height / 2
+        self.assertEqual(len(content.calls), 1)
+        self.assertAlmostEqual(content.calls[0][0], expected_x)
+        self.assertAlmostEqual(content.calls[0][1], expected_y)
+
+    def test_multi_page_hit_merges_only_first_hit_page(self):
+        '''跨页命中时不让后一页的盒把块拉长：只合成首个命中所在页。'''
+        lines = [{'page': 2, 'h': 20.0, 'v': 140.0,
+                  'width': 30.0, 'height': 12.0},
+                 {'page': 3, 'h': 20.0, 'v': 900.0,
+                  'width': 30.0, 'height': 12.0}]
+        model, _, _ = _build()
+        self._bind(model, _uniform_sizes())
+        merged = model._merge_hit_rectangles(lines)
+        self.assertEqual(merged['page'], 2)
+        self.assertAlmostEqual(merged['v'], 140.0)
+        self.assertAlmostEqual(merged['height'], 12.0)
+
+    def test_single_hit_keeps_original_rectangle(self):
+        '''单行命中时合成结果与原矩形一致，行为不变。'''
+        rect = {'page': 2, 'h': 20.0, 'v': 140.0, 'width': 30.0, 'height': 12.0}
+        model, _, _ = _build()
+        self._bind(model, _uniform_sizes())
+        merged = model._merge_hit_rectangles([rect])
+        self.assertEqual(merged['page'], rect['page'])
+        self.assertAlmostEqual(merged['h'], rect['h'])
+        self.assertAlmostEqual(merged['v'], rect['v'])
+        self.assertAlmostEqual(merged['width'], rect['width'])
+        self.assertAlmostEqual(merged['height'], rect['height'])
+
+    def test_animated_jump_uses_smooth_scroll(self):
+        '''带动画的跳转走 scroll_to_position_animated，不瞬移。'''
+        scroll = _preview_method('_scroll_to_rectangle')
+        to_canvas = _preview_method('original_to_canvas')
+        sizes = [SimpleNamespace(width=200, height=100),
+                 SimpleNamespace(width=300, height=500)]
+        position = {'page': 2, 'h': 20.0, 'v': 140.0,
+                    'width': 30.0, 'height': 12.0}
+        model, _, content = _build(rotation=0, sizes=sizes)
+        model.original_to_canvas = to_canvas.__get__(model)
+        model._scroll_to_rectangle = scroll.__get__(model)
+        self.assertTrue(model._scroll_to_rectangle(
+            position, center_y=True, animate=True))
+        self.assertEqual(content.calls, [])
+        self.assertEqual(len(content.animated_calls), 1)
 
     def test_synctex_scroll_uses_rotated_target_page_bounding_box(self):
         scroll = _preview_method('_scroll_to_rectangle')

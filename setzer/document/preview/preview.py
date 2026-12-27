@@ -2285,7 +2285,16 @@ class Preview(Observable):
         # 的 present()；空结果/越界无目标可看，编译同步则不该把弹出窗口抬到前台。
         if not scroll or not rectangles:
             return
-        if not self._scroll_to_rectangle(rectangles[0]):
+        # center_y=True：把落点放到视口高度中点而不是贴顶。贴顶时目标上方
+        # 没有任何上下文，读者只能看到一行孤零零的字；居中后能看到目标前
+        # 后各半页，跳完接着读更顺。
+        #
+        # 传整组矩形而非第一个：一行源码可能占 PDF 里的多行，整组作为一个
+        # 纵向块居中，多出来的那些行才不会落在视口外（见 _merge_hit_rectangles）。
+        #
+        # animate=True：滚动带一小段动画。瞬移会丢掉空间感——看不出往哪跳、
+        # 跳了多远；一小段平滑滚动（很快，约 0.12~0.3s）把过程演出来。
+        if not self._scroll_to_rectangles(rectangles, center_y=True, animate=True):
             return
         self.add_change_code('synctex_forward')
 
@@ -2367,14 +2376,72 @@ class Preview(Observable):
                     'height': max(y2 - y1, 1.0)}
         return None
 
-    def _scroll_to_rectangle(self, position, center=False):
+    def _merge_hit_rectangles(self, rectangles):
+        '''把同一页上的多个命中矩形合成一个纵向块，返回可直接喂给
+        _scroll_to_rectangle 的矩形（PDF 点坐标）；没有可用矩形时返回 None。
+
+        一行源码在 PDF 里可能占多行（自动换行的段落、align/多行公式、表格
+        行、item 的长文本），synctex 会返回多个盒。跳转时若只盯第一个盒，
+        其余行就落在视口外（甚至在页面另一头），读者只看到一行字。
+
+        合成规则：按页分组，取**首个命中所在页**的所有盒（保住"锚在第一处
+        命中"的语义，不被后续页的盒带跑）；纵向取整块的上下边界，横向仍用
+        首个命中的左右边界——横向若也用整块边界，表格行那种横跨整页宽度
+        的命中会把视野拽到块的最右端，原目标行反而滑出画面。
+        '''
+        if not rectangles:
+            return None
+        anchor = rectangles[0]
+        page = anchor.get('page')
+        if not isinstance(page, int) or isinstance(page, bool):
+            return None
+        try:
+            anchor_left = float(anchor['h'])
+            anchor_width = float(anchor['width'])
+        except (KeyError, TypeError, ValueError):
+            return None
+        top = None
+        bottom = None
+        for rect in rectangles:
+            if rect.get('page') != page:
+                continue
+            try:
+                v = float(rect['v'])
+                height = float(rect['height'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            rect_top = v - height
+            top = rect_top if top is None else min(top, rect_top)
+            bottom = v if bottom is None else max(bottom, v)
+        if top is None or bottom is None:
+            return None
+        return {'page': page, 'h': anchor_left, 'v': bottom,
+                'width': anchor_width, 'height': max(bottom - top, 0.0)}
+
+    def _scroll_to_rectangles(self, rectangles, center=False, center_y=False,
+                                  animate=False):
+        '''把一组命中矩形作为整体滚进视野（多行命中按整块居中）。
+
+        单矩形时等价于 _scroll_to_rectangle；多行命中时先合成一个纵向块，
+        再按块的中点做纵向定位。animate=True 时用平滑滚动而非瞬移。
+        '''
+        merged = self._merge_hit_rectangles(rectangles)
+        if merged is None:
+            return False
+        return self._scroll_to_rectangle(merged, center=center,
+                                         center_y=center_y, animate=animate)
+
+    def _scroll_to_rectangle(self, position, center=False, center_y=False,
+                              animate=False):
         '''把矩形滚进视野，成功返回 True（页号越界则不动）。
 
         坐标换算：SyncTeX 的 v 是包围框**下边缘**距页顶的距离（y 轴向上），
         所以 cairo 的 top 要减掉高度，再乘 scale_factor 得到画布坐标；左右各留
         18px 让文字不被贴边切掉。默认只在矩形下缘高出视口 30% 时才动，免得
         一个小框把整页顶出屏幕；center=True 时把矩形中心放到视口中心（Diff
-        导航用，跳转后要一眼看到目标而不是停在顶边）。
+        导航用，跳转后要一眼看到目标而不是停在顶边）；center_y=True 时只把
+        矩形纵向放到视口高度中点，横向仍按"最小位移滚进视野"处理（源码→PDF
+        正向同步用：目标贴顶看不见前后文，居中后一眼就能看到落点）。
         '''
         if self.layout is None:
             return False
@@ -2399,8 +2466,19 @@ class Preview(Observable):
         else:
             x = max(min(left - 18, content.scrolling_offset_x),
                     left + width - content.width + 18)
-            y = top + max(0, height / 2 - content.height * 0.3)
-        content.scroll_to_position([x, y])
+            if center_y:
+                # 纵向居中：目标落在视口高度中点。文档开头处上方没有内容，
+                # 负值由 scroll_to_position 夹到 0（此时目标仍贴顶，属物理
+                # 上限）；结尾处同理受 adjustment 上界限制。
+                y = top + height / 2 - content.height / 2
+            else:
+                y = top + max(0, height / 2 - content.height * 0.3)
+        if animate:
+            # 平滑滚动：jump_to 场景要保留方向感。减弱动画偏好下
+            # scroll_to_position_animated 会直接落位，等于瞬移。
+            content.scroll_to_position_animated([x, y])
+        else:
+            content.scroll_to_position([x, y])
         return True
 
     def flash_changed_rectangles(self, rectangles):

@@ -63,36 +63,41 @@ class SetSynctexScrollTest(unittest.TestCase):
             layout=object(),
             show_synctex_rectangles=mock.Mock(),
             _scroll_to_rectangle=mock.Mock(return_value=True),
+            _scroll_to_rectangles=mock.Mock(return_value=True),
             add_change_code=mock.Mock())
 
     def test_scroll_false_still_highlights_but_does_not_scroll(self):
         model = self._model()
         self.method(model, RECTS, scroll=False)
         model.show_synctex_rectangles.assert_called_once_with(RECTS)
-        model._scroll_to_rectangle.assert_not_called()
+        model._scroll_to_rectangles.assert_not_called()
         # synctex_forward 只用于让独立预览窗口 present：编译同步不该抬窗。
         model.add_change_code.assert_not_called()
 
     def test_scroll_true_keeps_explicit_jump(self):
         model = self._model()
         self.method(model, RECTS, scroll=True)
-        model._scroll_to_rectangle.assert_called_once_with(RECTS[0])
+        # center_y=True：落点纵向居中，不再贴顶；整组矩形一起传，多行命中
+        # 才不会只盯第一行。
+        model._scroll_to_rectangles.assert_called_once_with(
+            RECTS, center_y=True, animate=True)
         model.add_change_code.assert_called_once_with('synctex_forward')
 
     def test_default_still_scrolls(self):
         model = self._model()
         self.method(model, RECTS)
-        model._scroll_to_rectangle.assert_called_once_with(RECTS[0])
+        model._scroll_to_rectangles.assert_called_once_with(
+            RECTS, center_y=True, animate=True)
 
     def test_empty_result_does_not_raise_detached_window(self):
         model = self._model()
         self.method(model, [])
-        model._scroll_to_rectangle.assert_not_called()
+        model._scroll_to_rectangles.assert_not_called()
         model.add_change_code.assert_not_called()
 
     def test_out_of_range_result_does_not_raise_detached_window(self):
         model = self._model()
-        model._scroll_to_rectangle.return_value = False
+        model._scroll_to_rectangles.return_value = False
         self.method(model, RECTS)
         model.add_change_code.assert_not_called()
 
