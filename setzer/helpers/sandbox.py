@@ -222,15 +222,22 @@ def host_fallback_argv(argv):
     return spawn_argv([host_path] + argv[1:])
 
 
-def host_command(name, args=()):
+def host_command(name, args=(), env=None):
     '''启动一个「宿主优先」的工具，返回 Popen 用的 argv。
 
     非 Flatpak 下与 `[name, *args]` 完全等价（裸命令名走 PATH），因此
     所有调用点在 deb / Windows / macOS 上的行为一个字都没变。
+
+    env holds variables the command depends on. flatpak-spawn --host does not
+    pass its own environment on, so they have to be named on its command line.
+    Callers still set them for Popen, which covers every other case.
     '''
     if not is_flatpak():
         return [name] + list(args)
-    return spawn_argv([which_on_host(name) or name] + list(args))
+    argv = spawn_argv([which_on_host(name) or name] + list(args))
+    if env and argv[1:2] == ['--host']:
+        argv[2:2] = ['--env={}={}'.format(*item) for item in env.items()]
+    return argv
 
 
 _TEXLIVE_ROOT = '/app/texlive'
