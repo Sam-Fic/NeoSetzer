@@ -102,6 +102,27 @@ class WorkspaceController(object):
         GLib.idle_add(self._restore_document_states)
         return False
 
+    def _apply_anchor(self, document, anchor, scroll_offset=None):
+        '''应用会话内容锚点；解析不出目标行时回退到像素偏移恢复。
+
+        锚点恢复在 idle 里执行：此时视图已完成首次布局，行几何与 adjustment 上界都已就绪，按行计算的目标位置才不会被钳制。
+        '''
+        try:
+            restore_anchor = getattr(
+                document.view, 'restore_session_scroll_anchor', None)
+            if callable(restore_anchor) and restore_anchor(anchor):
+                return False
+        except Exception:
+            pass
+        # 锚点失效（该行已被删除等）：退回像素偏移，至少停在近似位置。
+        if scroll_offset is not None:
+            try:
+                adj = document.view.scrolled_window.get_vadjustment()
+                adj.set_value(scroll_offset)
+            except Exception:
+                pass
+        return False
+
     def _restore_document_states(self):
         for document in self.workspace.get_all_documents():
             # 懒加载或首次读取失败的文档：缓冲区尚空，偏移恢复会失败且会清掉
@@ -112,7 +133,24 @@ class WorkspaceController(object):
                 continue
             # 内容就绪后恢复游标位置（及可选选区）。
             document.apply_restored_cursor()
+            # 内容锚点（行号 + 行文本）优先：像素偏移依赖折行宽度，窗口宽度
+            # 一变就会停在别处。锚点恢复需要视图已完成布局，故排在 idle 里。
+            anchor = getattr(document, '_restore_scroll_anchor', None)
             scroll_offset = getattr(document, '_restore_scroll_offset', None)
+            if anchor is not None:
+                document._restore_scroll_anchor = None
+                # 锚点与像素只走一条路：像素若先于锚点生效，会把视图拉到旧
+                # 像素位置，锚点随后再纠正也不稳（谁先执行由 idle 队列决定）。
+                # 锚点失败时由 _apply_anchor 内部回退到像素。
+                try:
+                    restore_anchor = getattr(
+                        document.view, 'restore_session_scroll_anchor', None)
+                    if callable(restore_anchor):
+                        GLib.idle_add(self._apply_anchor, document, anchor,
+                                      scroll_offset)
+                        scroll_offset = None
+                except Exception:
+                    pass
             if scroll_offset is not None:
                 try:
                     adj = document.view.scrolled_window.get_vadjustment()
@@ -128,7 +166,7 @@ class WorkspaceController(object):
                     GLib.idle_add(_apply_scroll)
                 except Exception:
                     pass
-                document._restore_scroll_offset = None
+            document._restore_scroll_offset = None
         return False
 
     def on_loading_started(self, workspace):

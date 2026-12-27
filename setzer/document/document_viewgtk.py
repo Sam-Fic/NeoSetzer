@@ -24,6 +24,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import animation_prefs
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
 from setzer.helpers.ellipsize import ellipsize_middle
+from setzer.helpers import scroll_anchor
 from setzer.settings.document_settings import DocumentSettings
 from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 
@@ -611,6 +612,89 @@ class DocumentView(Gtk.Box):
         finally:
             self._in_size_allocate = False
         return False
+
+    # -- 会话滚动锚点（跨会话持久化） --
+
+    def capture_session_scroll_anchor(self):
+        '''采集当前视口顶部的会话锚点（行号 + 行文本 + 行内像素偏移）。
+
+        会话恢复过去只存 vadjustment 的绝对像素偏移，而像素依赖当时的折行
+        宽度：窗口宽度一变（换分辨率、拖动窗口边、编辑器字号变化），同样的
+        像素落在完全不同的内容上。行号 + 行文本的内容锚点（与代码折叠、书签
+        同一套思路）不受折行宽度影响。
+
+        视口顶部未必正好落在某行开头（自动换行下一行占多个显示行），故一并
+        记录行内像素偏移。
+        '''
+        try:
+            value = self.scrolled_window.get_vadjustment().get_value()
+            line, offset_in_line = self._top_visible_line(value)
+            if line is None:
+                return None
+            return scroll_anchor.ScrollAnchor(
+                line, self._line_text(line), offset_in_line)
+        except Exception:
+            return None
+
+    def _top_visible_line(self, y):
+        '视口顶部（缓冲坐标 y）落在第几行，以及行内被卷掉的像素。'
+        # 按行几何遍历，而不是 get_iter_at_location：后者在 x=0 处落在左侧
+        # 边距里会返回 not found（有左边距时必现），而逐行取 get_iter_location
+        # 的几何是稳定的。
+        line = 0
+        line_count = self.source_buffer.get_line_count()
+        while line < line_count:
+            found, iter_at = self.source_buffer.get_iter_at_line(line)
+            if not found:
+                break
+            rect = self.source_view.get_iter_location(iter_at)
+            if rect.y + rect.height > y:
+                return line, y - rect.y
+            line += 1
+        return None, 0.0
+
+    def _line_text(self, line):
+        '''返回第 line 行（0-based）的文本（不含换行符）；越界返回 None。'''
+        line_count = self.source_buffer.get_line_count()
+        if line < 0 or line >= line_count:
+            return None
+        start = self.source_buffer.get_iter_at_line(line)[1]
+        stop = start.copy()
+        if not stop.ends_line():
+            stop.forward_to_line_end()
+        return self.source_buffer.get_text(start, stop, False)
+
+    def _all_line_texts(self):
+        '''全文的行文本列表，供内容锚点解析使用。'''
+        return [self._line_text(line)
+                for line in range(self.source_buffer.get_line_count())]
+
+    def restore_session_scroll_anchor(self, anchor):
+        '''按会话锚点恢复视口位置；返回 True 表示恢复成功。
+
+        锚点解析不出目标行（文档被改到该行已不存在）时返回 False，由调用方
+        回退到像素偏移恢复。
+        '''
+        if anchor is None:
+            return False
+        try:
+            line = scroll_anchor.resolve_line(anchor, self._all_line_texts())
+            if line is None:
+                return False
+            # 行内像素偏移相对该行显示行的顶边：取该行首字符的显示行顶边，
+            # 加上锚点记录的偏移量，即视口顶部应停的缓冲坐标。
+            found, iter_at_line = self.source_buffer.get_iter_at_line(line)
+            if not found:
+                return False
+            rect = self.source_view.get_iter_location(iter_at_line)
+            target = rect.y + anchor.offset_in_line
+            adjustment = self.scrolled_window.get_vadjustment()
+            lower = adjustment.get_lower()
+            upper = max(lower, adjustment.get_upper() - adjustment.get_page_size())
+            adjustment.set_value(min(max(target, lower), upper))
+            return True
+        except Exception:
+            return False
 
     def _capture_scroll_anchor(self):
         '''记录视口顶部字符的偏移，以及它在其显示行内被卷掉了多少像素。

@@ -1608,6 +1608,16 @@ class Workspace(Observable):
         if (isinstance(scroll_offset, (int, float))
                 and not isinstance(scroll_offset, bool) and scroll_offset >= 0):
             document._restore_scroll_offset = scroll_offset
+        # 内容锚点（行号 + 行文本）：优先于像素偏移恢复——像素依赖折行宽度，
+        # 窗口宽度一变就会停在别处。像素偏移仍保留作兜底（老状态文件只有它）。
+        scroll_anchor_data = item.get('scroll_anchor')
+        if scroll_anchor_data is not None:
+            # 局部导入：模块级名字在按方法做 AST 提取的测试里不会进作用域，
+            # 顶层导入会让那些测试直接 NameError。
+            from setzer.helpers.scroll_anchor import ScrollAnchor
+            anchor = ScrollAnchor.from_dict(scroll_anchor_data)
+            if anchor is not None:
+                document._restore_scroll_anchor = anchor
         folded_regions = item.get('folded_regions')
         if isinstance(folded_regions, list):
             document.code_folding.set_initial_folded_regions(folded_regions)
@@ -1687,6 +1697,17 @@ class Workspace(Observable):
                     doc_data['scroll_offset'] = scroll_offset
                 except Exception:
                     pass
+                # 内容锚点（行号 + 行文本）：像素偏移依赖折行宽度，窗口宽度一变
+                # 就会停在别处；行号 + 行文本不受宽度影响，文档他处增删行也能
+                # 重新定位（与代码折叠、书签同一套思路）。像素偏移保留作兜底。
+                try:
+                    capture = getattr(document.view, 'capture_session_scroll_anchor', None)
+                    if callable(capture):
+                        anchor = capture()
+                        if anchor is not None:
+                            doc_data['scroll_anchor'] = anchor.to_dict()
+                except Exception:
+                    pass
                 try:
                     folded_regions = document.code_folding.get_folded_regions()
                     if folded_regions:
@@ -1724,6 +1745,14 @@ class Workspace(Observable):
                 try:
                     scroll_offset = document.view.scrolled_window.get_vadjustment().get_value()
                     doc_data['scroll_offset'] = scroll_offset
+                except Exception:
+                    pass
+                try:
+                    capture = getattr(document.view, 'capture_session_scroll_anchor', None)
+                    if callable(capture):
+                        anchor = capture()
+                        if anchor is not None:
+                            doc_data['scroll_anchor'] = anchor.to_dict()
                 except Exception:
                     pass
                 try:

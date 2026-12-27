@@ -945,7 +945,21 @@ class Document(Observable):
         # 懒加载文档的游标/滚动恢复：_restore_document_states idle 在内容
         # 加载前运行时偏移无效（缓冲区空），此处内容已就绪，补做恢复。
         self.apply_restored_cursor()
+        # 内容锚点（行号 + 行文本）优先于像素偏移：像素依赖折行宽度，窗口
+        # 宽度一变就会停在别处。锚点解析不出目标行时回退像素。
+        anchor = getattr(self, '_restore_scroll_anchor', None)
         scroll_offset = getattr(self, '_restore_scroll_offset', None)
+        if anchor is not None:
+            self._restore_scroll_anchor = None
+            try:
+                restore_anchor = getattr(
+                    self.view, 'restore_session_scroll_anchor', None)
+                if callable(restore_anchor):
+                    GLib.idle_add(self._apply_scroll_anchor, anchor,
+                                  scroll_offset)
+                    scroll_offset = None
+            except Exception:
+                pass
         if scroll_offset is not None:
             try:
                 adj = self.view.scrolled_window.get_vadjustment()
@@ -959,7 +973,28 @@ class Document(Observable):
                 GLib.idle_add(_apply_scroll_offset)
             except Exception:
                 pass
-            self._restore_scroll_offset = None
+        self._restore_scroll_offset = None
+
+    def _apply_scroll_anchor(self, anchor, scroll_offset=None):
+        '''应用会话内容锚点；解析不出目标行时回退到像素偏移恢复。
+
+        锚点恢复排在 idle：此时视图已完成首次布局，行几何与 adjustment 上界都已就绪，按行计算的目标位置才不会被钳制。
+        '''
+        try:
+            restore_anchor = getattr(
+                self.view, 'restore_session_scroll_anchor', None)
+            if callable(restore_anchor) and restore_anchor(anchor):
+                return False
+        except Exception:
+            pass
+        # 锚点失效（该行已被删除等）：退回像素偏移，至少停在近似位置。
+        if scroll_offset is not None:
+            try:
+                adj = self.view.scrolled_window.get_vadjustment()
+                adj.set_value(scroll_offset)
+            except Exception:
+                pass
+        return False
 
     def reload_from_disk(self):
         '''从磁盘重载缓冲区（git discard 后同步编辑器显示）。
@@ -2218,8 +2253,14 @@ class Document(Observable):
                         fade_color = ColorManager.get_ui_color('highlight_tag_textview')
                     color = Gdk.RGBA()
                     color.red, color.green, color.blue = fade_color.red, fade_color.green, fade_color.blue
-                    opacity_factor = int(self.ease(1 - (time_factor - 1.5) * 4) * 20)
-                    color.alpha = fade_color.alpha * opacity_factor * 0.05
+                    # 淡出从「tag 创建时的浓度」起算，不能按 accent 的原始 alpha
+                    # 重新铺满：tag 建时用的是 _HIGHLIGHT_SECTION_MAX_ALPHA(0.20)，
+                    # 这里若仍乘 accent.alpha(1.0)，淡出第一帧 alpha 会从 0.20
+                    # 突跳到 1.0——肉眼看到「淡橙 → 闪一下纯橙 → 消失」。
+                    # 系数与 PDF 侧 start_fade_loop 用同一条 ease 曲线，两边手感一致；
+                    # 不再取整成 20 档，避免淡出过程中出现台阶。
+                    fade = self.ease(1 - (time_factor - 1.5) * 4)
+                    color.alpha = _HIGHLIGHT_SECTION_MAX_ALPHA * fade
                     item['tag'].set_property('background-rgba', color)
                 else:
                     if start is None:
