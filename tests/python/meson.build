@@ -305,6 +305,7 @@ foreach t : [
   ['test_tab_jump_brackets', 'test_tab_jump_brackets.py'],
   ['test_tab_pin', 'test_tab_pin.py'],
   ['test_insert_table_merge_status', 'test_insert_table_merge_status.py'],
+  ['test_preview_recolor', 'test_preview_recolor.py'],
   ['test_table_generator', 'test_table_generator.py'],
   ['test_target_bar_revealer', 'test_target_bar_revealer.py'],
   ['test_template_insert_tabstops', 'test_template_insert_tabstops.py'],

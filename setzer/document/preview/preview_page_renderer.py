@@ -506,15 +506,18 @@ class PreviewPageRenderer(Observable):
         '''对 ARGB32 surface 做「深色化」处理并返回结果 surface。
 
         1) 按 BGRA 字节序把亮度映射进 alpha（白底变透明）；
-        2) Gdk 色 colors[0] 以 Operator.IN 着色（保留目标 alpha）。
-        整页渲染与放大镜局部渲染共用；colors[1] 与旧实现一致地不参与着色。
+        2) Gdk 色 colors[0] 以 Operator.IN 着色（保留目标 alpha）；
+        3) 彩色像素改写为「亮度翻转、色相保留」的不透明色，图表不再变灰。
+           底色 colors[1] 直接合成进去：高饱和浅色的分量会超过 alpha，
+           无法用预乘半透明表示。灰阶像素不受影响，文字渲染与原来一致。
+        整页渲染与放大镜局部渲染共用。
 
         性能（放大镜瓦片 1920² ≈ 14.7MB 时旧实现要几百毫秒，直接决定
         「软帧 → 清晰帧」的延迟）：
         - 旧实现走 float64 权重（0.3/0.6/0.1），一次运算产生 3 个
           float64 临时数组（峰值 ~90MB），外加 frombuffer+copy、astype、
           tobytes、bytearray 四次整幅拷贝；
-        - 现改为 10 位定点整数（307/614/102 ≈ 0.3/0.6/0.1）+ 分块原地
+        - 现改为 10 位定点整数（R/G/B = 307/614/102）+ 分块原地
           写 alpha，峰值临时内存 ~250KB，全程零整幅拷贝。
         定点权重与 float 版最多相差 1 个 alpha 灰阶，视觉不可辨。'''
         width = surface.get_width()
@@ -532,12 +535,22 @@ class PreviewPageRenderer(Observable):
             img_data = np.frombuffer(data, dtype=np.uint8).reshape(
                 height, width, 4)
         # 分块（32 行）控制 uint32 中间量峰值；块内原地写 alpha 通道，
-        # RGB 留给下面的 Operator.IN 着色覆盖。
+        # RGB 留给下面的 Operator.IN 着色覆盖，彩色像素须在此之前取出。
+        colored_blocks = []
         for y_start in range(0, height, 32):
             block = img_data[y_start:y_start + 32]
-            luma = (block[..., 0].astype(np.uint32) * 307
-                    + block[..., 1].astype(np.uint32) * 614
-                    + block[..., 2].astype(np.uint32) * 102 + 512) >> 10
+            blue, green, red = block[..., 0], block[..., 1], block[..., 2]
+            luma = (blue.astype(np.uint32) * 102
+                    + green.astype(np.uint32) * 614
+                    + red.astype(np.uint32) * 307 + 512) >> 10
+            # 多数块只有黑白文字：先用一次廉价比较跳过。
+            if not (np.array_equal(blue, green) and np.array_equal(green, red)):
+                colored = np.flatnonzero((blue != green) | (green != red))
+                colored_blocks.append((
+                    y_start * width + colored,
+                    self._recolor_keep_hue(
+                        block.reshape(-1, 4)[colored, :3],
+                        luma.reshape(-1)[colored], colors)))
             block[..., 3] = 255 - luma
         # 像素是绕过 cairo 直接改的：必须 mark_dirty 让后续 Context 看到新数据。
         surface.mark_dirty()
@@ -547,7 +560,32 @@ class PreviewPageRenderer(Observable):
         temp_ctx.set_operator(cairo.Operator.IN)
         temp_ctx.rectangle(0, 0, width, height)
         temp_ctx.fill()
+
+        if colored_blocks:
+            surface.flush()
+            pixels = img_data.reshape(-1, 4)
+            for indices, values in colored_blocks:
+                pixels[indices] = values
+            surface.mark_dirty()
         return surface
+
+    @staticmethod
+    def _recolor_keep_hue(bgr, luma, colors):
+        '''彩色像素 → 不透明 BGRA：灰轴按 白→底色、黑→前景色 映射，再叠回
+        原像素相对其亮度的色差。与灰阶像素叠在底色上的结果连续，抗锯齿
+        边缘不会出现接缝。'''
+        fg, bg = colors
+        background = np.array((bg.blue, bg.green, bg.red), np.float32) * 255
+        foreground = np.array((fg.blue, fg.green, fg.red), np.float32) * 255
+        foreground = background + (foreground - background) * fg.alpha
+        gray = np.arange(256, dtype=np.float32)[:, None]
+        # 每个亮度级的整体平移量：out = bgr + shift[luma]。
+        shift = np.rint(foreground + (background - foreground) * gray / 255
+                        - gray).astype(np.int16)
+        result = np.empty((len(luma), 4), np.uint8)
+        result[:, :3] = np.clip(bgr.astype(np.int16) + shift[luma], 0, 255)
+        result[:, 3] = 255
+        return result
 
     # ---- 放大镜页级瓦片缓存 ----
 
