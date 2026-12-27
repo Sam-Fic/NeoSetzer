@@ -97,6 +97,7 @@ class PreviewController(object):
         self.view.content.connect('scrolling_offset_changed', self.on_scrolling_offset_change)
         self.view.content.connect('hover_state_changed', self.on_hover_state_change)
         self.view.content.connect('primary_button_press', self.on_primary_button_press)
+        self.view.content.connect('primary_button_double_press', self.on_primary_button_double_press)
         self.view.content.connect('primary_button_release', self.on_primary_button_release)
         self.view.content.connect('primary_button_cancel', self.on_primary_button_cancel)
         self.view.content.connect('zoom_request', self.on_zoom_request)
@@ -1559,7 +1560,7 @@ class PreviewController(object):
             return True
 
         ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0
-        sync_debug('点击 (%.0f, %.0f) ctrl=%s state=%s（反向跳转只在 Ctrl+点击时走）'
+        sync_debug('点击 (%.0f, %.0f) ctrl=%s state=%s（单击只在按住 Ctrl 时反向跳转，双击另走 double_press）'
                    % (x_offset, y_offset, ctrl, state))
 
         if ctrl:
@@ -1611,6 +1612,33 @@ class PreviewController(object):
                     self.view.content.queue_draw()
             return True
 
+        return True
+
+    def on_primary_button_double_press(self, content, data):
+        '''双击 PDF 正文 → 跳到源码（与 Ctrl+点击同一条反向同步路径）。
+
+        角标、链接、diff 改动块与框选模式各有自己的单击语义，双击不介入；
+        带修饰键的双击也忽略（Ctrl 的第一下已经跳过一次）。'''
+        if self.preview.layout is None: return True
+
+        x_offset, y_offset, state = data
+        if state != 0 or self.preview.area_select_mode:
+            return True
+        if (self._annotation_at(x_offset, y_offset) is not None
+                or self._diff_badge_at(x_offset, y_offset) is not None
+                or self._get_link_at(x_offset, y_offset) is not None):
+            return True
+        if (self.preview.showing_diff_pdf
+                and self._diff_change_at(x_offset, y_offset) is not None):
+            return True
+        # 页间空隙 / 页边外的双击不跳：Ctrl+点击会夹到最近页，双击是更容易
+        # 误触的手势，只在页面上生效。
+        if self.preview.page_point_from_doc_offsets(x_offset, y_offset) is None:
+            return True
+
+        # 第一下单击触发的块吸附可能已上屏或仍在后台解析，一并撤掉。
+        self.preview.cancel_block_snap()
+        self.preview.init_backward_sync(x_offset, y_offset)
         return True
 
     def on_primary_button_release(self, content, data):
