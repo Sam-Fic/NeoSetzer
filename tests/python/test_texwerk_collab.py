@@ -1372,6 +1372,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             ws.stop_collab_session()
             controller._sync_session_subscription()
 
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_collab_collaborator_roles_ui_and_session_api(self):
         import tempfile
         import time
