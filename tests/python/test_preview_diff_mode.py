@@ -842,6 +842,7 @@ class PreviewDiffSaveScopeTest(unittest.TestCase):
         review.matches_current_text.return_value = True
         review.compared_without_visible_changes.return_value = False
         review.last_compare_failed = True
+        review.last_compare_errors = []
         review.typeset_diff_support.return_value = (True, None)
         presenter._target_diff_review = lambda: review
         presenter._show_diff_empty(preview)
@@ -849,6 +850,23 @@ class PreviewDiffSaveScopeTest(unittest.TestCase):
         self.assertFalse(state['matches_baseline'])
         self.assertFalse(state['no_visible_changes'])
         self.assertIn('Failed to typeset the diff', state['reason'])
+
+    def test_failed_diff_result_shows_detail_and_avoids_no_changes_state(self):
+        preview = FakePreview()
+        preview.diff_result = {'failed': True}
+        preview.diff_failure_detail = 'diff.tex:405: Package pgfkeys Error'
+        presenter = FakePresenter(preview)
+        review = mock.Mock(has_baseline=True, baseline_source=None)
+        review.matches_current_text.return_value = True
+        review.compared_without_visible_changes.return_value = False
+        review.last_compare_failed = False
+        review.typeset_diff_support.return_value = (True, None)
+        presenter._target_diff_review = lambda: review
+        presenter._show_diff_empty(preview)
+        state = preview.empty_states[-1]
+        self.assertFalse(state['matches_baseline'])
+        self.assertFalse(state['no_visible_changes'])
+        self.assertIn('Package pgfkeys Error', state['reason'])
 
     def test_typeset_identical_after_source_change_is_reported(self):
         '''源码相对基线改了但排版零改动（如只改注释）：空状态要解释，

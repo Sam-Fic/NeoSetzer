@@ -352,10 +352,10 @@ class PreviewView(Gtk.Box):
         # 坐标会超限，放大镜与页码徽章统一走 Gtk.Fixed 的 float 坐标定位。
         self.magnifier.set_positioner(self.content.move_overlay_widget)
 
-        # ToastOverlay 仍用于短暂的构建失败反馈；外部 PDF 变更是持续状态，
-        # 使用 Adw.Banner 以免提示消失后用户不知预览仍可能是旧版本。
-        self.toast_overlay = Adw.ToastOverlay()
-        self.toast_overlay.set_vexpand(True)
+        # toast 宿主由 PreviewPanelPresenter 注入面板级 ToastOverlay（位于
+        # 页码/缩放胶囊之上）；未注入（测试桩等）时回退主窗口 toast_overlay。
+        # 外部 PDF 变更不用 toast，走 Adw.Banner 持续提示。
+        self.toast_overlay = None
         # 一条失败链只提示一次 toast：错误徽章常驻，提示消失也不丢状态。
         self._pdf_load_failed_toast_shown = False
 
@@ -394,8 +394,7 @@ class PreviewView(Gtk.Box):
         self.target_label_revealer.set_child(self.target_label)
         self.target_label_revealer.set_reveal_child(False)
 
-        self.toast_overlay.set_child(self.content_box)
-        self.append(self.toast_overlay)
+        self.append(self.content_box)
 
         self._current_link_target = None
         self._link_target_at_top = False
@@ -746,6 +745,10 @@ class PreviewView(Gtk.Box):
 
         self._on_external_pdf_reload_requested = callback
 
+    def set_toast_overlay(self, overlay):
+        '''注入面板级 ToastOverlay（盖过页码/缩放胶囊），None 回退主窗口。'''
+        self.toast_overlay = overlay
+
     def set_external_pdf_state(self, state):
         '''Show or hide the persistent Banner for externally changed PDFs.'''
 
@@ -865,7 +868,22 @@ class PreviewView(Gtk.Box):
                         btn._badge_width = badge_width
                     except (AttributeError, TypeError):
                         pass
-                self.content.move_overlay_widget(revealer, right_edge - badge_width, page_top + 10)
+                indicator_x = right_edge - badge_width
+                indicator_y = page_top + 10
+                # 位置只随布局变，不随滚动变。滚动每帧都重复 Fixed.move 会让
+                # 画布尺寸的 Overlay/Fixed 每帧重新布局（长 PDF 上尤其贵），
+                # 而坐标没变时这一步纯属浪费。
+                if (getattr(revealer, '_setzer_indicator_pos', None)
+                        != (indicator_x, indicator_y)
+                        or getattr(revealer, '_setzer_indicator_layout', None)
+                        is not layout):
+                    self.content.move_overlay_widget(
+                        revealer, indicator_x, indicator_y)
+                    try:
+                        revealer._setzer_indicator_pos = (indicator_x, indicator_y)
+                        revealer._setzer_indicator_layout = layout
+                    except (AttributeError, TypeError):
+                        pass
                 if getattr(revealer, '_setzer_indicator_revealed', None) is not True:
                     revealer.set_reveal_child(True)
                     try:

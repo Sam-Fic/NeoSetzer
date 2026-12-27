@@ -440,7 +440,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 | 全局加载 | 整窗空白 + 居中 `Adw.Spinner`，加载全部在后台完成；overlay 层 `set_can_target(False)` 不拦截输入 | [workspace_viewgtk.py](../setzer/workspace/workspace_viewgtk.py) `_loading_overlay` |
 | 局部加载 | 只占相关区域的 `Adw.Spinner` + 一句状态文字 | [preview_viewgtk.py](../setzer/document/preview/preview_viewgtk.py) |
 | 已有内容刷新 | 保留旧内容，轻量「Updating…」或 stale 提示；不整页换 Spinner、不踢走当前视图 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) |
-| 操作失败 | 说明发生了什么 + 下一步；保留旧结果并给日志等入口（先例：预览面板构建失败提示） | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) |
+| 操作失败 | 说明发生了什么 + 下一步；保留旧结果并给日志等入口（先例：预览面板构建失败提示、Diff 排版失败的空状态原因 + 一次性 toast） | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py)、[preview_panel_presenter.py](../setzer/workspace/preview_panel/preview_panel_presenter.py) |
 | 缺少可选依赖 | 明确缺什么、影响范围、安装或替代路径；不伪装成普通「无内容」 | [web_preview.py](../setzer/typst/preview/web_preview.py)、agent terminal 不可用页 |
 | 前置条件不满足 | 与「没有改动」区分，各给原因与入口（如 Diff 的无基线与无改动是两种状态） | [diff_review.py](../setzer/document/diff_view/diff_review.py) |
 
@@ -523,7 +523,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 - 变更语义四类：add / del / moved / change。颜色用语义色（success 绿、destructive 红、accent 蓝、warning 琥珀），填充/描边 alpha 与高对比度变体收敛在 presenter 常量里，不在各处手写；颜色与描边遵循 §3.7（普通 diff 块用 1px 同色描边区分边界，不用外发光），颜色之外必须有文字、图标或详情标签（先例：[diff_change_dialog.py](../setzer/document/preview/diff_change_dialog.py) 的分类标签），保证色弱与高对比度下可辨。
 - **不区分作者**：不要重新加入 All / Agent / You 过滤片、归属色带或归属徽章——这是刻意移除的设计，工具栏只显示改动数。
-- **结果通知只靠未读圆点，不发成功 toast**：基线里的 agent 归属是累计标签，不代表本轮是谁改的；按它弹「agent 改了 N 处」会在用户后续手改时反复误报。未在 Diff 档查看的新结果由档位图标右上角的未读圆点（`set_diff_unread` / `_sync_diff_unread`）表达，进 Diff 档即消；toast 只保留给 diff 排版失败（`diff_view_failed` 节流）。
+- **结果通知只靠未读圆点，不发成功 toast**：基线里的 agent 归属是累计标签，不代表本轮是谁改的；按它弹「agent 改了 N 处」会在用户后续手改时反复误报。未在 Diff 档查看的新结果由档位图标右上角的未读圆点（`set_diff_unread` / `_sync_diff_unread`）表达，进 Diff 档即消；toast 只保留给 diff 排版失败，且按**失败链只弹一次**（`_diff_failed_toast_shown` 锁到成功或清空为止，不靠 8s 时间节流重复提醒），持久失败原因连同首条 TeX 错误详情显示在 Diff 空状态页，toast 只给短文案 + `Details` 按钮跳转过去。预览面板的 ToastOverlay 挂在 `PreviewPanelView.content_frame` 最外层（包住 `stack_overlay` 的页码/缩放胶囊），由 `PreviewPanelPresenter` 注入各 `PreviewView`，toast 不压在任何胶囊下面。
 - 「接受」只改变审阅状态（收起高亮、退出导航与计数），不修改文档；「撤销」才写回旧文本。已接受块的内容再次变化时重新出现。
 - **改动导航与编号**：工具栏只保留改动数与全量/已接受切换；上一处 / 接受当前 / 下一处是 PDF 画布右缘竖排的悬浮胶囊按钮组（外层 6px 内距胶囊承载 `@popover_bg_color` + 软阴影，内层 34px 圆按钮，与下方缩放胶囊同范式；不占工具栏、不参与窄栏 More 折叠）。每处改动高亮左上角挂编号角标（与 AI 批注角标同一锚点），几何复用 AI 批注角标（20px pill、强调色）；编号取 compare 改动号 `n`（与详情弹窗、排版裁剪一致），接受后不重排。当前项角标颜色正常，其余用 `--setzer-opacity-dim` 压暗、悬停恢复。
 

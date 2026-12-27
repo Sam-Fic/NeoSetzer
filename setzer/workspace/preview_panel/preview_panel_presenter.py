@@ -166,6 +166,7 @@ class PreviewPanelPresenter(object):
             # 跳过，等 latex_toolchain_ready 再补挂 stack。
             doc_preview = getattr(document, 'preview', None)
             if doc_preview is not None:
+                self._attach_preview_toast_overlay(doc_preview.view)
                 self.stack.add_child(doc_preview.view)
 
     def on_latex_toolchain_ready(self, workspace, document):
@@ -178,9 +179,17 @@ class PreviewPanelPresenter(object):
             return
         doc_preview = getattr(document, 'preview', None)
         if doc_preview is not None and doc_preview.view.get_parent() is None:
+            self._attach_preview_toast_overlay(doc_preview.view)
             self.stack.add_child(doc_preview.view)
         if self.document is document:
             self.set_preview_document()
+
+    def _attach_preview_toast_overlay(self, view):
+        '''让文档的 PreviewView 复用面板级 ToastOverlay（位于悬浮胶囊之上）。'''
+        overlay = getattr(self.view, 'toast_overlay', None)
+        setter = getattr(view, 'set_toast_overlay', None)
+        if overlay is not None and callable(setter):
+            setter(overlay)
 
     def on_document_removed(self, workspace, document):
         if document.is_buildable_document():
@@ -304,6 +313,7 @@ class PreviewPanelPresenter(object):
             # 必须确保 view 已在 stack 里：set_visible_child 对非子控件只发
             # GTK 警告、不切换可见页，面板会停在别的文档的 PDF 或全空。
             if view.get_parent() is None:
+                self._attach_preview_toast_overlay(view)
                 self.stack.add_child(view)
             self.stack.set_visible_child(view)
             # diff 档对可编译的 LaTeX 文档**常驻**：没有结果时进去是空状态
@@ -612,8 +622,23 @@ class PreviewPanelPresenter(object):
         compare_failed = bool(
             diff_review is not None
             and getattr(diff_review, 'last_compare_failed', False))
-        if reason is None and compare_failed:
+        result = getattr(preview, 'diff_result', None)
+        diff_failed = compare_failed or bool(
+            isinstance(result, dict) and result.get('failed'))
+        if reason is None and diff_failed:
             reason = _('Failed to typeset the diff; the document may have errors')
+            detail = getattr(preview, 'diff_failure_detail', '')
+            if not detail and diff_review is not None:
+                errors = getattr(diff_review, 'last_compare_errors', None)
+                if not isinstance(errors, (list, tuple)):
+                    errors = ()
+                for error in errors:
+                    text = ' '.join(str(error).split())
+                    if text:
+                        detail = text[:300]
+                        break
+            if detail:
+                reason = '{} — {}'.format(reason, detail)
         if (reason is None and has_baseline and diff_review is not None
                 and not self._is_realtime_compare(diff_review)):
             reason = _('Click Refresh to typeset the diff')
@@ -621,13 +646,13 @@ class PreviewPanelPresenter(object):
         # 前者是用户撤销掉自己所有改动后会看到的画面，必须说"没有改动"，
         # 否则他读到的"还没有可比较的内容"会像功能坏了。
         matches_baseline = bool(
-            has_baseline and not compare_failed
+            has_baseline and not diff_failed
             and diff_review.matches_current_text())
         # 源码相对基线变了，但排版级 compare 已跑完且零改动（例如只改了
         # 注释 / 空白 / 导言区命令）：这不是"等待构建"，也不该说"相对
         # 基线没改动"，否则像功能坏了。
         no_visible_changes = bool(
-            has_baseline and not compare_failed and not matches_baseline
+            has_baseline and not diff_failed and not matches_baseline
             and self._compared_without_visible_changes(diff_review))
         # 通过 Preview 自己的接口显示空状态：presenter 不该知道
         # preview.view.diff_empty 这个 widget 的存在（层级耦合会让

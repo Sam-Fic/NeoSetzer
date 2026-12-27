@@ -604,6 +604,13 @@ class PreviewPanelView(Gtk.Box):
         self.build_log_host.set_vexpand(True)
         self.build_log_host.set_content(self.stack_overlay)
 
+        # 面板级 ToastOverlay 包住整个内容区（含缩放/页码胶囊所在的
+        # stack_overlay），保证 toast 画在所有悬浮胶囊之上；此前 ToastOverlay
+        # 挂在内层 PreviewView 里，toast 会被这两枚胶囊压住。
+        self.toast_overlay = Adw.ToastOverlay()
+        self.toast_overlay.set_vexpand(True)
+        self.toast_overlay.set_child(self.build_log_host)
+
         self.content_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.content_frame.add_css_class('preview-card')
         self.content_frame.add_css_class('preview-content-frame')
@@ -612,7 +619,7 @@ class PreviewPanelView(Gtk.Box):
         # CSS 已把 .preview-content-frame 的底边距清零，这里用 API margin 作为
         # 唯一来源，才能和提示条进度逐帧同步（两者会叠加）。
         self.content_frame.set_margin_bottom(_scaled_px(self.CARD_BOTTOM_MARGIN))
-        self.content_frame.append(self.build_log_host)
+        self.content_frame.append(self.toast_overlay)
         self.append(self.content_frame)
 
         # 链接目标提示栏：由 PreviewPanelPresenter 在文档切换时将当前

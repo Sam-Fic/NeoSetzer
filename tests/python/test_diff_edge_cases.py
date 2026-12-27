@@ -551,3 +551,50 @@ class NoDiffReadyToastTest(unittest.TestCase):
         subject = self._call_handler({'failed': True, 'source': 'git'})
         subject.view.drawing_area.queue_draw.assert_called_once_with()
         subject._show_diff_failed_toast.assert_not_called()
+
+
+class DiffFailedToastOnceTest(unittest.TestCase):
+    """diff 排版失败一条失败链只弹一次 toast，成功后解锁，详情走持久状态。"""
+
+    def setUp(self):
+        from setzer.document.preview.preview_presenter import PreviewPresenter
+        self.presenter = PreviewPresenter.__new__(PreviewPresenter)
+        self.presenter.view = mock.Mock(toast_overlay=object())
+        self.presenter.preview = mock.Mock()
+        self.presenter.view.drawing_area = mock.Mock()
+        self.show_patch = mock.patch(
+            'setzer.document.preview.preview_presenter.toast_helpers.show',
+            return_value=True)
+        self.mock_show = self.show_patch.start()
+        self.addCleanup(self.show_patch.stop)
+
+    def _result(self, failed, detail=''):
+        self.presenter.preview.diff_result = {'failed': failed}
+        self.presenter.preview.diff_failure_detail = detail
+        self.presenter.on_diff_state_changed(self.presenter.preview)
+
+    def test_repeated_failures_and_load_failures_share_one_latch(self):
+        self._result(True, 'l.10: first error')
+        self._result(True, 'l.20: different detail')
+        self.presenter.on_diff_view_load_failed(self.presenter.preview)
+        self.mock_show.assert_called_once()
+        kwargs = self.mock_show.call_args.kwargs
+        self.assertEqual(kwargs['overlay'], self.presenter.view.toast_overlay)
+        self.assertTrue(kwargs['button_label'])
+        self.assertNotIn('l.10', self.mock_show.call_args.args[0])
+
+    def test_success_and_none_unlock_next_failure(self):
+        self._result(True)
+        self._result(False)
+        self._result(True)
+        self.presenter.preview.diff_result = None
+        self.presenter.on_diff_state_changed(self.presenter.preview)
+        self._result(True)
+        self.assertEqual(self.mock_show.call_count, 3)
+
+    def test_git_failure_does_not_lock_latch(self):
+        self.presenter.preview.diff_result = {'failed': True, 'source': 'git'}
+        self.presenter.on_diff_state_changed(self.presenter.preview)
+        self.mock_show.assert_not_called()
+        self._result(True)
+        self.mock_show.assert_called_once()
