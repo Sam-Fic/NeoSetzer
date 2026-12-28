@@ -288,6 +288,33 @@ class TestCollabSidebarPage(unittest.TestCase):
         self.assertEqual(posted[2][1]['body']['mentions'], ['all'])
         self.assertEqual(posted[2][1]['body']['ref'], {'file': 'a.tex', 'line': 3})
 
+    def test_comments_view_subscribes_late_bound_session_and_refreshes_on_resolve(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
+
+        with tempfile.TemporaryDirectory() as root:
+            ws = self._make_workspace(root)
+            session = ws._collab_session
+            # 面板先于协作会话创建：此时尚未开始协作
+            ws._collab_session = None
+            view = CollabCommentsView(ws)
+            self.assertNotIn(view._on_session_changed, session._listeners)
+            # 开始协作后 CollabPage 通过 set_session 绑定会话，必须订阅会话变化
+            ws._collab_session = session
+            view.set_session(session)
+            self.assertEqual(session._listeners.count(view._on_session_changed), 1)
+            view.refresh()
+            self.assertEqual(session._listeners.count(view._on_session_changed), 1)
+            self.assertIn('t1', view._cards)
+
+            # 服务端 resolve 后 discuss 快照到达并通知 listener，Open 列表应立即移除该卡片
+            session.comment_threads[0]['resolved'] = True
+            session.open_comment_count = 0
+            for callback in list(session._listeners):
+                callback(session)
+            _pump()
+            self.assertNotIn('t1', view._cards)
+
 
 @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
 class TestCollabSidebarUiGuidelines(unittest.TestCase):
@@ -716,9 +743,16 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             hv.history_stack.set_visible_child_name('timeline')
             _pump(100)
             _ok, toolbar_bounds = page.subview_toolbar.compute_bounds(win)
+            _ok, switch_bounds = page.subview_switch_group.compute_bounds(win)
             _ok, bar_bounds = hv.label_entry.get_parent().compute_bounds(win)
-            gap = bar_bounds.origin.y - (toolbar_bounds.origin.y + toolbar_bounds.size.height)
+            # 第二行工具栏的 6px 底距落在 .sidebar-toolbar 自身的 padding-bottom
+            # 里（padding-top 归零），盒下沿即标签栏顶边；视觉空隙要量到内容下沿。
+            gap = bar_bounds.origin.y - (switch_bounds.origin.y + switch_bounds.size.height)
             self.assertAlmostEqual(gap, 6.0, delta=0.5)
+            # 不叠加顶 margin：标签栏顶边贴住工具栏盒下沿，而不是再让出 6px。
+            self.assertAlmostEqual(
+                bar_bounds.origin.y,
+                toolbar_bounds.origin.y + toolbar_bounds.size.height, delta=0.5)
         finally:
             win.close()
 
@@ -853,6 +887,51 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             self.assertIsNone(view._chat_empty_hint)
             self.assertIs(box.get_first_child(), view._chat_rows['c5'])
             self.assertIs(box.get_last_child(), view._chat_rows['c5'])
+        finally:
+            win.close()
+
+    def test_chat_view_subscribes_late_bound_session_and_refreshes_on_message(self):
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        class _Session:
+            state = 'active'
+            _stopping = False
+            base_url = 'https://collab.example.test'
+            user_name = 'me'
+            peers = [{'name': 'alice'}]
+
+            def __init__(self):
+                self.chat_messages = []
+                self.listeners = []
+
+            def connect_listener(self, cb):
+                self.listeners.append(cb)
+
+            def disconnect_listener(self, cb):
+                if cb in self.listeners:
+                    self.listeners.remove(cb)
+
+            def mark_chat_read(self):
+                pass
+
+        session = _Session()
+        ws = SimpleNamespace(_collab_session=None)
+        # 面板先于协作会话创建，之后才通过 set_session 绑定会话
+        view = CollabChatView(ws)
+        ws._collab_session = session
+        view.set_session(session)
+        self.assertEqual(session.listeners.count(view._on_session_changed), 1)
+        win = Gtk.Window()
+        win.set_default_size(360, 500)
+        win.set_child(view)
+        win.present()
+        try:
+            _pump(50)
+            session.chat_messages.append({'id': 'c1', 'author': 'Alice', 'text': 'hi', 'ts': 1000})
+            for callback in list(session.listeners):
+                callback(session)
+            _pump(80)
+            self.assertIn('c1', view._chat_rows)
         finally:
             win.close()
 

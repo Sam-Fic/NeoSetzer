@@ -33,6 +33,7 @@ class CollabChatView(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.workspace = workspace
         self.session = None
+        self._listened_session = None
         self._active = False
         self._chat_rows = {}
         self._chat_row_order = []
@@ -60,7 +61,9 @@ class CollabChatView(Gtk.Box):
         # Link current file and line 与提及成员：34×34 方形图标控件放在输入行左端
         self.attach_btn = make_square_icon_toggle('insert-link-symbolic', _('Link current file and line'))
         input_row.append(self.attach_btn)
-        mention_btn = make_icon_button('system-users-symbolic', _('Mention someone'))
+        # 图标用应用自有名 own-mention-symbolic：同名 system-users-symbolic
+        # 会被系统 Adwaita 主题优先命中，本地文件不生效。
+        mention_btn = make_icon_button('own-mention-symbolic', _('Mention someone'))
         mention_btn.connect('clicked', self._on_mention_button)
         input_row.append(mention_btn)
         # 原生 Gtk.Entry：沿用 Adwaita 标准输入框外观、聚焦环与交互（ui-guidelines §4.1），
@@ -157,16 +160,19 @@ class CollabChatView(Gtk.Box):
         self.chat_entry.grab_focus()
 
     def refresh(self):
+        # 与 Comments 面板同理：set_session() 先赋值 self.session 再调用 refresh()，
+        # 用 self.session 判断是否迁移监听会漏掉晚于面板创建的会话，聊天消息无法实时刷新。
         session = self._current_session()
-        if session is not self.session:
-            if self.session is not None:
+        if session is not self._listened_session:
+            if self._listened_session is not None:
                 try:
-                    self.session.disconnect_listener(self._on_session_changed)
+                    self._listened_session.disconnect_listener(self._on_session_changed)
                 except Exception:
                     pass
-            self.session = session
-            if self.session is not None:
-                self.session.connect_listener(self._on_session_changed)
+            self._listened_session = session
+            if session is not None:
+                session.connect_listener(self._on_session_changed)
+        self.session = session
         active = session_usable(session)
         target = 'active' if active else 'inactive'
         if self.stack.get_visible_child_name() != target:
