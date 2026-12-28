@@ -319,6 +319,12 @@ class MainApplicationController(Adw.Application):
             languages = system_language.gettext_languages() or None
         else:
             languages = [lang]
+            # GTK and libadwaita look up their own texts through the C
+            # library, which would keep using the system language (About
+            # window, context menus). GLib.setenv() does not change
+            # os.environ, so system_language still sees the system's values.
+            # The setlocale() call below makes gettext notice the change.
+            GLib.setenv('LANGUAGE', lang, True)
         # gettext.install() 不支持 languages 参数，故用 translation() 显式指定
         # 界面语言（优先于系统环境变量 LANG/LANGUAGE），再注入全局 _ / ngettext。
         # 开发模式 localedir 为构建目录下的 po/（见 meson.build config_dev）；若该处
@@ -662,7 +668,9 @@ exit_status = main_controller.run(sys.argv)
 # only after save confirmation, workspace cleanup and do_shutdown(). Do not
 # relaunch when the user cancelled or a save failed (the marker is cleared).
 if getattr(main_controller, '_restart_after_quit', False):
-    os.execv(sys.executable, [sys.executable] + sys.argv)
+    # Pass os.environ explicitly: the LANGUAGE set for GTK at startup must not
+    # reach the new process, or "System" would mean the previous language.
+    os.execve(sys.executable, [sys.executable] + sys.argv, os.environ)
 
 # --new-document 且本次进程是远程激活（主实例已在运行）：run() 返回 0 但
 # 主实例什么都没做——把 app 级 action 经 org.freedesktop.Application 转交。

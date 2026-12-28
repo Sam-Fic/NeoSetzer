@@ -24,6 +24,7 @@ mock.patch.dict(clear=True) 完全隔离，避免宿主 locale 影响结果。
 import os
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from setzer.helpers import system_language
@@ -32,6 +33,39 @@ from setzer.helpers import system_language
 def env(**values):
     '''构造只含给定语言变量的干净环境。'''
     return mock.patch.dict(os.environ, values, clear=True)
+
+
+class TestToolkitLanguage(unittest.TestCase):
+    '''GTK's own texts follow the chosen interface language.'''
+
+    SOURCE = (Path(__file__).resolve().parents[2] / 'setzer.in').read_text(
+        encoding='utf-8')
+
+    def test_language_is_set_before_setlocale(self):
+        # setlocale() is what makes the C library drop cached lookups.
+        self.assertLess(
+            self.SOURCE.index("GLib.setenv('LANGUAGE', lang, True)"),
+            self.SOURCE.index('locale.setlocale(locale.LC_TIME, lc_time_locale)'))
+
+    def test_restart_uses_the_original_environment(self):
+        self.assertNotIn('os.execv(', self.SOURCE)
+        self.assertIn('[sys.executable] + sys.argv, os.environ)', self.SOURCE)
+
+    def test_setenv_keeps_the_system_language(self):
+        try:
+            from gi.repository import GLib
+        except ImportError:
+            self.skipTest('PyGObject is not available')
+        before = GLib.getenv('LANGUAGE')
+        with env(LANG='nb_NO.UTF-8'):
+            GLib.setenv('LANGUAGE', 'de', True)
+            try:
+                self.assertEqual(system_language.primary(), 'nb_NO')
+            finally:
+                if before is None:
+                    GLib.unsetenv('LANGUAGE')
+                else:
+                    GLib.setenv('LANGUAGE', before, True)
 
 
 class TestSystemTextField(unittest.TestCase):
