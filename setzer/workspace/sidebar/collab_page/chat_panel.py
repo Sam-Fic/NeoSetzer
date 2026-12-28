@@ -19,7 +19,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.collab.history_timeline import chat_mention_names, mention_suggestions
-from setzer.helpers.text_input_card import create_text_input_card
+from setzer.helpers import a11y
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
     make_icon_button, make_square_icon_toggle, session_usable)
 
@@ -70,27 +70,31 @@ class CollabChatView(Gtk.Box):
         mention_btn = make_icon_button('system-users-symbolic', _('Mention someone'))
         mention_btn.connect('clicked', self._on_mention_button)
         input_row.append(mention_btn)
-        self.chat_view = Gtk.TextView()
-        self.chat_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        buf = self.chat_view.get_buffer()
-        buf.connect('changed', self._on_input_changed)
+        # 原生 Gtk.Entry：沿用 Adwaita 标准输入框外观、聚焦环与交互（ui-guidelines §4.1），
+        # 与 Git Remote URL 等标准输入框一致；回车触发 activate 直接发送。
+        self.chat_entry = Gtk.Entry()
+        self.chat_entry.set_hexpand(True)
+        self.chat_entry.set_placeholder_text(_('Message… (@name to mention, Enter to send)'))
+        a11y.label_widget(self.chat_entry, _('Message… (@name to mention, Enter to send)'))
+        self.chat_entry.set_tooltip_text(_('Message… (@name to mention, Enter to send)'))
+        self.chat_entry.connect('changed', self._on_input_changed)
+        self.chat_entry.connect('activate', self._on_chat_activate)
         key_controller = Gtk.EventControllerKey()
         key_controller.connect('key-pressed', self._on_chat_key_pressed)
-        self.chat_view.add_controller(key_controller)
-        # 默认只要一行的高度：不设 min_content_height，空 TextView 的自然高度
-        # 就是一行文字 + 6px 上下内缩；输入多行时随内容长高，到 max_height 为止。
-        card = create_text_input_card(self.chat_view, max_height=140, text_margin=6)
-        card.set_hexpand(True)
-        input_row.append(card)
+        self.chat_entry.add_controller(key_controller)
+        input_row.append(self.chat_entry)
         # 发送是本页唯一的主操作：带强调底色（suggested-action），与左侧
         # 两个 flat 的辅助图标按钮区分开。
         chat_send = make_icon_button('paper-plane-symbolic', _('Send'), suggested=True)
         chat_send.connect('clicked', self._on_chat_send_clicked)
         input_row.append(chat_send)
-        # @ 补全列表（内嵌在输入框上方，避免 Popover 抓焦点问题）
+        # @ 补全列表（内嵌在输入框上方，避免 Popover 抓焦点问题）。
+        # 外观沿用编辑器代码补全弹层（.autocomplete-widget）：浮层底色 + 14px 圆角
+        # + 6px 内边距 + 软阴影，选中行是卡片内缩的 8px 圆角强调块，而不是
+        # boxed-list 那种贴边整行铺色的卡片。
         self.suggest_box = Gtk.ListBox()
         self.suggest_box.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.suggest_box.add_css_class('boxed-list')
+        self.suggest_box.add_css_class('autocomplete-widget')
         self.suggest_box.connect('row-activated', self._on_suggest_activated)
         self.suggest_box.set_visible(False)
         self.suggest_box.set_margin_start(UIZoomManager.scale_px(10))
@@ -146,7 +150,7 @@ class CollabChatView(Gtk.Box):
             self.refresh()
 
     def focus_input(self):
-        self.chat_view.grab_focus()
+        self.chat_entry.grab_focus()
 
     def refresh(self):
         session = self._current_session()
@@ -322,20 +326,17 @@ class CollabChatView(Gtk.Box):
 
     # ------------------------------------------------------------------ 提及补全与发送
 
-    def _buffer_text_and_caret(self):
-        buf = self.chat_view.get_buffer()
-        start = buf.get_start_iter()
-        end = buf.get_end_iter()
-        insert_it = buf.get_iter_at_mark(buf.get_insert())
-        text = buf.get_text(start, end, True)
-        cp_offset = insert_it.get_offset() - start.get_offset()
-        return text, cp_offset
+    def _entry_text_and_caret(self):
+        text = self.chat_entry.get_text()
+        caret = self.chat_entry.get_position()
+        # GtkEditable 的 position 为 -1 时表示末尾，越界时钳制到文本长度。
+        if caret < 0 or caret > len(text):
+            caret = len(text)
+        return text, caret
 
-    def _set_buffer_text_and_cursor(self, text, cursor_offset):
-        buf = self.chat_view.get_buffer()
-        buf.set_text(text)
-        it = buf.get_iter_at_offset(max(0, min(cursor_offset, len(text))))
-        buf.place_cursor(it)
+    def _set_entry_text_and_cursor(self, text, cursor_offset):
+        self.chat_entry.set_text(text)
+        self.chat_entry.set_position(max(0, min(cursor_offset, len(text))))
 
     def _on_input_changed(self, *_a):
         self._update_suggestions()
@@ -345,7 +346,7 @@ class CollabChatView(Gtk.Box):
         if session is None:
             self.suggest_box.set_visible(False)
             return
-        text, caret = self._buffer_text_and_caret()
+        text, caret = self._entry_text_and_caret()
         result = mention_suggestions(text, caret, chat_mention_names(session))
         for child in list(self.suggest_box):
             self.suggest_box.remove(child)
@@ -359,9 +360,11 @@ class CollabChatView(Gtk.Box):
         for name in matches:
             row = Gtk.ListBoxRow()
             label = Gtk.Label(label='@' + name, xalign=0)
-            label.set_margin_top(UIZoomManager.scale_px(4))
-            label.set_margin_bottom(UIZoomManager.scale_px(4))
+            # 行内密度对齐自动补全行：内容上下 2px、左右 6px（卡片 padding 由 CSS 提供）。
+            label.set_margin_top(UIZoomManager.scale_px(2))
+            label.set_margin_bottom(UIZoomManager.scale_px(2))
             label.set_margin_start(UIZoomManager.scale_px(6))
+            label.set_margin_end(UIZoomManager.scale_px(6))
             row.set_child(label)
             self.suggest_box.append(row)
         self.suggest_box.select_row(self.suggest_box.get_row_at_index(0))
@@ -374,26 +377,26 @@ class CollabChatView(Gtk.Box):
         index = selected.get_index() if selected is not None else 0
         index = max(0, min(index, len(self._choices) - 1))
         name = self._choices[index]
-        text, caret = self._buffer_text_and_caret()
+        text, caret = self._entry_text_and_caret()
         start = self._mention_start if self._mention_start is not None else max(0, caret - 1)
         replacement = '@' + name + ' '
         new_text = text[:start] + replacement + text[caret:]
-        self._set_buffer_text_and_cursor(new_text, start + len(replacement))
+        self._set_entry_text_and_cursor(new_text, start + len(replacement))
         self.suggest_box.set_visible(False)
-        self.chat_view.grab_focus()
+        self.chat_entry.grab_focus()
         return True
 
     def _on_suggest_activated(self, *_a):
         self._accept_suggestion()
 
     def _on_mention_button(self, *_a):
-        text, caret = self._buffer_text_and_caret()
+        text, caret = self._entry_text_and_caret()
         prefix = '' if (caret == 0 or text[caret - 1].isspace()) else ' '
         insert = prefix + '@'
         new_text = text[:caret] + insert + text[caret:]
-        self._set_buffer_text_and_cursor(new_text, caret + len(insert))
+        self._set_entry_text_and_cursor(new_text, caret + len(insert))
         self._update_suggestions()
-        self.chat_view.grab_focus()
+        self.chat_entry.grab_focus()
 
     def _on_chat_key_pressed(self, controller, keyval, keycode, state):
         if keyval == Gdk.KEY_Escape and self.suggest_box.get_visible():
@@ -416,14 +419,24 @@ class CollabChatView(Gtk.Box):
                 return self._accept_suggestion()
             if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not (state & Gdk.ModifierType.CONTROL_MASK):
                 # 仅当光标仍紧贴正在输入的 @query 时拦截回车做补全
-                _text, caret = self._buffer_text_and_caret()
+                _text, caret = self._entry_text_and_caret()
                 if self._mention_start is not None and caret > self._mention_start + 1:
                     if self._accept_suggestion():
                         return True
+        # 普通回车交给 Gtk.Entry 的 activate 信号发送（原生行为一致）。
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and (state & Gdk.ModifierType.CONTROL_MASK):
             self._send_chat()
             return True
         return False
+
+    def _on_chat_activate(self, *_a):
+        # 若补全列表正展开且光标仍在 @query 上，回车先补全提及；否则直接发送。
+        if self.suggest_box.get_visible() and self._choices:
+            _text, caret = self._entry_text_and_caret()
+            if self._mention_start is not None and caret > self._mention_start + 1:
+                if self._accept_suggestion():
+                    return
+        self._send_chat()
 
     def _on_chat_send_clicked(self, *_a):
         self._send_chat()
@@ -432,8 +445,7 @@ class CollabChatView(Gtk.Box):
         session = self._current_session()
         if not session_usable(session):
             return
-        buf = self.chat_view.get_buffer()
-        text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True).strip()
+        text = self.chat_entry.get_text().strip()
         if not text:
             return
         ref = None
@@ -445,7 +457,7 @@ class CollabChatView(Gtk.Box):
         candidates = chat_mention_names(session)
         mentions = [name for name in candidates if ('@' + name).lower() in text.lower()]
         if session.send_chat_message(text, ref=ref, mentions=mentions):
-            buf.set_text('')
+            self.chat_entry.set_text('')
             if hasattr(session, 'mark_chat_read'):
                 session.mark_chat_read()
             GLib.idle_add(self._scroll_to_bottom)

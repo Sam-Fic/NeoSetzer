@@ -101,7 +101,9 @@ class CollabHistoryView(Gtk.Box):
         # 列表页：新建标签 + 时间线
         list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         label_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        label_bar.set_margin_top(UIZoomManager.scale_px(6))
+        # 顶距归零：与上方子视图切换器行的 6px 间距由 .sidebar-toolbar.subview-row
+        # 的 6px 底距单独承担（§5.5），再叠加顶 margin 会变成 12px 空档。
+        label_bar.set_margin_top(0)
         label_bar.set_margin_bottom(UIZoomManager.scale_px(6))  # 与列表之间的 sm 间距由标签栏底距承担
         for setter in (label_bar.set_margin_start, label_bar.set_margin_end):
             setter(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
@@ -805,7 +807,9 @@ class CollabHistoryView(Gtk.Box):
 
     def _build_git_remote_page(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
-        scroll, box = make_scrolled_box(spacing=10, margin_top=6)
+        # 顶距归零：与子视图切换器行的 6px 间距由 .sidebar-toolbar.subview-row 的
+        # 6px 底距承担（§5.5），不叠加 6px 顶 margin。
+        scroll, box = make_scrolled_box(spacing=10, margin_top=0)
         page.append(scroll)
 
         # 直接通过 PreferencesGroup.add() 添加行（与兄弟页偏好分组写法一致，

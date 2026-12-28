@@ -197,9 +197,11 @@ class TestCollabSidebarPage(unittest.TestCase):
             page.show_tab('chat')
             self.assertEqual(len(page.chat_view._chat_rows), 1)
             self.assertEqual(page.session.unread_chat_count, 0)
-            # 提及补全 widget
+            # 提及补全 widget：沿用编辑器自动补全弹层外观，不再用 boxed-list
             page.chat_view._on_mention_button()
             self.assertTrue(page.chat_view.suggest_box.get_visible())
+            self.assertIn('autocomplete-widget', page.chat_view.suggest_box.get_css_classes())
+            self.assertNotIn('boxed-list', page.chat_view.suggest_box.get_css_classes())
             self.assertTrue(page.chat_view._accept_suggestion())
 
             # AI 面板：添加、编辑、发送计数
@@ -700,6 +702,85 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
                 bar_bounds.origin.x + bar_bounds.size.width, delta=0.5,
                 msg='listbox right edge must align with 10px toolbar edge')
             self.assertAlmostEqual(lb_bounds.origin.x, 10.0, delta=0.5)
+        finally:
+            win.close()
+
+    def test_history_label_bar_top_gap_is_6px(self):
+        """标签栏与子视图切换器行之间只留工具栏自身的 6px 底距（§5.5），不叠加顶 margin。"""
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            win.set_default_size(360, 800)
+            page.show_tab('history')
+            hv = page.history_view
+            hv.outer_stack.set_visible_child_name('history')
+            hv.history_stack.set_visible_child_name('timeline')
+            _pump(100)
+            _ok, toolbar_bounds = page.subview_toolbar.compute_bounds(win)
+            _ok, bar_bounds = hv.label_entry.get_parent().compute_bounds(win)
+            gap = bar_bounds.origin.y - (toolbar_bounds.origin.y + toolbar_bounds.size.height)
+            self.assertAlmostEqual(gap, 6.0, delta=0.5)
+        finally:
+            win.close()
+
+    def test_chat_input_uses_standard_entry_and_enter_sends(self):
+        """Chat 输入框使用原生 Gtk.Entry（无自绘卡片类），回车发送，@ 补全回车先补全。"""
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        sent = []
+
+        class _Session:
+            state = 'active'
+            _stopping = False
+            base_url = 'https://collab.example.test'
+            user_name = 'me'
+            chat_messages = []
+            peers = [{'name': 'alice'}]
+
+            def connect_listener(self, *_a):
+                pass
+
+            def disconnect_listener(self, *_a):
+                pass
+
+            def mark_chat_read(self):
+                pass
+
+            def get_active_selection_anchor(self):
+                return None
+
+            def send_chat_message(self, text, ref=None, mentions=None):
+                sent.append(text)
+                return True
+
+        view = CollabChatView(SimpleNamespace(_collab_session=None))
+        session = _Session()
+        win = Gtk.Window()
+        win.set_default_size(360, 500)
+        win.set_child(view)
+        view.session = session
+        view.stack.set_visible_child_name('active')
+        win.present()
+        try:
+            _pump(80)
+            entry = view.chat_entry
+            self.assertIsInstance(entry, Gtk.Entry)
+            self.assertFalse(hasattr(entry, 'set_wrap_mode'))
+            self.assertNotIn('setzer-text-input', entry.get_css_classes())
+            self.assertNotIn('setzer-text-input-scroll', entry.get_parent().get_css_classes())
+
+            entry.set_text('hello')
+            entry.emit('activate')
+            self.assertEqual(sent, ['hello'])
+            self.assertEqual(entry.get_text(), '')
+
+            # @ 补全展开时回车先补全提及，不直接发送
+            entry.set_text('@al')
+            entry.set_position(3)
+            view._update_suggestions()
+            self.assertTrue(view.suggest_box.get_visible())
+            view._on_chat_activate()
+            self.assertEqual(sent, ['hello'])
+            self.assertEqual(entry.get_text(), '@alice ')
         finally:
             win.close()
 

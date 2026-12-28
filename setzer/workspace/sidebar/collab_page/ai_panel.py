@@ -72,7 +72,6 @@ class CollabAiPanel(Gtk.Box):
         # 行内主操作按钮：suggested-action + 纯文字（无图标），宽度随内容自适应。
         self.send_all_btn = Gtk.Button(label=_('Send All'))
         self.send_all_btn.add_css_class('suggested-action')
-        self.send_all_btn.add_css_class('compact-inline-action')
         self.send_all_btn.set_tooltip_text(_('Send All Pending Annotations'))
         a11y.label_widget(self.send_all_btn, _('Send All Pending Annotations'))
         self.send_all_btn.connect('clicked', self._on_send_all)
