@@ -63,6 +63,12 @@ def _hue(rgb):
     return colorsys.rgb_to_hls(*(c / 255 for c in rgb))[0]
 
 
+def _hue_distance(first, second):
+    # 色相是环形量：红在 0 附近，0.99 与 0.01 实际只差 0.02。
+    difference = abs(first - second)
+    return min(difference, 1 - difference)
+
+
 class PreviewRecolorTest(unittest.TestCase):
 
     def _assert_close(self, actual, expected, delta=2):
@@ -80,7 +86,16 @@ class PreviewRecolorTest(unittest.TestCase):
             with self.subTest(rgb):
                 result = _recolor(rgb)
                 self.assertGreater(max(result) - min(result), 60)
-                self.assertAlmostEqual(_hue(result), _hue(rgb), delta=0.05)
+                self.assertLess(_hue_distance(_hue(result), _hue(rgb)), 0.05)
+
+    def test_saturated_colors_are_not_clipped(self):
+        # 高饱和深色整体平移亮度差；逐通道 clip 会漂色相、掉彩度。
+        for rgb in ((75, 0, 30), (30, 0, 75), (0, 0, 128), (128, 0, 0)):
+            with self.subTest(rgb):
+                result = _recolor(rgb)
+                self.assertLess(_hue_distance(_hue(result), _hue(rgb)), 0.02)
+                self.assertGreaterEqual(max(result) - min(result),
+                                        max(rgb) - min(rgb) - 1)
 
     def test_brightness_is_flipped(self):
         self.assertGreater(sum(_recolor((0, 0, 128))), 3 * 128)
