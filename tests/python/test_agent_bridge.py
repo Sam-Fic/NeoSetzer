@@ -164,10 +164,15 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
 
         calls = []
 
-        def fake_launch(session, workspace=None, tool_name=None, on_done=None):
+        def fake_launch(session, workspace=None, tool_name=None, on_done=None,
+                       target_dir=None, target_project_id=None):
             # 必须已经在 GTK 主线程里执行。
             calls.append((session, workspace, tool_name))
-            on_done(True, 'started', {'tool': 'claude', 'folder': session.root_dir})
+            on_done(True, 'started', {
+                'tool': 'claude',
+                'folder': target_dir or session.root_dir,
+                'project': target_project_id,
+            })
 
         with mock.patch('setzer.collab.agent_bridge.launch_direct_collab_agent', side_effect=fake_launch):
             status, payload = _call_on_main(lambda: _request(
@@ -178,6 +183,46 @@ class CollabAgentBridgeHttpTest(unittest.TestCase):
         self.assertEqual(payload['tool'], 'claude')
         self.assertEqual(payload['folder'], self.tmp)
         self.assertEqual(calls, [(self.session, self.session.workspace, None)])
+
+    def test_shared_non_primary_status_and_launch(self):
+        extra_dir = tempfile.mkdtemp(prefix='agent-bridge-shared-')
+        self.addCleanup(shutil.rmtree, extra_dir, True)
+        self.session.shared_projects = [
+            ('示例项目', self.tmp), ('第二个项目', extra_dir)]
+
+        ok_url = self.bridge.url + '/status?project=' + urllib.parse.quote('第二个项目')
+        bad_url = self.bridge.url + '/status?project=' + urllib.parse.quote('未知项目')
+        with mock.patch('setzer.collab.agent_bridge.collab_tool_available', return_value=True):
+            code, data = _call_on_main(lambda: _request('GET', ok_url, token=self.bridge.token))
+        self.assertEqual(code, 200)
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['project'], '第二个项目')
+
+        code, _ = _call_on_main(lambda: _request('GET', bad_url, token=self.bridge.token))
+        self.assertEqual(code, 404)
+
+        launched = []
+
+        def fake_launch(session, workspace=None, tool_name=None, on_done=None,
+                       target_dir=None, target_project_id=None):
+            launched.append((target_project_id, target_dir))
+            on_done(True, 'started', {'tool': 'claude', 'folder': target_dir})
+
+        with mock.patch('setzer.collab.agent_bridge.launch_direct_collab_agent', side_effect=fake_launch):
+            status, payload = _call_on_main(lambda: _request(
+                'POST', self.bridge.url + '/launch', token=self.bridge.token,
+                body={'project': '第二个项目', 'requestedBy': 'WebTester'}))
+        self.assertEqual(status, 200)
+        self.assertTrue(payload['ok'])
+        self.assertEqual(payload['folder'], extra_dir)
+        self.assertEqual(launched, [('第二个项目', extra_dir)])
+
+        with mock.patch('setzer.collab.agent_bridge.launch_direct_collab_agent') as mocked:
+            status, _ = _call_on_main(lambda: _request(
+                'POST', self.bridge.url + '/launch', token=self.bridge.token,
+                body={'project': '未共享项目'}))
+        self.assertEqual(status, 400)
+        mocked.assert_not_called()
 
     def test_compile_request_auth_and_main_thread_dispatch(self):
         url = self.bridge.url + '/compile-request'

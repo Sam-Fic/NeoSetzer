@@ -332,23 +332,27 @@ def reveal_agent_terminal(workspace):
 
 
 def launch_direct_collab_agent(session, workspace=None, tool_name=None,
-                               on_done=None):
+                               on_done=None, target_dir=None,
+                               target_project_id=None):
     '''在 GTK 主线程执行：在原项目目录直接拉起 NeoSetzer 内置 Agent CLI。
 
     ``on_done(ok: bool, message: str, info: dict)`` 在最终结果确定时调用（内嵌会话
     可能因工具确认/冲突确认对话框而异步完成）。不复制项目、不启动镜像进程。
+    指定 ``target_dir`` 时在该已共享项目目录启动（由调用方先做白名单校验）。
     '''  # noqa: D401
     from setzer.ai_fix import agent_runner
     from setzer.ai_fix import agent_session as agent_session_module
 
+    root_dir = target_dir or getattr(session, 'root_dir', '') or ''
+    root_dir = os.path.realpath(root_dir) if root_dir else ''
+
     def finish(ok, message, extra=None):
-        info = {'folder': getattr(session, 'root_dir', '') or '', 'direct': True}
+        info = {'folder': root_dir, 'direct': True}
         if extra:
             info.update(extra)
         if callable(on_done):
             on_done(bool(ok), str(message or ''), info)
 
-    root_dir = getattr(session, 'root_dir', '') or ''
     if not os.path.isdir(root_dir):
         finish(False, 'Project folder is missing on this computer.')
         return
@@ -364,7 +368,7 @@ def launch_direct_collab_agent(session, workspace=None, tool_name=None,
         return
 
     base_url = getattr(session, 'base_url', '') or origin_of(getattr(session, 'share_url', ''))
-    project_id = getattr(session, 'project_id', '') or 'project'
+    project_id = target_project_id or getattr(session, 'project_id', '') or 'project'
     user_name = getattr(session, 'user_name', None)
     policy = getattr(session, 'web_compile_policy', None) or 'auto'
     try:
@@ -407,7 +411,11 @@ def launch_direct_collab_agent(session, workspace=None, tool_name=None,
     agent_runner._ = _
     from setzer.collab.agent_pty import PtyAgentSession
 
-    existing_host = getattr(session, '_agent_pty_session', None)
+    pty_pool = getattr(session, '_agent_pty_sessions', None)
+    if pty_pool is None:
+        pty_pool = {}
+        session._agent_pty_sessions = pty_pool
+    existing_host = pty_pool.get(root_dir)
     reuse = bool(
         existing_host is not None
         and existing_host.is_alive()
@@ -437,13 +445,15 @@ def launch_direct_collab_agent(session, workspace=None, tool_name=None,
         except Exception as error:
             finish(False, _('Failed to start {} session: {}').format(label, error))
             return
-        session._agent_pty_session = pty_session
+        pty_pool[root_dir] = pty_session
+    session._agent_pty_session = pty_session
 
     success, msg = agent_runner.launch_argv_in_terminal(
         pty_session.attach_argv, root_dir, terminal_cmd=terminal_cmd)
     if not success:
         if not reuse:
             pty_session.stop()
+            pty_pool.pop(root_dir, None)
             session._agent_pty_session = None
         finish(False, msg or _('Failed to open a terminal window for the agent.'))
         return

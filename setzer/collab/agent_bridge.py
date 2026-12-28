@@ -33,6 +33,22 @@ _ = gettext.gettext
 LAUNCH_WAIT_TIMEOUT_SEC = 55.0
 
 
+def _resolve_shared_project(session, project):
+    '''把请求里的 project id 映射到 (pid, 原目录)，仅允许主项目或 shared_projects。'''
+    primary_pid = str(getattr(session, 'project_id', '') or '')
+    primary_dir = getattr(session, 'root_dir', '') or ''
+    pairs = [(primary_pid, primary_dir)]
+    for pid, path in (getattr(session, 'shared_projects', None) or []):
+        pair = (str(pid), path)
+        if pair[0] and all(pair[0] != p[0] for p in pairs):
+            pairs.append(pair)
+    wanted = str(project or '') or primary_pid
+    for pid, path in pairs:
+        if pid == wanted and path:
+            return pid, path
+    return None
+
+
 class CollabAgentBridge(object):
     '''一个 ``CollabSession`` 对应一个回环 HTTP 监听，随会话停止而关闭。'''
 
@@ -78,7 +94,8 @@ class CollabAgentBridge(object):
                     return
                 qs = parse_qs(parsed.query or '')
                 project = (qs.get('project') or [''])[0]
-                if project and project != str(getattr(bridge.session, 'project_id', '')):
+                resolved = _resolve_shared_project(bridge.session, project)
+                if resolved is None:
                     self._send_json(404, {'ok': False, 'error': 'unknown project'})
                     return
                 settings = getattr(bridge.session, 'settings', None)
@@ -90,6 +107,7 @@ class CollabAgentBridge(object):
                     tool_name, available = '', False
                 self._send_json(200, {
                     'ok': True,
+                    'project': resolved[0],
                     'tool': tool_name,
                     'tool_available': bool(available),
                     'policy': getattr(bridge.session, 'web_compile_policy', 'auto') or 'auto',
@@ -140,13 +158,15 @@ class CollabAgentBridge(object):
                     bridge._dispatch_compile_request(project_id, req)
                     self._send_json(200, {'ok': True})
                     return
-                project = body.get('project')
-                if project and str(project) != str(getattr(bridge.session, 'project_id', '')):
+                resolved = _resolve_shared_project(bridge.session, body.get('project'))
+                if resolved is None:
                     self._send_json(400, {'ok': False, 'error': _('Project does not match this session.')})
                     return
                 status, payload = bridge._launch_on_main_thread(
                     tool_name=body.get('tool') or None,
-                    requested_by=body.get('requestedBy') or None)
+                    requested_by=body.get('requestedBy') or None,
+                    target_dir=resolved[1],
+                    target_project_id=resolved[0])
                 self._send_json(status, payload)
 
         self._httpd = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -157,7 +177,8 @@ class CollabAgentBridge(object):
             target=lambda: self._httpd.serve_forever(poll_interval=0.2), name='collab-agent-bridge', daemon=True)
         self._thread.start()
 
-    def _launch_on_main_thread(self, tool_name=None, requested_by=None):
+    def _launch_on_main_thread(self, tool_name=None, requested_by=None,
+                               target_dir=None, target_project_id=None):
         session = self.session
         done = threading.Event()
         result = {}
@@ -176,6 +197,8 @@ class CollabAgentBridge(object):
                     workspace=getattr(session, 'workspace', None),
                     tool_name=tool_name,
                     on_done=finish,
+                    target_dir=target_dir,
+                    target_project_id=target_project_id,
                 )
             except Exception as error:
                 finish(False, _('Failed to launch agent: {}').format(error), {})
