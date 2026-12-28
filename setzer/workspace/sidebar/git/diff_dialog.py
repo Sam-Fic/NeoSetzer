@@ -18,7 +18,17 @@
 '''单文件并排 diff（VSCode 式），非 LaTeX 文件与 PDF diff 兜底路径共用。
 
 左右两栏分别是 HEAD 版与工作区版全文，行按 difflib 对齐（同一行在两栏里
-指同一行，空出来的一侧留空），改动行整行着色：左栏红（旧）、右栏绿（新）。
+指同一行，空出来的一侧留空）。改动行整行着色：左栏红（旧）、右栏绿（新），
+配色取 VSCode 默认主题的 diff 色；成对改写的行再叠加逐字 diff，只把真正
+不同的字符标得更深（与 VSCode 的行内高亮一致）。
+
+自动换行下的行对齐（VSCode 的 view zone 效果）：
+- 两栏共用同一行号位数（行号列等宽），Gtk.Paned 保持默认的 -1 等分，
+  未拖动分隔条时相同文本在两栏里按完全相同的宽度换行；
+- 仍可能有换行行数不同的行（成对改写行、另一侧缺行的占位行、或拖动
+  分隔条后宽度不同），因此每次布局变化后逐行比较两栏的渲染高度，
+  给较矮的一行叠 pixels-below-lines 标签补齐底部留白。同一对齐行在
+  两栏占完全相同的纵向高度，滚动镜像与行号才不会累积漂移。
 
 外观与主编辑器一致：
 - 两栏都是 GtkSource.View + 用户配色方案（等宽、行距、颜色与源码区同源）；
@@ -49,7 +59,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GtkSource', '5')
 gi.require_version('PangoCairo', '1.0')
-from gi.repository import Gtk, Adw, Gdk, Pango, PangoCairo, GtkSource
+from gi.repository import Gtk, Adw, Gdk, GLib, Pango, PangoCairo, GtkSource
 
 from setzer.app.ui_zoom import UIZoomManager
 
@@ -64,24 +74,32 @@ from setzer.helpers.ellipsize import ellipsize_window_title
 # 超过这个行数就不做并排渲染（两侧各建一个上万行的 Buffer 会卡）。
 MAX_DIFF_LINES = 5000
 
-# 改动行底色。用主题语义色（destructive / success）叠加半透明：明暗与
-# 高对比度主题自动适配，高对比度下提高不透明度以免在白底上不可辨。
-# 取色失败（无主窗口）时退回原固定 rgba。
-_DIFF_TAG_ALPHA = 0.22
-_DIFF_TAG_ALPHA_HC = 0.34
-_COLOR_REMOVED_FALLBACK = 'rgba(192, 28, 40, 0.22)'
-_COLOR_ADDED_FALLBACK = 'rgba(38, 162, 105, 0.22)'
+# 超过这个长度的行不做逐字 diff（SequenceMatcher 在超长行上代价高，
+# 这类行只保留整行底色）。
+MAX_INLINE_DIFF_CHARS = 1200
+
+# VSCode 默认主题的 diff 配色（半透明叠在编辑器背景上）：
+# - 行底色：新增 #2ea043 15%，删除 #f85149 10%（与 Dark+ 相同；
+#   叠在浅色背景上就是 Light+ 的 #e6ffec / #ffebe9 观感）；
+# - 行内逐字底色：同色相 40%，突出真正改动的字符；
+# - 高对比度模式提高不透明度，避免低对比底上看不清。
+# 每项 (色值, 常规 alpha, 高对比度 alpha)。
+_DIFF_COLORS = {
+    'removed-line': ('#f85149', 0.10, 0.20),
+    'removed-text': ('#f85149', 0.40, 0.60),
+    'added-line': ('#2ea043', 0.15, 0.25),
+    'added-text': ('#2ea043', 0.40, 0.60),
+}
 
 
-def _diff_tag_rgba(name, fallback):
-    '''改动行底色的 Gdk.RGBA：主题语义色 + 半透明，无主窗口时用固定值。'''
-    if ColorManager.main_window is None:
-        rgba = Gdk.RGBA()
-        rgba.parse(fallback)
-        return rgba
-    alpha = (_DIFF_TAG_ALPHA_HC if ColorManager.is_high_contrast()
-             else _DIFF_TAG_ALPHA)
-    return ColorManager.get_ui_color_copy(name, alpha)
+def _diff_tag_rgba(key):
+    '''按 VSCode 配色生成 diff 标签的 Gdk.RGBA。'''
+    color, alpha, alpha_hc = _DIFF_COLORS[key]
+    rgba = _parse_hex_color(color)
+    if rgba is None:
+        rgba = Gdk.RGBA(0, 0, 0, 1)
+    rgba.alpha = alpha_hc if ColorManager.is_high_contrast() else alpha
+    return rgba
 
 # 行号列左右留白（与正文之间的呼吸空间）。
 _GUTTER_PAD_START = 6
@@ -141,6 +159,72 @@ def line_numbers(rows, side):
     return numbers
 
 
+def shared_gutter_digits(rows):
+    '''两栏共用的行号位数（取两侧最长行号的位数）。
+
+    若各栏按本侧位数独立算宽度，旧侧 2 位数、新侧 3 位数时左内缩差一个
+    字符宽，相同文本的换行宽度不同，未改动段落也会逐行错开。'''
+    digits = 1
+    for side in ('old', 'new'):
+        for number in line_numbers(rows, side):
+            if number is not None:
+                digits = max(digits, len(str(number)))
+    return digits
+
+
+def row_padding(old_heights, new_heights, old_extras, new_extras):
+    '''按两栏各对齐行的当前渲染高度计算目标底部留白（像素）。
+
+    heights 是含现有留白的实测高度，extras 是各栏当前已加的留白：
+    先减回不含留白的基准高度，再各自补到两者中的较大值。用基准高度
+    而不是在现有留白上做增量，窗口缩放后不再需要的留白会被收回，
+    不会越拖越大。返回 (old_extras, new_extras, changed)，changed 为
+    False 表示两栏已经逐行等高且无需改动标签。'''
+    old_result = list(old_extras)
+    new_result = list(new_extras)
+    changed = False
+    count = min(len(old_heights), len(new_heights),
+                len(old_extras), len(new_extras))
+    for index in range(count):
+        old_base = old_heights[index] - old_extras[index]
+        new_base = new_heights[index] - new_extras[index]
+        target = max(old_base, new_base)
+        old_extra = target - old_base
+        new_extra = target - new_base
+        if old_extra != old_result[index]:
+            old_result[index] = old_extra
+            changed = True
+        if new_extra != new_result[index]:
+            new_result[index] = new_extra
+            changed = True
+    return old_result, new_result, changed
+
+
+def inline_diff_spans(old_line, new_line):
+    '''返回一对成对改写的行里逐字不同的区间：(old_spans, new_spans)。
+
+    每个区间是 (start, end) 字符下标（Python 码点，与 Gtk.TextBuffer 的
+    字符偏移一致），只覆盖不相等的字符。超长行直接返回空列表，由调用方
+    退回整行着色。
+    '''
+    if old_line == new_line:
+        return [], []
+    if (len(old_line) > MAX_INLINE_DIFF_CHARS
+            or len(new_line) > MAX_INLINE_DIFF_CHARS):
+        return [], []
+    matcher = difflib.SequenceMatcher(None, old_line, new_line, autojunk=False)
+    old_spans = []
+    new_spans = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == 'equal':
+            continue
+        if i1 < i2:
+            old_spans.append((i1, i2))
+        if j1 < j2:
+            new_spans.append((j1, j2))
+    return old_spans, new_spans
+
+
 def _parse_hex_color(value):
     '''把样式方案里的 '#rrggbb' / '#rrggbbaa' 解析成 Gdk.RGBA。'''
     if not value:
@@ -164,9 +248,11 @@ def _parse_hex_color(value):
 class _DiffColumn(object):
     '''并排 diff 的一栏：只读 GtkSourceView + 自绘行号 gutter。'''
 
-    def __init__(self, rows, side, settings):
+    def __init__(self, rows, side, settings, gutter_digits=None):
         self.side = side
         self.numbers = line_numbers(rows, side)
+        # 两栏共用同一行号位数，保证行号列宽、正文左缘与换行宽度都一致。
+        self._gutter_digits = gutter_digits
         self._foreground_color = None
         self._gutter_width = 0
         self._char_width = 0
@@ -175,6 +261,12 @@ class _DiffColumn(object):
         self._newline_icon_nodes = dict()
         # (tag, 语义色名, 固定色回退)：主题切换时用它刷新行底色。
         self._diff_tags = ()
+        # 对齐留白：每对齐行当前追加的底部像素、已应用的 (tag, start, end)，
+        # 以及按留白像素值缓存的 GtkTextTag。
+        self._pad_extras = [0] * len(rows)
+        self._pad_ranges = [None] * len(rows)
+        self._pad_tags = dict()
+        self.wrap_enabled = True
 
         self.buffer = GtkSource.Buffer()
         self.buffer.set_style_scheme(ServiceLocator.get_style_scheme())
@@ -195,8 +287,10 @@ class _DiffColumn(object):
         # 行距与源码区同一套设置：pixels_above/below 均分，换行续行同间距。
         spacing = max(0, int(UIZoomManager.scale_px(
             settings.get_value('preferences', 'line_spacing'))))
-        self.view.set_pixels_above_lines(spacing // 2)
-        self.view.set_pixels_below_lines(spacing - spacing // 2)
+        self._space_above = spacing // 2
+        self._space_below = spacing - spacing // 2
+        self.view.set_pixels_above_lines(self._space_above)
+        self.view.set_pixels_below_lines(self._space_below)
         self.view.set_pixels_inside_wrap(spacing)
 
         self._fill_buffer(rows)
@@ -238,25 +332,38 @@ class _DiffColumn(object):
         for old_line, new_line, kind in rows:
             line = old_line if self.side == 'old' else new_line
             text_lines.append('' if line is None else line)
-        self.buffer.set_text('\n'.join(text_lines))
+        # 末尾补一个换行：最后一行若是空占位行（删除块落在文件末尾），
+        # 它是唯一没有段落分隔符的行，padding 标签盖不住它；补换行后
+        # 每个真实行都有 \n 可承载段落属性，两侧也各多出同样的空尾行。
+        self.buffer.set_text('\n'.join(text_lines) + '\n')
 
         tag_removed = self.buffer.create_tag(
             'diff-removed',
-            background_rgba=_diff_tag_rgba('destructive_color',
-                                           _COLOR_REMOVED_FALLBACK))
+            background_rgba=_diff_tag_rgba('removed-line'))
         tag_added = self.buffer.create_tag(
             'diff-added',
-            background_rgba=_diff_tag_rgba('success_color',
-                                           _COLOR_ADDED_FALLBACK))
+            background_rgba=_diff_tag_rgba('added-line'))
+        # 逐字底色标签后创建：GtkTextTag 后加入标签表的优先级更高，会盖在
+        # 整行底色之上，只让真正不同的字符更深。
+        tag_removed_text = self.buffer.create_tag(
+            'diff-removed-text',
+            background_rgba=_diff_tag_rgba('removed-text'))
+        tag_added_text = self.buffer.create_tag(
+            'diff-added-text',
+            background_rgba=_diff_tag_rgba('added-text'))
         self._diff_tags = (
-            (tag_removed, 'destructive_color', _COLOR_REMOVED_FALLBACK),
-            (tag_added, 'success_color', _COLOR_ADDED_FALLBACK),
+            (tag_removed, 'removed-line'),
+            (tag_added, 'added-line'),
+            (tag_removed_text, 'removed-text'),
+            (tag_added_text, 'added-text'),
         )
         for offset, (old_line, new_line, kind) in enumerate(rows):
             if self.side == 'old' and kind in ('change', 'delete') and old_line is not None:
                 tag = tag_removed
+                text_tag = tag_removed_text
             elif self.side == 'new' and kind in ('change', 'insert') and new_line is not None:
                 tag = tag_added
+                text_tag = tag_added_text
             else:
                 continue
             # get_iter_at_line 返回 (found, iter) 元组，不是迭代器本身。
@@ -265,20 +372,125 @@ class _DiffColumn(object):
             if not line_end.ends_line():
                 line_end.forward_to_line_end()
             self.buffer.apply_tag(tag, line_start, line_end)
+            if kind != 'change' or old_line is None or new_line is None:
+                continue
+            # 成对改写的行再跑一次字符级 diff：只在真正不同的字符上叠
+            # 更深的底色，相同字符保持整行浅色底（VSCode 的 inline diff）。
+            old_spans, new_spans = inline_diff_spans(old_line, new_line)
+            spans = old_spans if self.side == 'old' else new_spans
+            for start, end in spans:
+                start_iter = line_start.copy()
+                start_iter.forward_chars(start)
+                end_iter = line_start.copy()
+                end_iter.forward_chars(end)
+                self.buffer.apply_tag(text_tag, start_iter, end_iter)
 
     def refresh_diff_tag_colors(self):
-        '''主题 / 高对比度切换后按当前语义色刷新改动行底色。'''
-        for tag, name, fallback in self._diff_tags:
-            tag.set_property('background-rgba', _diff_tag_rgba(name, fallback))
+        '''主题 / 高对比度切换后按当前 VSCode 配色刷新行底色与逐字底色。'''
+        for tag, key in self._diff_tags:
+            tag.set_property('background-rgba', _diff_tag_rgba(key))
 
     def apply_wrap_mode(self, wrap):
         '''跟随偏好设置里的自动换行：开启时按词换行并关掉横向滚动。'''
+        self.wrap_enabled = bool(wrap)
         if wrap:
             self.view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
             self.scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         else:
             self.view.set_wrap_mode(Gtk.WrapMode.NONE)
             self.scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+
+    @property
+    def pad_extras(self):
+        '''每个对齐行当前追加的底部留白像素（只读副本的语义，勿原地改）。'''
+        return self._pad_extras
+
+    def measure_row_heights(self):
+        '''返回每个对齐行的渲染高度（含自动换行产生的全部续行、行距与
+        已有的对齐留白）。需在布局完成、view 有实际宽度后调用。
+
+        缓冲末尾补了一个空尾行来承载末行占位行的段落属性，它不是对齐
+        行，不计入高度列表。'''
+        heights = []
+        count = min(self.buffer.get_line_count(), len(self._pad_extras))
+        for line in range(count):
+            found, line_iter = self.buffer.get_iter_at_line(line)
+            if not found:
+                break
+            _y, height = self.view.get_line_yrange(line_iter)
+            heights.append(height)
+        return heights
+
+    def apply_row_padding(self, extras):
+        '''按对齐行的底部留白像素列表（与 rows 同序）更新 padding 标签。
+
+        只动留白有变化的行：拖动窗口/分隔条时大部分行不变，避免每帧把
+        几千行标签全部摘掉重贴。'''
+        count = max(len(extras), len(self._pad_extras))
+        if count > len(self._pad_extras):
+            self._pad_extras.extend([0] * (count - len(self._pad_extras)))
+            self._pad_ranges.extend([None] * (count - len(self._pad_ranges)))
+        for line in range(count):
+            extra = extras[line] if line < len(extras) else 0
+            if extra == self._pad_extras[line]:
+                continue
+            self._remove_row_padding(line)
+            if extra > 0:
+                self._apply_row_padding(line, extra)
+            self._pad_extras[line] = extra
+
+    def clear_row_padding(self):
+        '''撤掉全部对齐留白（关闭自动换行时行高天然一致，无需补齐）。'''
+        if any(self._pad_extras):
+            self.apply_row_padding([0] * len(self._pad_extras))
+
+    def _padding_tag(self, extra):
+        tag = self._pad_tags.get(extra)
+        if tag is None:
+            # pixels-above/below 标签属性会覆盖 view 的默认行距，所以必须
+            # 把基准行距一起写进去，只在下边追加 extra。
+            tag = self.buffer.create_tag(
+                'diff-align-{}'.format(extra),
+                pixels_above_lines=self._space_above,
+                pixels_below_lines=self._space_below + extra)
+            self._pad_tags[extra] = tag
+        return tag
+
+    def _row_tag_range(self, line):
+        '''返回能承载段落级属性的区间：非空行到行尾，空行必须盖住 \n
+        （GtkTextBuffer 的段落属性挂在段落分隔符上，空区间不上效）。'''
+        found, start = self.buffer.get_iter_at_line(line)
+        if not found:
+            return None
+        end = start.copy()
+        if start.ends_line():
+            # forward_char 移到缓冲区末尾时返回 False 但偏移已经前进，
+            # 不能用返回值判断是否成功，下面按偏移是否变化来决定。
+            end.forward_char()
+        else:
+            end.forward_to_line_end()
+        if start.get_offset() == end.get_offset():
+            return None
+        return start, end
+
+    def _apply_row_padding(self, line, extra):
+        span = self._row_tag_range(line)
+        if span is None:
+            return
+        start, end = span
+        tag = self._padding_tag(extra)
+        self.buffer.apply_tag(tag, start, end)
+        self._pad_ranges[line] = (tag, start.get_offset(), end.get_offset())
+
+    def _remove_row_padding(self, line):
+        applied = self._pad_ranges[line]
+        if applied is None:
+            return
+        tag, start_offset, end_offset = applied
+        start = self.buffer.get_iter_at_offset(start_offset)
+        end = self.buffer.get_iter_at_offset(end_offset)
+        self.buffer.remove_tag(tag, start, end)
+        self._pad_ranges[line] = None
 
     def update_gutter_width(self):
         '''按最长行号位数与当前字体宽度重算行号列宽。
@@ -293,7 +505,10 @@ class _DiffColumn(object):
         self._char_width = char_width
         # 行号区小图标档位：字号档（em × 0.9，ui-guidelines §3.3），与主编辑器一致。
         self._gutter_icon_size = FontManager.get_gutter_icon_size(self.view)
-        digits = max((len(str(n)) for n in self.numbers if n is not None), default=1)
+        if self._gutter_digits is not None:
+            digits = self._gutter_digits
+        else:
+            digits = max((len(str(n)) for n in self.numbers if n is not None), default=1)
         width = (digits * char_width
                  + UIZoomManager.scale_px(_GUTTER_PAD_START)
                  + UIZoomManager.scale_px(_GUTTER_PAD_END))
@@ -346,7 +561,9 @@ class _DiffColumn(object):
         start = self.view.get_line_at_y(scroll_top).target_iter
         line = start.get_line()
         while line < total_lines:
-            number = self.numbers[line]
+            # 缓冲末尾多补了一个空尾行（承载末行占位行的段落属性），
+            # 它不对应任何对齐行，行号留空。
+            number = self.numbers[line] if line < len(self.numbers) else None
             _, line_iter = self.buffer.get_iter_at_line(line)
             current = line_iter.copy()
             first_display_line = True
@@ -437,6 +654,7 @@ class DiffWindow(Adw.Window):
         self._settings = ServiceLocator.get_settings()
         self._settings_callback = None
         self._syncing = False
+        self._align_id = None
 
         self.toolbar_view = Adw.ToolbarView()
         self.headerbar = Adw.HeaderBar()
@@ -532,12 +750,7 @@ class DiffWindow(Adw.Window):
         rows = align_lines(old_text, new_text)
         if len(rows) > MAX_DIFF_LINES:
             rows = rows[:MAX_DIFF_LINES]
-        self.old_column = _DiffColumn(rows, 'old', self._settings)
-        self.new_column = _DiffColumn(rows, 'new', self._settings)
-        self.paned.set_start_child(self.old_column.overlay)
-        self.paned.set_end_child(self.new_column.overlay)
-        self.paned.set_position(480)
-        self._sync_scrolling(self.old_column.scrolled, self.new_column.scrolled)
+        self._install_columns(rows)
 
     def _build_columns(self, rows):
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -550,22 +763,83 @@ class DiffWindow(Adw.Window):
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         self.paned.set_wide_handle(True)
         self.paned.set_vexpand(True)
-        self.old_column = _DiffColumn(rows, 'old', self._settings)
-        self.new_column = _DiffColumn(rows, 'new', self._settings)
-        self.paned.set_start_child(self.old_column.overlay)
-        self.paned.set_end_child(self.new_column.overlay)
-        self.paned.set_position(480)
+        # 不调 set_position：让 Gtk.Paned 保持默认的 -1（两栏等分），
+        # 窗口缩放时也持续等分；写死 480 会让窗口变宽后左宽右窄，同一段
+        # 未改动文字在两栏换行行数不同，整篇 diff 立即错位。
         self.card.append(self.paned)
         self.content.append(self.card)
 
-        self._sync_scrolling(self.old_column.scrolled, self.new_column.scrolled)
+        self._install_columns(rows)
+
+    def _install_columns(self, rows):
+        '''创建（或替换）两栏并接好滚动、对齐接线。'''
+        digits = shared_gutter_digits(rows)
+        old_column = _DiffColumn(rows, 'old', self._settings, digits)
+        new_column = _DiffColumn(rows, 'new', self._settings, digits)
+        self.old_column = old_column
+        self.new_column = new_column
+        self.paned.set_start_child(old_column.overlay)
+        self.paned.set_end_child(new_column.overlay)
+        self._sync_scrolling(old_column.scrolled, new_column.scrolled)
+        # 换行宽度/窗口尺寸/字号变化会让整篇重排（adjustment changed），
+        # 届时逐行重算两栏渲染高度并补齐留白。
+        for column in (old_column, new_column):
+            column.scrolled.get_vadjustment().connect(
+                'changed', lambda adjustment: self._schedule_alignment())
+            column.view.connect('map', lambda view: self._schedule_alignment())
+        self._schedule_alignment()
+
+    def _schedule_alignment(self, delay_ms=0):
+        '''合并同一轮布局里的多次触发，在主循环空闲（或延迟后）
+        重算行对齐。'''
+        if self._align_id is not None:
+            return
+        if delay_ms > 0:
+            self._align_id = GLib.timeout_add(delay_ms, self._run_alignment)
+        else:
+            self._align_id = GLib.idle_add(self._run_alignment)
+
+    def _run_alignment(self):
+        '''逐行比较两栏渲染高度，给较矮的一行追加底部留白（VSCode 的
+        view zone 对齐）。标签落盘后要等下一轮布局刷新才量得到新高度，
+        所以每改一轮就再排一次校验，直到两栏逐行等高为止。'''
+        self._align_id = None
+        columns = self._columns()
+        if len(columns) != 2:
+            return False
+        old_column, new_column = columns
+        if not (old_column.wrap_enabled and new_column.wrap_enabled):
+            # 不换行时每行都是单视觉行，两栏行高天然一致。
+            for column in columns:
+                column.clear_row_padding()
+            return False
+        if old_column.view.get_width() <= 0 or new_column.view.get_width() <= 0:
+            return False
+        old_heights = old_column.measure_row_heights()
+        new_heights = new_column.measure_row_heights()
+        if len(old_heights) != len(new_heights):
+            return False
+        old_extras, new_extras, changed = row_padding(
+            old_heights, new_heights,
+            old_column.pad_extras, new_column.pad_extras)
+        if changed:
+            old_column.apply_row_padding(old_extras)
+            new_column.apply_row_padding(new_extras)
+            # 新留白要等下一轮布局刷新后才量得到新高度：隔一小段时间
+            # 校验一次（合并掉本次 apply 触发的 changed 空闲回调），
+            # 确认两栏逐行等高才停。
+            if self._align_id is not None:
+                GLib.source_remove(self._align_id)
+                self._align_id = None
+            self._schedule_alignment(delay_ms=16)
+        return False
 
     def _sync_scrolling(self, first, second):
         '''两栏纵向滚动互跟随。
 
-        以「视口顶所在的对齐行」为锚点映射：两侧 buffer 行一一对应，
-        即使开启自动换行、两侧换行数量不同，也尽量让同一对齐行停在
-        视口顶部（纯 set_value 同步在这种情况下会逐行漂移）。
+        行高已经逐行配平（见 _run_alignment），同一对齐行在两栏里的 y 与
+        内容总高度完全相同，直接镜像调整值即可，不再按行号重新换算——
+        那样在两侧换行行数不同时反而会引入偏移。
         重入保护：set_value 会再发 value-changed，不拦就会两栏互相推。'''
 
         def follow(source, target):
@@ -573,24 +847,8 @@ class DiffWindow(Adw.Window):
                 return
             self._syncing = True
             try:
-                source_adjustment = source.get_vadjustment()
-                target_adjustment = target.get_vadjustment()
-                y = source_adjustment.get_value()
-                source_line = source.get_child().get_line_at_y(y)
-                line = source_line.target_iter.get_line()
-                # 保留行内偏移：锚点行在两侧的首视觉行高度可能不同（换行），
-                # 但行内滚动量依然直觉一致。
-                offset_in_line = y - source_line.line_top
-                target_view = target.get_child()
-                found, target_iter = target_view.get_buffer().get_iter_at_line(line)
-                if not found:
-                    return
-                target_y = target_view.get_line_yrange(target_iter)[0]
-                lower = target_adjustment.get_lower()
-                upper = max(lower, target_adjustment.get_upper()
-                            - target_adjustment.get_page_size())
-                target_adjustment.set_value(
-                    max(lower, min(target_y + offset_in_line, upper)))
+                target.get_vadjustment().set_value(
+                    source.get_vadjustment().get_value())
             finally:
                 self._syncing = False
 
@@ -606,6 +864,7 @@ class DiffWindow(Adw.Window):
         if item == 'enable_line_wrapping':
             for column in self._columns():
                 column.apply_wrap_mode(value)
+            self._schedule_alignment()
         elif item == 'editor_style_scheme':
             scheme = ServiceLocator.get_style_scheme()
             for column in self._columns():
@@ -633,6 +892,9 @@ class DiffWindow(Adw.Window):
                 column.refresh_diff_tag_colors()
 
     def _teardown(self):
+        if self._align_id is not None:
+            GLib.source_remove(self._align_id)
+            self._align_id = None
         for handler_id in getattr(self, '_theme_handlers', ()):
             try:
                 Adw.StyleManager.get_default().disconnect(handler_id)
