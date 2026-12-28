@@ -784,6 +784,78 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         finally:
             win.close()
 
+    def test_chat_input_above_list_and_newest_on_top(self):
+        """Chat 输入区固定在消息列表上方，消息最新在最上，新消息置顶不移动旧行（§5.8）。"""
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        class _Session:
+            state = 'active'
+            _stopping = False
+            base_url = 'https://collab.example.test'
+            user_name = 'me'
+            peers = [{'name': 'alice'}]
+
+            def __init__(self):
+                self.chat_messages = [
+                    {'id': 'c1', 'author': 'Alice', 'text': 'first', 'ts': 1000},
+                    {'id': 'c2', 'author': 'Bob', 'text': 'second', 'ts': 2000},
+                    {'id': 'c3', 'author': 'Alice', 'text': 'third', 'ts': 3000},
+                ]
+
+            def connect_listener(self, *_a):
+                pass
+
+            def disconnect_listener(self, *_a):
+                pass
+
+            def mark_chat_read(self):
+                pass
+
+        session = _Session()
+        view = CollabChatView(SimpleNamespace(_collab_session=session))
+        win = Gtk.Window()
+        win.set_default_size(360, 500)
+        win.set_child(view)
+        win.present()
+        try:
+            view.refresh()
+            _pump(80)
+            compose = view.chat_entry.get_parent().get_parent()
+            chat_page = compose.get_parent()
+            self.assertIs(chat_page.get_first_child(), compose)
+            self.assertIs(chat_page.get_last_child(), view.chat_scroller)
+            # 输入区与列表只隔父容器 sm(6px) 一档，compose 不再叠底距
+            self.assertEqual(compose.get_margin_bottom(), 0)
+            self.assertEqual(chat_page.get_spacing(), 6)
+            self.assertEqual(list(compose), [view.chat_entry.get_parent(), view.suggest_box])
+
+            box = view.chat_list_box
+            self.assertIs(box.get_first_child(), view._chat_rows['c3'])
+            self.assertIs(box.get_last_child(), view._chat_rows['c1'])
+            old_c3 = view._chat_rows['c3']
+
+            session.chat_messages.append({'id': 'c4', 'author': 'Alice', 'text': 'newest', 'ts': 4000})
+            view.refresh()
+            _pump(30)
+            self.assertIs(box.get_first_child(), view._chat_rows['c4'])
+            self.assertIs(view._chat_rows['c4'].get_next_sibling(), old_c3)
+            self.assertIs(box.get_last_child(), view._chat_rows['c1'])
+
+            # 空态提示只出现在无消息时，收到首条消息后撤掉
+            session.chat_messages = []
+            view.refresh()
+            _pump(30)
+            self.assertIsNotNone(view._chat_empty_hint)
+            self.assertIs(box.get_first_child(), view._chat_empty_hint)
+            session.chat_messages.append({'id': 'c5', 'author': 'Alice', 'text': 'hello', 'ts': 5000})
+            view.refresh()
+            _pump(30)
+            self.assertIsNone(view._chat_empty_hint)
+            self.assertIs(box.get_first_child(), view._chat_rows['c5'])
+            self.assertIs(box.get_last_child(), view._chat_rows['c5'])
+        finally:
+            win.close()
+
     def test_filter_row_to_list_vertical_gap_is_6px(self):
         from types import SimpleNamespace
         from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView, CommentThreadCard

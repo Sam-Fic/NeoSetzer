@@ -36,6 +36,7 @@ class CollabChatView(Gtk.Box):
         self._active = False
         self._chat_rows = {}
         self._chat_row_order = []
+        self._chat_empty_hint = None
         self._mention_start = None
         self._choices = []
         self._syncing_picker = False
@@ -46,22 +47,14 @@ class CollabChatView(Gtk.Box):
         self.stack.set_vexpand(True)
         self.append(self.stack)
 
-        # 活跃聊天页
+        # 活跃聊天页：输入区固定在消息列表上方，消息按最新在最上排列（ui-guidelines §5.8）。
+        # 输入区与消息列表的间距只由 chat_page 的 sm(6px) 档统一承担，compose 不再叠底距（§2.2）。
         chat_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
-        self.chat_scroller = Gtk.ScrolledWindow()
-        self.chat_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.chat_scroller.set_vexpand(True)
-        self.chat_list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
-        for setter in (self.chat_list_box.set_margin_start, self.chat_list_box.set_margin_end):
-            setter(UIZoomManager.scale_px(10))
-        self.chat_list_box.set_margin_bottom(UIZoomManager.scale_px(12))
-        self.chat_scroller.set_child(self.chat_list_box)
-        chat_page.append(self.chat_scroller)
 
         compose = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         for setter in (compose.set_margin_start, compose.set_margin_end):
             setter(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
-        compose.set_margin_bottom(UIZoomManager.scale_px(12))  # --setzer-spacing-md
+        compose.set_margin_top(0)  # 顶距归零：与子视图切换器行的间距由工具栏 6px 底距承担（§5.5）
 
         input_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         # Link current file and line 与提及成员：34×34 方形图标控件放在输入行左端
@@ -88,7 +81,10 @@ class CollabChatView(Gtk.Box):
         chat_send = make_icon_button('paper-plane-symbolic', _('Send'), suggested=True)
         chat_send.connect('clicked', self._on_chat_send_clicked)
         input_row.append(chat_send)
-        # @ 补全列表（内嵌在输入框上方，避免 Popover 抓焦点问题）。
+        compose.append(input_row)
+
+        # @ 补全列表（内嵌在输入行下方：输入区已在页面顶部，补全弹层从输入框下沿展开，
+        # 输入框位置不随补全出现而跳动；内嵌排布同时避免 Popover 抓焦点问题）。
         # 外观沿用编辑器代码补全弹层（.autocomplete-widget）：浮层底色 + 14px 圆角
         # + 6px 内边距 + 软阴影，选中行是卡片内缩的 8px 圆角强调块，而不是
         # boxed-list 那种贴边整行铺色的卡片。
@@ -101,9 +97,17 @@ class CollabChatView(Gtk.Box):
         self.suggest_box.set_margin_end(UIZoomManager.scale_px(10))
         compose.append(self.suggest_box)
 
-        compose.append(input_row)
-
         chat_page.append(compose)
+
+        self.chat_scroller = Gtk.ScrolledWindow()
+        self.chat_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.chat_scroller.set_vexpand(True)
+        self.chat_list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
+        for setter in (self.chat_list_box.set_margin_start, self.chat_list_box.set_margin_end):
+            setter(UIZoomManager.scale_px(10))
+        self.chat_list_box.set_margin_bottom(UIZoomManager.scale_px(12))
+        self.chat_scroller.set_child(self.chat_list_box)
+        chat_page.append(self.chat_scroller)
         self.stack.add_named(chat_page, 'active')
 
         inactive_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -184,6 +188,8 @@ class CollabChatView(Gtk.Box):
     # ------------------------------------------------------------------ 消息渲染
 
     def _render_chat(self, session):
+        # session.chat_messages 按旧→新追加，_chat_row_order 同步保存这个顺序（便于前缀复用）；
+        # 界面展示则反向，最新消息挂在列表最上方（ui-guidelines §5.8）。
         messages = list(session.chat_messages[-400:])
         new_ids = [m.get('id') for m in messages]
         prev_ids = list(self._chat_row_order)
@@ -193,44 +199,55 @@ class CollabChatView(Gtk.Box):
                 break
             common_prefix += 1
 
+        # 用户停在顶部（正看着最新消息）时，新消息到达自动跟回顶部。
         vadj = self.chat_scroller.get_vadjustment()
-        near_bottom = True
+        near_top = True
         if vadj is not None:
-            near_bottom = vadj.get_value() + vadj.get_page_size() >= vadj.get_upper() - 80
+            near_top = vadj.get_value() <= 80
 
-        if common_prefix < len(prev_ids):
+        rebuild = common_prefix < len(prev_ids)
+        if rebuild:
             for child in list(self.chat_list_box):
                 self.chat_list_box.remove(child)
             self._chat_rows = {mid: row for mid, row in self._chat_rows.items() if mid in new_ids}
             self._chat_row_order = []
 
+        # 有消息后撤掉空态提示；原先提示会一直留在首条消息下方。
+        if messages and self._chat_empty_hint is not None:
+            if self._chat_empty_hint.get_parent() is self.chat_list_box:
+                self.chat_list_box.remove(self._chat_empty_hint)
+            self._chat_empty_hint = None
+
         my_name = (session.user_name or '').strip().lower()
         added = False
-        for m in messages[common_prefix if common_prefix >= len(prev_ids) else 0:]:
+        for m in messages[0 if rebuild else common_prefix:]:
             mid = m.get('id')
             if mid in self._chat_rows and mid in self._chat_row_order:
                 continue
             row = self._chat_rows.get(mid) or self._make_chat_row(m, my_name)
             self._chat_rows[mid] = row
-            self.chat_list_box.append(row)
+            # 逐条置顶：messages 旧→新，后挂的更新，最终顺序为新→旧。
+            self.chat_list_box.prepend(row)
             self._chat_row_order.append(mid)
             added = True
 
         if not messages and self.chat_list_box.get_first_child() is None:
-            hint = Gtk.Label(xalign=0)
-            hint.set_wrap(True)
-            hint.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            hint.set_max_width_chars(36)
-            hint.add_css_class('dimmed')
-            hint.set_label(_('No messages yet. Write to everyone working on this project, or mention @agent to talk to your AI agent.'))
-            self.chat_list_box.append(hint)
-        if added and near_bottom:
-            GLib.idle_add(self._scroll_to_bottom)
+            if self._chat_empty_hint is None:
+                hint = Gtk.Label(xalign=0)
+                hint.set_wrap(True)
+                hint.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                hint.set_max_width_chars(36)
+                hint.add_css_class('dimmed')
+                hint.set_label(_('No messages yet. Write to everyone working on this project, or mention @agent to talk to your AI agent.'))
+                self._chat_empty_hint = hint
+            self.chat_list_box.append(self._chat_empty_hint)
+        if added and near_top:
+            GLib.idle_add(self._scroll_to_top)
 
-    def _scroll_to_bottom(self):
+    def _scroll_to_top(self):
         vadj = self.chat_scroller.get_vadjustment()
         if vadj is not None:
-            vadj.set_value(max(0.0, vadj.get_upper() - vadj.get_page_size()))
+            vadj.set_value(0.0)
         return False
 
     def _make_chat_row(self, m, my_name):
@@ -460,4 +477,4 @@ class CollabChatView(Gtk.Box):
             self.chat_entry.set_text('')
             if hasattr(session, 'mark_chat_read'):
                 session.mark_chat_read()
-            GLib.idle_add(self._scroll_to_bottom)
+            GLib.idle_add(self._scroll_to_top)
