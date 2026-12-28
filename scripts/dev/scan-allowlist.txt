@@ -1,0 +1,15 @@
+# 个人信息扫描的路径白名单（每行一个 glob）。
+#
+# 命中的路径会豁免「身份类」规则（家目录用户名、非白名单邮箱）。
+# 凭据、证件号规则不受白名单影响——那些任何路径都要拦。
+#
+# 用途：某个文件里出现的邮箱/用户名是公开署名（上游作者、译者、
+# 维护者），加进来就不会每次都被报。
+#
+# 示例：
+#   docs/RELEASE.md
+#   *.po
+#
+# 内置白名单（脚本里的 PATH_ALLOWLIST）已覆盖 AUTHORS.md、NOTICE、
+# SECURITY.md、.mailmap、po/、data/debian/copyright、data/resources/
+# 下的上游资源与 .github/，一般不需要在这里重复。

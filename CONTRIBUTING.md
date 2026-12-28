@@ -103,16 +103,45 @@ type(scope): 简短描述
 ./scripts/dev/git-hooks/install
 ```
 
-- `pre-commit`：拦截临时文件、本地工具目录（`.box-agent-scratch/`、`.box-agent/`、`.codebuddy/` 等）和新增代码里的调试残留（`breakpoint()`、`pdb.set_trace()`）。
+- `pre-commit`：拦截临时文件、本地工具目录（`.box-agent-scratch/`、`.box-agent/`、`.codebuddy/` 等）、新增代码里的调试残留（`breakpoint()`、`pdb.set_trace()`），以及疑似个人信息（真实项目名、论文标题、家目录用户名、联系方式、私钥与令牌）。
 - `commit-msg`：校验上文的 Conventional Commits 格式、行宽和字面量 `\n`。
 
 安装脚本只写仓库本地配置 `core.hooksPath`，不碰 `~/.gitconfig`；停用用 `git config --unset core.hooksPath`。钩子按路径和提交信息判断，正常开发流程（临时 `reset`、`stash`、改写未推送的提交）不受影响。`git commit --no-verify` 会跳过全部钩子，慎用。
 
 注意：git 会静默跳过没有可执行位的钩子。仓库启用了 `core.fileMode`，新增或修改钩子脚本后，确认模式位一并入库（`git update-index --chmod=+x <文件>`），`install` 也会在缺少执行位时报错。
 
+### 个人信息防护
+
+测试夹具和文档示例里不要写真实内容：路径用 `/home/user/…`，项目名用「示例项目」这类中性词，联系方式用 `example.com` 域。仓库提供扫描器拦这类内容：
+
+```bash
+python3 scripts/dev/scan_personal_info.py --worktree   # 全仓扫描
+python3 scripts/dev/scan_personal_info.py --staged     # 只看暂存区新增行
+python3 scripts/dev/scan_personal_info.py --history    # 扫历史提交
+```
+
+通用规则（家目录用户名、国内手机号、证件号、非白名单邮箱、私钥与令牌）始终生效；
+只有你知道的字符串（真实项目名、论文标题等）写在仓库外的私密词表里。
+全机共用一份，放在 `~/.config/personal-info-scan/patterns.txt`（本仓库的钩子也会读它）：
+
+```bash
+mkdir -p ~/.config/personal-info-scan
+cp scripts/dev/personal-patterns.example.txt ~/.config/personal-info-scan/patterns.txt
+```
+
+机器上还装有独立于任何仓库的 `~/.local/bin/scan-personal-info`，可扫描任意目录与全部仓库：
+
+```bash
+scan-personal-info --audit ~/Desktop          # 目录下所有 git 仓库
+scan-personal-info --path ~/notes             # 任意文件或目录
+```
+
+**词表文件本身绝不能提交进仓库**，否则等于把要防的内容直接公开。误报可加进
+`scripts/dev/scan-allowlist.txt`（路径 glob，豁免身份类规则）。
+
 ### CI
 
-所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试和翻译文件校验。PR 在 CI 通过后方可合入。
+所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试、翻译文件校验和个人信息扫描。PR 在 CI 通过后方可合入。
 
 ## 问题反馈
 

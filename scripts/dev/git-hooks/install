@@ -38,6 +38,6 @@ fi
 git config core.hooksPath "$hooks_dir"
 
 echo "已启用 git 钩子：core.hooksPath=$(git config --get core.hooksPath)"
-echo "  pre-commit  拦截临时文件、本地工具目录与调试残留"
+echo "  pre-commit  拦截临时文件、本地工具目录、调试残留与疑似个人信息"
 echo "  commit-msg  校验 Conventional Commits 格式与行宽"
 echo "停用：git config --unset core.hooksPath"

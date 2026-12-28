@@ -84,6 +84,24 @@ if (( ${#debug[@]} )); then
     } >&2
 fi
 
-if (( ${#bad[@]} + ${#debug[@]} )); then
+# 疑似个人信息（真实项目名、家目录用户名、联系方式、凭据）。
+# 通用规则永远生效；私密词表放在仓库外（~/.config/neosetzer/），
+# 词表本身若进了仓库等于把要防的东西公开，所以它不入库。
+scan_out=''
+scan_failed=0
+if command -v python3 >/dev/null 2>&1 && [[ -f scripts/dev/scan_personal_info.py ]]; then
+    scan_out="$(python3 scripts/dev/scan_personal_info.py --staged 2>&1)" || scan_failed=1
+fi
+
+if (( scan_failed )) && [[ -n "$scan_out" ]]; then
+    {
+        echo "pre-commit：新增内容里有疑似个人信息："
+        echo "$scan_out"
+        echo
+        echo "把真实内容换成合成示例值再提交；确认是误报可加进 scripts/dev/scan-allowlist.txt。"
+    } >&2
+fi
+
+if (( ${#bad[@]} + ${#debug[@]} + scan_failed )); then
     exit 1
 fi

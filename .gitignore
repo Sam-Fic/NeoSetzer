@@ -72,6 +72,9 @@ AppDir/
 # Local build helper script (contains machine-specific paths)
 _meson.sh
 
+# 私密词表：个人项目名/论文标题等只应留在本机，绝不能进版本库
+scripts/dev/private/
+
 # Website (暂时不跟踪，后续上线时再解除)
 website/
 .github/workflows/pages.yml

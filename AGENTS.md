@@ -16,6 +16,7 @@
 | 写提交信息、新增或修改 git 钩子 | [CONTRIBUTING.md](CONTRIBUTING.md)「提交规范」「Git 钩子」 + `scripts/dev/git-hooks/` |
 | 写/改用户片段、新增导入格式、改导出格式或导入冲突策略 | [docs/snippets.md](docs/snippets.md) |
 | 示例项目结构与 Magic Comment | [data/resources/example_project/README.md](data/resources/example_project/README.md) |
+| 写测试夹具/示例内容，怀疑个人信息进了仓库 | [scripts/dev/scan_personal_info.py](scripts/dev/scan_personal_info.py)；私密词表见 [scripts/dev/personal-patterns.example.txt](scripts/dev/personal-patterns.example.txt) |
 
 ## 协作纪律
 
@@ -29,4 +30,5 @@
 - **界面验证只在用户明确允许后进行**：用虚拟显示器（如 Xvfb）开窗口、截图等界面验证，须用户明确允许，且不得让窗口出现在用户的主显示器上；`./scripts/dev/test-headless` 跑测试属常规开发流程，不受此限。
 - **重新运行 `meson`/`ninja` 构建需用户明确要求**：纯 Python 源码改动用 `./scripts/dev/setzer.dev` 直接跑，无需构建。
 - **写代码不必顺手补翻译**：新代码实现、功能开发时不负责翻译补充（补译各语言 po、打磨译文）；新增字符串保持未翻译状态即可，由用户或单独流程处理。上面的 pot 生成/同步机制仍照常执行，用户明确要求补译时再做。
+- **测试夹具一律用合成值**：路径用 `/home/user/…`，项目名用「示例项目」这类中性词；不要把真实项目名、论文标题、本机用户名写进用例。`scripts/dev/scan_personal_info.py` 会在 pre-commit 时拦下这类内容，私密词表（真实字符串）在仓库外 `~/.config/personal-info-scan/patterns.txt`（全机共用，改一处全机生效），**词表本身绝不能进仓库**。
 - **禁止代用户回复 issue**
