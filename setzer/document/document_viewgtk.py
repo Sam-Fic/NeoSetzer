@@ -641,7 +641,9 @@ class DocumentView(Gtk.Box):
         # 按行几何遍历，而不是 get_iter_at_location：后者在 x=0 处落在左侧
         # 边距里会返回 not found（有左边距时必现），而逐行取 get_iter_location
         # 的几何是稳定的。
-        line = 0
+        # Start at the line GTK finds there. Going through all lines above it
+        # took longer the further down the view was.
+        line = self.source_view.get_line_at_y(int(y))[0].get_line()
         line_count = self.source_buffer.get_line_count()
         while line < line_count:
             found, iter_at = self.source_buffer.get_iter_at_line(line)

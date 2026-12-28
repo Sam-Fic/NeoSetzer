@@ -1283,7 +1283,6 @@ class Gutter(object):
             except Exception:
                 return
 
-        bottom = surface_top + region_height
         while True:
             try:
                 line = line_iter.get_line()
@@ -1318,7 +1317,8 @@ class Gutter(object):
                     break
                 drawing_offset = loc.y - surface_top
                 row_height = loc.height
-                if drawing_offset > bottom:
+                # Both are relative to the top of the surface.
+                if drawing_offset > region_height:
                     # 该逻辑行的首个显示行已越过带底：y 随行号单调不减，其后
                     # 每一行都在带外，外层循环可以整体结束。
                     # 旧实现这里只 break 内层，外层随后只判 line >= total_lines
