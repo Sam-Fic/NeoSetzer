@@ -195,28 +195,36 @@ class GitSectionView(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL], [_('Push Commits to the Remote')])
         self.branch_box.append(self.button_push)
 
-        # Commit message 输入区。TextView（VSCode 式多行），placeholder 用
-        # overlay 内的 dim Label（TextView 无 placeholder 属性）。
+        # Commit message 输入区。保留 TextView 支持多行正文与 Ctrl+Enter 提交，
+        # 外观对齐原生 Gtk.Entry（ui-guidelines §4.1 的刻意偏离）：.git-commit-message
+        # 挂在外层 ScrolledWindow 上绘制底色/圆角/聚焦环，TextView 自身背景透明，
+        # 避免直角 TextView 背景盖住 9px 圆角。placeholder 用 overlay 内的 dim Label。
         self.message_overlay = Gtk.Overlay()
+        self.message_scroller = Gtk.ScrolledWindow()
+        self.message_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.message_scroller.set_overflow(Gtk.Overflow.HIDDEN)
+        self.message_scroller.set_size_request(-1, UIZoomManager.scale_px(72))
+        self.message_scroller.add_css_class('git-commit-message')
         self.message_text = Gtk.TextView()
         self.message_text.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self.message_text.set_size_request(-1, UIZoomManager.scale_px(72))
-        self.message_text.set_left_margin(UIZoomManager.scale_px(8))
-        self.message_text.set_right_margin(UIZoomManager.scale_px(8))
-        self.message_text.set_top_margin(UIZoomManager.scale_px(6))
-        self.message_text.set_bottom_margin(UIZoomManager.scale_px(6))
+        # 左右 9px 对齐 libadwaita entry 的水平 padding（9px）；顶距 8px 与
+        # 原生 Entry 文字首行基线位置接近（Entry 34px 高、文本行高约 18px）。
+        self.message_text.set_left_margin(UIZoomManager.scale_px(9))
+        self.message_text.set_right_margin(UIZoomManager.scale_px(9))
+        self.message_text.set_top_margin(UIZoomManager.scale_px(8))
+        self.message_text.set_bottom_margin(UIZoomManager.scale_px(8))
         self.message_text.set_accepts_tab(False)
-        self.message_text.add_css_class('git-commit-message')
-        self.message_overlay.set_child(self.message_text)
+        self.message_scroller.set_child(self.message_text)
+        self.message_overlay.set_child(self.message_scroller)
 
         self.message_placeholder = Gtk.Label(label=_('Commit message'))
         self.message_placeholder.set_xalign(0)
         self.message_placeholder.set_valign(Gtk.Align.START)
-        self.message_placeholder.set_margin_top(UIZoomManager.scale_px(6))
-        # 9px 光学例外：TextView 文本左内边距 8px + 1px 边框，占位文字
-        # 与输入文本左缘对齐。
+        self.message_placeholder.set_margin_top(UIZoomManager.scale_px(8))
+        # 9px 与 TextView 左内边距一致：占位文字与输入文字左缘对齐。
         self.message_placeholder.set_margin_start(UIZoomManager.scale_px(9))
         self.message_placeholder.add_css_class('dimmed')
+        self.message_placeholder.set_can_target(False)
         self.message_overlay.add_overlay(self.message_placeholder)
 
         # 生成中的状态提示（spinner + 文案）放在输入框占位文字的位置：
@@ -225,7 +233,7 @@ class GitSectionView(Gtk.Box):
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=UIZoomManager.scale_px(6))
         self.message_progress.set_valign(Gtk.Align.START)
-        self.message_progress.set_margin_top(UIZoomManager.scale_px(6))
+        self.message_progress.set_margin_top(UIZoomManager.scale_px(8))
         self.message_progress.set_margin_start(UIZoomManager.scale_px(9))
         self.message_progress.set_margin_end(UIZoomManager.scale_px(9))
         self.message_progress.set_can_target(False)

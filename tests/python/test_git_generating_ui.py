@@ -55,7 +55,15 @@ class GitGeneratingUiTest(unittest.TestCase):
         self.assertIs(self.view.message_progress.get_parent(),
                       self.view.message_overlay)
         self.assertIs(self.view.message_overlay.get_child(),
+                      self.view.message_scroller)
+        self.assertIs(self.view.message_scroller.get_child(),
                       self.view.message_text)
+        # 外观对齐原生 Gtk.Entry：.git-commit-message 画在外层 ScrolledWindow 上，
+        # TextView 自身不带卡片样式类。
+        self.assertIn('git-commit-message',
+                      self.view.message_scroller.get_css_classes())
+        self.assertNotIn('git-commit-message',
+                         self.view.message_text.get_css_classes())
         # 生成中不再在提交行下方单独占一行。
         self.assertNotIn(self.view.message_progress, (
             child for child in self.view.changes_box))
