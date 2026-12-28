@@ -80,6 +80,10 @@ class Document(Observable):
     # 改动高亮所用的脏行区间列表上限，见 _mark_dirty_lines。
     MAX_DIRTY_LINE_RANGES = 32
 
+    # 贴顶对齐时留的阅读余量（行数）：不让目标死贴在视窗第一像素。
+    # scroll_cursor_to_top 与超屏区间的贴顶分支共用。
+    TOP_ALIGN_READING_LINES = 1
+
     def __init__(self, language):
         Observable.__init__(self)
         self.language = language
@@ -2294,8 +2298,12 @@ class Document(Observable):
         if sticky_scroll is not None:
             reserved_height = sticky_scroll.get_navigation_reserved_height(cursor_iter.get_line())
         viewport_height = self.view.scrolled_window.get_allocated_height()
-        vertical_alignment = (reserved_height / viewport_height
-                              if viewport_height > 0 else 0.0)
+        if viewport_height > 0:
+            # 贴顶余量：不把目标行死贴在视窗第一像素，留一行呼吸空间。
+            reserved_height += self._top_align_margin_px()
+            vertical_alignment = reserved_height / viewport_height
+        else:
+            vertical_alignment = 0.0
 
         self.view.scrolled_window.set_kinetic_scrolling(False)
         self.source_view.scroll_to_mark(
@@ -2343,7 +2351,12 @@ class Document(Observable):
         adjustment = self.view.scrolled_window.get_vadjustment()
         lower = adjustment.get_lower()
         upper = max(lower, adjustment.get_upper() - adjustment.get_page_size())
-        value = (top + bottom) / 2.0 - visible.height / 2.0
+        # 区间达到或超过一屏时不居中：开头贴视窗顶，并留一点余量（
+        # 见 _top_align_margin_px 的说明）。
+        if (bottom - top) >= max(visible.height, 1):
+            value = top - self._top_align_margin_px()
+        else:
+            value = (top + bottom) / 2.0 - visible.height / 2.0
         if upper > lower:
             value = min(max(value, lower), upper)
         else:
@@ -2353,6 +2366,79 @@ class Document(Observable):
             adjustment.set_value(value)
         finally:
             self.view.scrolled_window.set_kinetic_scrolling(True)
+
+    def range_height_exceeds_viewport(self, start_iter, end_iter):
+        '''区间像素高度是否不小于视口高度。
+
+        区间超过一屏时不存在真正的「垂直居中」：中点居中会把区间开头
+        顶出视口上半，而读者要先看到的是开头。供各跳转路径决定是否退化为
+        「开头贴视窗顶」（见 scroll_range_to_center_by_mark）。
+        '''
+        source_view = self.source_view
+        start_loc = source_view.get_iter_location(start_iter)
+        probe = end_iter.copy()
+        if probe.get_offset() > start_iter.get_offset():
+            probe.backward_char()
+            end_loc = source_view.get_iter_location(probe)
+        else:
+            end_loc = start_loc
+        top = min(start_loc.y, end_loc.y)
+        bottom = max(start_loc.y + max(start_loc.height, 1),
+                     end_loc.y + max(end_loc.height, 1))
+        visible = source_view.get_visible_rect()
+        return (bottom - top) >= max(visible.height, 1)
+
+    def _top_align_margin_px(self):
+        '''贴顶对齐时留的阅读余量（像素）：行高 × TOP_ALIGN_READING_LINES。
+
+        无布局/无字体度量的场合（假对象、尚未分配）返回 0，不阻断滚动。
+        '''
+        try:
+            lines = getattr(self, 'TOP_ALIGN_READING_LINES', 0)
+            if not lines:
+                return 0.0
+            return FontManager.get_line_height(self.source_view) * lines
+        except Exception:
+            return 0.0
+
+    def scroll_range_to_center_by_mark(self, start_iter, end_iter):
+        '''Align a source range with the viewport via TextView.scroll_to_mark.
+
+        Same shape as ``scroll_cursor_to_center`` (mark + alignment), but the
+        anchor is the middle character offset of the range rather than the
+        insert mark.  Used by comment navigation: calling scroll_to_mark
+        instead of writing the adjustment directly lets the scrolled window's
+        own scrolling path handle the move, which is what makes the
+        cursor-based jumps feel smooth.
+
+        区间高度达到或超过一屏时不做居中：改把区间开头对齐视窗顶
+        （xalign 0.5 保持水平居中不变），否则读者一打开就看不到评论/高亮的
+        开头部分。
+        '''
+        source_view = self.source_view
+        buffer = self.source_buffer
+        if self.range_height_exceeds_viewport(start_iter, end_iter):
+            anchor_iter = start_iter
+            # 贴顶但留一点余量，不把区间开头死贴在视窗第一像素。
+            margin = self._top_align_margin_px()
+            visible_height = self.source_view.get_visible_rect().height
+            yalign = (margin / visible_height
+                      if visible_height > 0 else 0.0)
+        else:
+            mid_offset = (start_iter.get_offset() + end_iter.get_offset()) // 2
+            anchor_iter = buffer.get_iter_at_offset(mid_offset)
+            yalign = 0.5
+        mark_name = 'range-center-anchor'
+        stale = buffer.get_mark(mark_name)
+        if stale is not None:
+            buffer.delete_mark(stale)
+        anchor_mark = buffer.create_mark(mark_name, anchor_iter, False)
+        self.view.scrolled_window.set_kinetic_scrolling(False)
+        try:
+            source_view.scroll_to_mark(anchor_mark, 0.0, True, 0.5, yalign)
+        finally:
+            self.view.scrolled_window.set_kinetic_scrolling(True)
+            buffer.delete_mark(anchor_mark)
 
     def scroll_cursor_with_context(self, context_lines=2):
         '''Place the cursor near the top while retaining preceding text context.

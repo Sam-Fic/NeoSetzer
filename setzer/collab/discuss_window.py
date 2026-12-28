@@ -597,14 +597,21 @@ class CollabDiscussWindow(Adw.Window):
             start_it = buffer.get_iter_at_offset(a)
             line0 = start_it.get_line()
             line_off = start_it.get_line_offset()
-            if hasattr(doc, 'reveal_line'):
-                doc.reveal_line(line0, line_off, mode='center', grab_focus=True)
             end_it = buffer.get_iter_at_offset(b)
+            # 先展开折叠区 + 落光标（place_cursor 会清掉选区，必须放前面）
+            if hasattr(doc, 'reveal_line'):
+                doc.reveal_line(line0, line_off, mode='onscreen', grab_focus=True)
             if b > a:
                 try:
                     buffer.select_range(start_it, end_it)
                     if hasattr(doc, 'highlight_section'):
                         doc.highlight_section(start_it, end_it)
+                    # 评论的「文字范围高度居中」：锚点取整段区间中点，走
+                    # scroll_to_mark 对齐路径（与评论面板跳转一致）。
+                    if hasattr(doc, 'scroll_range_to_center_by_mark'):
+                        doc.scroll_range_to_center_by_mark(start_it, end_it)
+                    elif hasattr(doc, 'scroll_range_to_center'):
+                        doc.scroll_range_to_center(start_it, end_it)
                 except Exception:
                     pass
         elif line_1 is not None:

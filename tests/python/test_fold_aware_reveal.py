@@ -214,6 +214,169 @@ class RangeCenteringTest(unittest.TestCase):
         self.assertEqual(events, [('kinetic', False), ('value', 260.0),
                                   ('kinetic', True)])
 
+    def test_scroll_range_to_center_by_mark_uses_midpoint_mark(self):
+        events = []
+
+        class FakeIter:
+            def __init__(self, offset):
+                self._offset = offset
+
+            def get_offset(self):
+                return self._offset
+
+            def copy(self):
+                return FakeIter(self._offset)
+
+            def backward_char(self):
+                self._offset -= 1
+
+        class FakeBuffer:
+            def __init__(self):
+                self.marks = {}
+
+            def get_mark(self, name):
+                return self.marks.get(name)
+
+            def delete_mark(self, mark):
+                events.append(('delete-mark', mark))
+                self.marks.pop(mark, None)
+
+            def get_iter_at_offset(self, offset):
+                events.append(('iter', offset))
+                return FakeIter(offset)
+
+            def create_mark(self, name, it, left_gravity):
+                events.append(('create-mark', name, it.get_offset()))
+                self.marks[name] = 'mark:' + name
+                return 'mark:' + name
+
+        class FakeSourceView:
+            def get_iter_location(self, text_iter):
+                loc = type('Rect', (), {})()
+                loc.x = 0
+                loc.width = 10
+                loc.height = 20
+                loc.y = 300 if text_iter.get_offset() < 20 else 700
+                return loc
+
+            def get_visible_rect(self):
+                return type('Rect', (), {'x': 0, 'y': 100,
+                                         'width': 500, 'height': 500})()
+
+            def scroll_to_mark(self, mark, within_margin, use_align,
+                               xalign, yalign):
+                events.append(('scroll-to-mark', mark, xalign, yalign))
+
+        buffer = FakeBuffer()
+        doc = type('Doc', (), {})()
+        doc.source_view = FakeSourceView()
+        doc.source_buffer = buffer
+        doc.view = type('View', (), {
+            'scrolled_window': type('Scrolled', (), {
+                'set_kinetic_scrolling': lambda self, enabled:
+                    events.append(('kinetic', enabled)),
+            })(),
+        })()
+        # 被调方法依赖的文档级助手（真实实现，不复制逻辑）。
+        import types
+        doc.range_height_exceeds_viewport = types.MethodType(
+            self._method('range_height_exceeds_viewport'), doc)
+        doc._top_align_margin_px = types.MethodType(
+            self._method('_top_align_margin_px'), doc)
+        self._method('scroll_range_to_center_by_mark')(
+            doc, FakeIter(10), FakeIter(30))
+        # 中点 = (10+30)//2 = 20，xalign/y-align 与光标居中一致（0.5）。
+        # 区间高度 420 < 视口 500，走居中分支。
+        self.assertEqual(events, [
+            ('iter', 20),
+            ('create-mark', 'range-center-anchor', 20),
+            ('kinetic', False),
+            ('scroll-to-mark', 'mark:range-center-anchor', 0.5, 0.5),
+            ('kinetic', True),
+            ('delete-mark', 'mark:range-center-anchor'),
+        ])
+
+    def test_scroll_range_to_center_by_mark_tops_when_range_taller_than_viewport(self):
+        '''区间达到或超过一屏时不居中：锚点取区间起点，yalign=0 贴视窗顶。'''
+        events = []
+
+        class FakeIter:
+            def __init__(self, offset):
+                self._offset = offset
+
+            def get_offset(self):
+                return self._offset
+
+            def copy(self):
+                return FakeIter(self._offset)
+
+            def backward_char(self):
+                self._offset -= 1
+
+        class FakeBuffer:
+            def __init__(self):
+                self.marks = {}
+
+            def get_mark(self, name):
+                return self.marks.get(name)
+
+            def delete_mark(self, mark):
+                events.append(('delete-mark', mark))
+                self.marks.pop(mark, None)
+
+            def get_iter_at_offset(self, offset):
+                events.append(('iter', offset))
+                return FakeIter(offset)
+
+            def create_mark(self, name, it, left_gravity):
+                events.append(('create-mark', name, it.get_offset()))
+                self.marks[name] = 'mark:' + name
+                return 'mark:' + name
+
+        class FakeSourceView:
+            def get_iter_location(self, text_iter):
+                loc = type('Rect', (), {})()
+                loc.x = 0
+                loc.width = 10
+                loc.height = 20
+                # 起点 0，终点 1200：区间高度远超视口 500
+                loc.y = 0 if text_iter.get_offset() < 20 else 1200
+                return loc
+
+            def get_visible_rect(self):
+                return type('Rect', (), {'x': 0, 'y': 100,
+                                         'width': 500, 'height': 500})()
+
+            def scroll_to_mark(self, mark, within_margin, use_align,
+                               xalign, yalign):
+                events.append(('scroll-to-mark', mark, xalign, yalign))
+
+        buffer = FakeBuffer()
+        doc = type('Doc', (), {})()
+        doc.source_view = FakeSourceView()
+        doc.source_buffer = buffer
+        doc.view = type('View', (), {
+            'scrolled_window': type('Scrolled', (), {
+                'set_kinetic_scrolling': lambda self, enabled:
+                    events.append(('kinetic', enabled)),
+            })(),
+        })()
+        # 被调方法依赖的文档级助手（真实实现，不复制逻辑）。
+        import types
+        doc.range_height_exceeds_viewport = types.MethodType(
+            self._method('range_height_exceeds_viewport'), doc)
+        doc._top_align_margin_px = types.MethodType(
+            self._method('_top_align_margin_px'), doc)
+        self._method('scroll_range_to_center_by_mark')(
+            doc, FakeIter(10), FakeIter(30))
+        self.assertEqual(events, [
+            ('create-mark', 'range-center-anchor', 10),
+            ('kinetic', False),
+            ('scroll-to-mark', 'mark:range-center-anchor', 0.5, 0.0),
+            ('kinetic', True),
+            ('delete-mark', 'mark:range-center-anchor'),
+        ])
+
 
 class TestCodeFoldingPrimitives(unittest.TestCase):
     '''折叠侧原语：区间展开 + 只读计数，旧的单行入口不得残留。'''

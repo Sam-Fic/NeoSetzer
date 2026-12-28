@@ -268,8 +268,12 @@ class _ViewFixture:
         scroll_cursor_to_top = _load_method(
             DOCUMENT_PY, 'Document', 'scroll_cursor_to_top',
             {'FontManager': _FONT_MANAGER})
+        _top_align_margin_px = _load_method(
+            DOCUMENT_PY, 'Document', '_top_align_margin_px',
+            {'FontManager': _FONT_MANAGER})
         apply_restored_cursor = _load_method(
             DOCUMENT_PY, 'Document', 'apply_restored_cursor')
+        TOP_ALIGN_READING_LINES = 1
 
     def setUp(self):
         import setzer.app.service_locator as sl

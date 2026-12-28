@@ -21,6 +21,13 @@ def _load_method(path, class_name, method_name, namespace=None):
     return namespace[method_name]
 
 
+_TOP_ALIGN_MARGIN = _load_method(
+    os.path.join(REPO, 'setzer/document/document.py'),
+    'Document', '_top_align_margin_px', {
+        'FontManager': type('FontManager', (), {
+            'get_line_height': staticmethod(lambda source_view: 28),
+        }),
+    })
 _SCROLL_TO_TOP = _load_method(
     os.path.join(REPO, 'setzer/document/document.py'),
     'Document', 'scroll_cursor_to_top')
@@ -153,6 +160,8 @@ class _Document:
     # unfold_for_reveal 直接早退，记录下来的序列仍是「落光标 → 滚动」。
     unfold_for_reveal = _UNFOLD_FOR_REVEAL
     reveal_line = _REVEAL_LINE
+    TOP_ALIGN_READING_LINES = 1
+    _top_align_margin_px = _TOP_ALIGN_MARGIN
     scroll_cursor_to_top = _SCROLL_TO_TOP
     scroll_cursor_to_center = _SCROLL_TO_CENTER
     scroll_cursor_with_context = _SCROLL_WITH_CONTEXT
@@ -206,7 +215,7 @@ class StructureTopAlignmentTest(unittest.TestCase):
         self.assertEqual(calls, [
             ('get-iter-at-mark', 'insert-mark'),
             ('kinetic', False),
-            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 0.0),
+            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 28 / 700),
             ('kinetic', True),
         ])
 
@@ -221,7 +230,8 @@ class StructureTopAlignmentTest(unittest.TestCase):
             ('get-iter-at-mark', 'insert-mark'),
             ('sticky-height', 37),
             ('kinetic', False),
-            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 0.12),
+            ('scroll-mark', 'insert-mark', 0.0, True, 0.0,
+             (84 + 28) / 700),
             ('kinetic', True),
         ])
 
@@ -320,7 +330,7 @@ class StructureTopAlignmentTest(unittest.TestCase):
             ('cursor', 37),
             ('get-iter-at-mark', 'insert-mark'),
             ('kinetic', False),
-            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 0.0),
+            ('scroll-mark', 'insert-mark', 0.0, True, 0.0, 28 / 700),
             ('kinetic', True),
             ('focus',),
         ])

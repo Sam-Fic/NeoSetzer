@@ -246,6 +246,7 @@ class CollabCommentsView(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.workspace = workspace
         self.session = None
+        self._listened_session = None
         self._active = False
         self._comment_filter = 'open'
         self._cards = {}
@@ -369,16 +370,20 @@ class CollabCommentsView(Gtk.Box):
             self.refresh()
 
     def refresh(self):
+        # set_session() 会先把 self.session 赋值再调用这里，若跟随 self.session 判断
+        # 是否迁移监听，晚于面板创建才建立的会话永远不会被订阅，resolve/新评论后
+        # 列表只能等手动切换页签才刷新。单独记录已订阅的会话对象。
         session = self._current_session()
-        if session is not self.session:
-            if self.session is not None:
+        if session is not self._listened_session:
+            if self._listened_session is not None:
                 try:
-                    self.session.disconnect_listener(self._on_session_changed)
+                    self._listened_session.disconnect_listener(self._on_session_changed)
                 except Exception:
                     pass
-            self.session = session
-            if self.session is not None:
-                self.session.connect_listener(self._on_session_changed)
+            self._listened_session = session
+            if session is not None:
+                session.connect_listener(self._on_session_changed)
+        self.session = session
 
         active = session_usable(session)
         for w in (self.filter_group, self.new_comment_btn):
@@ -574,14 +579,23 @@ class CollabCommentsView(Gtk.Box):
             a = max(0, min(int(from_cp), char_count))
             b = max(a, min(int(to_cp if to_cp is not None else a), char_count))
             start_it = buffer.get_iter_at_offset(a)
-            if hasattr(doc, 'reveal_line'):
-                doc.reveal_line(start_it.get_line(), start_it.get_line_offset(), mode='center', grab_focus=True)
             end_it = buffer.get_iter_at_offset(b)
+            # 先展开折叠区 + 落光标（place_cursor 会清掉选区，必须放前面）
+            if hasattr(doc, 'reveal_line'):
+                doc.reveal_line(start_it.get_line(), start_it.get_line_offset(), mode='onscreen', grab_focus=True)
             if b > a:
                 try:
                     buffer.select_range(start_it, end_it)
                     if hasattr(doc, 'highlight_section'):
                         doc.highlight_section(start_it, end_it)
+                    # 评论的「文字范围高度居中」：与 PDF→源码块级落点同一路径，
+                    # 滚动锚点取整段评论区间的垂直中心，而非区间起点——
+                    # 长段评论的后半截否则会落到折叠线以下。走 mark 对齐路径
+                    # （同 scroll_cursor_to_center）而非直接写 adjustment。
+                    if hasattr(doc, 'scroll_range_to_center_by_mark'):
+                        doc.scroll_range_to_center_by_mark(start_it, end_it)
+                    elif hasattr(doc, 'scroll_range_to_center'):
+                        doc.scroll_range_to_center(start_it, end_it)
                 except Exception:
                     pass
         elif line_1 is not None and hasattr(doc, 'reveal_line'):
