@@ -506,17 +506,20 @@ class PreviewPageRenderer(Observable):
         '''对 ARGB32 surface 做「深色化」处理并返回结果 surface。
 
         1) 按 BGRA 字节序把亮度映射进 alpha（白底变透明）；
-        2) Gdk 色 colors[0] 以 Operator.IN 着色（保留目标 alpha）。
-        整页渲染与放大镜局部渲染共用；colors[1] 与旧实现一致地不参与着色。
+        2) Gdk 色 colors[0] 以 Operator.IN 着色（保留目标 alpha）；
+        3) 彩色像素改写为「亮度翻转、色相保留」的不透明色，图表不再变灰。
+           底色 colors[1] 直接合成进去。彩色像素按亮度整体平移亮度差，
+           平移量再夹到本像素色域的上下界内，避免逐通道 clip 导致色相
+           漂移与掉饱和度。纯灰块保持原来的透明叠加，文字渲染不变；
+           含彩块整体改为不透明色（块内灰阶像素取叠加底色后的等价值）。
+        整页渲染与放大镜局部渲染共用。
 
-        性能（放大镜瓦片 1920² ≈ 14.7MB 时旧实现要几百毫秒，直接决定
-        「软帧 → 清晰帧」的延迟）：
-        - 旧实现走 float64 权重（0.3/0.6/0.1），一次运算产生 3 个
-          float64 临时数组（峰值 ~90MB），外加 frombuffer+copy、astype、
-          tobytes、bytearray 四次整幅拷贝；
-        - 现改为 10 位定点整数（307/614/102 ≈ 0.3/0.6/0.1）+ 分块原地
-          写 alpha，峰值临时内存 ~250KB，全程零整幅拷贝。
-        定点权重与 float 版最多相差 1 个 alpha 灰阶，视觉不可辨。'''
+        性能（放大镜瓦片 1920² ≈ 14.7MB，直接决定「软帧 → 清晰帧」的延迟）：
+        - 亮度用 10 位定点整数权重（R/G/B = 307/614/102）分块算，纯灰块
+          只写 alpha，RGB 仍由一次 Operator.IN 覆盖；
+        - 只有含彩色像素的块才在 IN 后按备份原图写回；平移量表在循环
+          外预计算一次。临时内存上限约为一份原图（1920² 瓦片 14.7MB）
+          加每块一份亮度字节。'''
         width = surface.get_width()
         height = surface.get_height()
         img_data = np.frombuffer(surface.get_data(),
@@ -525,28 +528,62 @@ class PreviewPageRenderer(Observable):
             # 极少数 surface 后端只给只读缓冲：退回自有缓冲（bytearray 需
             # 保活，pycairo 的 create_for_data 持有 base 对象引用）。必须
             # 重新从同一块 bytearray 取视图——直接沿用 .copy() 的数组会让
-            # 下面写的 alpha 与 cairo 实际读的后端内存脱钩。
+            # 下面写的像素与 cairo 实际读的后端内存脱钩。
             data = bytearray(img_data.tobytes())
             surface = cairo.ImageSurface.create_for_data(
                 data, cairo.FORMAT_ARGB32, width, height)
             img_data = np.frombuffer(data, dtype=np.uint8).reshape(
                 height, width, 4)
-        # 分块（32 行）控制 uint32 中间量峰值；块内原地写 alpha 通道，
-        # RGB 留给下面的 Operator.IN 着色覆盖。
+        fg, bg = colors
+        fg_bgr = np.array((fg.blue, fg.green, fg.red), np.float32) * 255
+        bg_bgr = np.array((bg.blue, bg.green, bg.red), np.float32) * 255
+        levels = np.arange(256, dtype=np.float32)
+        coverage = fg.alpha * (255 - levels) / np.float32(255)
+        gray_base = bg_bgr + (fg_bgr - bg_bgr) * coverage[:, None]
+        # 灰度按 luma 权重 (B/G/R = 102/614/307) 取基准，再求整体平移量。
+        weights = np.array((102, 614, 307), np.float32) / np.float32(1023)
+        base_luma = gray_base @ weights
+        shift_table = np.rint(base_luma - levels).astype(np.int16)
+        original = img_data.copy()
+        colored_blocks = []
         for y_start in range(0, height, 32):
             block = img_data[y_start:y_start + 32]
-            luma = (block[..., 0].astype(np.uint32) * 307
-                    + block[..., 1].astype(np.uint32) * 614
-                    + block[..., 2].astype(np.uint32) * 102 + 512) >> 10
+            orig = original[y_start:y_start + 32]
+            blue, green, red = orig[..., 0], orig[..., 1], orig[..., 2]
+            luma = ((blue.astype(np.uint32) * 102
+                     + green.astype(np.uint32) * 614
+                     + red.astype(np.uint32) * 307 + 512) >> 10)
+            if not (np.array_equal(blue, green) and np.array_equal(green, red)):
+                colored_blocks.append((y_start, luma.astype(np.uint8)))
             block[..., 3] = 255 - luma
-        # 像素是绕过 cairo 直接改的：必须 mark_dirty 让后续 Context 看到新数据。
         surface.mark_dirty()
-
         temp_ctx = cairo.Context(surface)
         Gdk.cairo_set_source_rgba(temp_ctx, colors[0])
         temp_ctx.set_operator(cairo.Operator.IN)
         temp_ctx.rectangle(0, 0, width, height)
         temp_ctx.fill()
+        if colored_blocks:
+            surface.flush()
+            for y_start, luma in colored_blocks:
+                block = img_data[y_start:y_start + 32]
+                orig = original[y_start:y_start + 32]
+                blue, green, red = orig[..., 0], orig[..., 1], orig[..., 2]
+                s = shift_table[luma.astype(np.intp)].copy()
+                hi = np.maximum(np.maximum(blue, green), red)
+                lo = np.minimum(np.minimum(blue, green), red)
+                np.minimum(s, (255 - hi).astype(np.int16), out=s)
+                np.maximum(s, (-lo.astype(np.int16)), out=s)
+                out = blue.astype(np.int16)
+                out += s
+                block[..., 0] = out.astype(np.uint8)
+                out = green.astype(np.int16)
+                out += s
+                block[..., 1] = out.astype(np.uint8)
+                out = red.astype(np.int16)
+                out += s
+                block[..., 2] = out.astype(np.uint8)
+                block[..., 3] = 255
+            surface.mark_dirty()
         return surface
 
     # ---- 放大镜页级瓦片缓存 ----
