@@ -80,6 +80,36 @@ scrolledwindow.setzer-text-input-scroll undershoot {
 _css_provider = None
 
 
+def _css_for_current_zoom():
+    '''当前缩放下的样式表正文。
+
+    zoom_css.scale_css_lengths 在 100% 时按约定返回空串（调用方据此不装
+    provider，原文样式继续生效）。这里没有可依赖的「原文」：本模块的样式表
+    只在自己这里装载，喂空串会让卡片彻底失去填充与圆角，变成白底直角方块。
+    因此 100% 回落到未缩放的 _CSS。
+    '''
+    scaled = zoom_css.scale_css_lengths(
+        _CSS, UIZoomManager.get_zoom_level())
+    return scaled or _CSS
+
+
+def _load_css(provider, css):
+    if hasattr(provider, 'load_from_string'):  # GTK 4.12+，无弃用警告
+        provider.load_from_string(css)
+    else:
+        provider.load_from_data(css.encode())
+
+
+def _reload_css(level=None):
+    '''缩放倍率变化后按新倍率重写 provider（圆角与聚焦环是 px 量）。'''
+    if _css_provider is None:
+        return
+    try:
+        _load_css(_css_provider, _css_for_current_zoom())
+    except Exception:
+        pass
+
+
 def _ensure_css():
     '''把卡片样式注册到 display（全局只注册一次）。
 
@@ -93,15 +123,13 @@ def _ensure_css():
     if display is None:
         return
     provider = Gtk.CssProvider()
-    css = zoom_css.scale_css_lengths(
-        _CSS, UIZoomManager.get_zoom_level())
-    if hasattr(provider, 'load_from_string'):  # GTK 4.12+，无弃用警告
-        provider.load_from_string(css)
-    else:
-        provider.load_from_data(css.encode())
+    _load_css(provider, _css_for_current_zoom())
     Gtk.StyleContext.add_provider_for_display(
         display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     _css_provider = provider
+    # provider 只装一次，但里面的 px 几何量要随缩放走，否则圆角与聚焦环
+    # 停在首次装载时的倍率。
+    UIZoomManager.add_observer(_reload_css)
 
 
 def style_text_input(text_view, text_margin=12):

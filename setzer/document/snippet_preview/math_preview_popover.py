@@ -83,14 +83,30 @@ _CSS = (
 _css_provider = None
 
 
+def _reload_css(level=None):
+    '''缩放倍率变化后按新倍率重写 provider（圆角与内边距是 px 量）。'''
+    if _css_provider is None:
+        return
+    try:
+        _css_provider.load_from_string(_css_for_current_zoom())
+    except Exception:
+        pass
+
+
+def _css_for_current_zoom():
+    # 100% 时 scale_css_lengths 返回空串（约定=不需要额外 provider）。本样式表
+    # 没有别处装载，空串会让 popover 丢掉圆角与内边距，因此回落到原文。
+    return zoom_css.scale_css_lengths(
+        _CSS, UIZoomManager.get_zoom_level()) or _CSS
+
+
 def _ensure_css():
     '''样式只注册一次（display 级），模式与 autocomplete_widget 一致。'''
     global _css_provider
     if _css_provider is not None:
         return
     provider = Gtk.CssProvider()
-    css = zoom_css.scale_css_lengths(
-        _CSS, UIZoomManager.get_zoom_level())
+    css = _css_for_current_zoom()
     if hasattr(provider, 'load_from_string'):  # GTK 4.12+，无弃用警告
         provider.load_from_string(css)
     else:
@@ -98,6 +114,7 @@ def _ensure_css():
     Gtk.StyleContext.add_provider_for_display(
         Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
     _css_provider = provider
+    UIZoomManager.add_observer(_reload_css)
 
 
 class _FormulaPicture(Gtk.Picture):
