@@ -1173,6 +1173,9 @@ class CollabSession(object):
             self._notify_listeners()
 
     def _is_viewing_discuss(self, tab):
+        is_in_sidebar = getattr(self.workspace, 'is_collab_sidebar_tab_visible', None)
+        if callable(is_in_sidebar) and is_in_sidebar(tab):
+            return True
         is_open = getattr(self.workspace, 'is_collab_discuss_window_open', None)
         if not callable(is_open) or not is_open():
             return False
@@ -1324,13 +1327,32 @@ class CollabSession(object):
             {'op': 'resolve' if resolved else 'reopen', 'id': thread_id},
             _('Failed to update comment'))
 
-    def send_chat_message(self, text, ref=None):
+    def edit_comment_message(self, thread_id, message_id, text, on_success=None):
+        text = (text or '').strip()
+        if not text or not thread_id or not message_id:
+            return False
+        return self._post_discuss(
+            '/api/comments',
+            {'op': 'edit', 'id': thread_id, 'messageId': message_id, 'text': text},
+            _('Failed to edit comment'), on_success=on_success)
+
+    def delete_comment_message(self, thread_id, message_id, on_success=None):
+        if not thread_id or not message_id:
+            return False
+        return self._post_discuss(
+            '/api/comments',
+            {'op': 'delete', 'id': thread_id, 'messageId': message_id},
+            _('Failed to delete comment'), on_success=on_success)
+
+    def send_chat_message(self, text, ref=None, mentions=None):
         text = (text or '').strip()
         if not text:
             return False
         body = {'text': text}
         if isinstance(ref, dict) and ref:
             body['ref'] = ref
+        if mentions:
+            body['mentions'] = list(mentions)
         return self._post_discuss('/api/chat', body, _('Failed to send chat message'))
 
     # ---------- 评论提示词预设（项目共享，Y.Doc commentPrompts 映射） ----------

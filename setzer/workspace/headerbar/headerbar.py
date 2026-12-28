@@ -512,7 +512,8 @@ class HeaderBar(object):
         sidebar_open = (self.workspace.show_symbols
                         or self.workspace.show_document_structure
                         or self.workspace.show_ai_agent
-                        or self.workspace.show_git)
+                        or self.workspace.show_git
+                        or getattr(self.workspace, 'show_collab', False))
         if sidebar_open:
             self.workspace.set_show_ai_agent(True)
             self.workspace.reveal_agent_terminal()

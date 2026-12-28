@@ -585,6 +585,7 @@ class GitSectionView(Gtk.Box):
 
         open_button = Gtk.Button()
         open_button.add_css_class('flat')
+        open_button.add_css_class('square-icon-btn')
         open_button.set_icon_name('file-code-symbolic')
         open_button.set_tooltip_text(_('View File'))
         open_button.update_property(
@@ -594,6 +595,7 @@ class GitSectionView(Gtk.Box):
 
         discard = Gtk.Button()
         discard.add_css_class('flat')
+        discard.add_css_class('square-icon-btn')
         discard.set_icon_name('edit-delete-symbolic')
         discard.set_tooltip_text(_('Discard Changes in This File'))
         discard.update_property(

@@ -440,6 +440,8 @@ class WorkspacePresenter(object):
             self.main_window.sidebar.set_visible_child_name('ai_agent')
         elif self.workspace.show_git:
             self.main_window.sidebar.set_visible_child_name('git')
+        elif getattr(self.workspace, 'show_collab', False):
+            self.main_window.sidebar.set_visible_child_name('collaboration')
         self.focus_active_document()
 
         # 同步 headerbar 侧栏开关高亮（程序化路径如发送批注时展开 AI 页）。
@@ -447,7 +449,8 @@ class WorkspacePresenter(object):
         # no-op，不会递归；窄窗下强制未按下（见 _sync_sidebar_toggle）。
         self._sync_sidebar_toggle(
             bool(self.workspace.show_symbols or self.workspace.show_document_structure
-                 or self.workspace.show_ai_agent or self.workspace.show_git))
+                 or self.workspace.show_ai_agent or self.workspace.show_git
+                 or getattr(self.workspace, 'show_collab', False)))
 
         # 窄窗快照恢复期间由 _leave_narrow_mode_if_expanded 统一同步一次。
         if not self._restoring_pane_state:
@@ -470,7 +473,8 @@ class WorkspacePresenter(object):
 
     def update_sidebar_visibility(self, animate=True, allow_collapsed=False):
         sidebar_visible_for_latex_docs = (self.workspace.show_symbols or self.workspace.show_document_structure
-                                          or self.workspace.show_ai_agent or self.workspace.show_git)
+                                          or self.workspace.show_ai_agent or self.workspace.show_git
+                                          or getattr(self.workspace, 'show_collab', False))
         active_document = self.workspace.get_active_document()
         show_sidebar = (active_document is not None
                         and active_document.is_buildable_document()
@@ -701,7 +705,8 @@ class WorkspacePresenter(object):
         # 关闭。左侧状态就是普通开关状态，不再按窄窗快照恢复。
         self._sync_sidebar_toggle(
             bool(self.workspace.show_symbols or self.workspace.show_document_structure
-                 or self.workspace.show_ai_agent or self.workspace.show_git))
+                 or self.workspace.show_ai_agent or self.workspace.show_git
+                 or getattr(self.workspace, 'show_collab', False)))
 
     def _on_sidebar_shown_changed(self, split, pspec):
         '''窄窗里用户收起/打开左侧抽屉时同步回 workspace。
@@ -987,6 +992,7 @@ class WorkspacePresenter(object):
         elif self.workspace.show_document_structure: self.main_window.sidebar.set_visible_child_name('document_structure')
         elif self.workspace.show_ai_agent: self.main_window.sidebar.set_visible_child_name('ai_agent')
         elif self.workspace.show_git: self.main_window.sidebar.set_visible_child_name('git')
+        elif getattr(self.workspace, 'show_collab', False): self.main_window.sidebar.set_visible_child_name('collaboration')
 
         # 初始显隐（首次无动画）：面板三态由 workspace 持久化状态决定。
         self.apply_build_log_state(animate=False)
@@ -1009,7 +1015,8 @@ class WorkspacePresenter(object):
 
         self._sync_sidebar_toggle(
             self.workspace.show_symbols or self.workspace.show_document_structure
-            or self.workspace.show_ai_agent or self.workspace.show_git)
+            or self.workspace.show_ai_agent or self.workspace.show_git
+            or getattr(self.workspace, 'show_collab', False))
         self._sync_preview_toggle(self.workspace.show_preview)
 
     def on_sidebar_width_changed(self, split, pspec):

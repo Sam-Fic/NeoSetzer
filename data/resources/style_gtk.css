@@ -221,6 +221,32 @@ headerbar.setzer-headerbar .pdf-preview-toolbar > menubutton > button,
     min-height: 34px;
 }
 
+/* AI 批注过滤行内联主按钮：紧凑水平内边距（6px sm 档），使文字按钮与左侧
+ * 非全宽胶囊过滤组同行时，行最小宽度不超过左栏工具栏最小宽度（214px）。 */
+button.compact-inline-action {
+    padding-left: var(--setzer-spacing-sm);
+    padding-right: var(--setzer-spacing-sm);
+}
+
+/* 侧栏内标准方形纯图标按钮（.square-icon-btn，与 make_icon_button /
+ * make_square_icon_toggle / make_menu_button 工厂配套）。
+ * 覆盖 row suffix 等场景下 libadwaita 默认的窄宽（24px）+ 拉伸高度（40px）
+ * 行为，保证实际分配框也是 34×34 正方形；MenuButton 内层 ToggleButton
+ * 同样锁定 34×34 并垂直居中，使悬停高亮与按钮外框完全重合。 */
+.square-icon-btn,
+menubutton.square-icon-btn > button,
+button.square-icon-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    margin: 0;
+}
+.sidebar-toolbar > button.square-icon-btn,
+.sidebar-toolbar > menubutton.square-icon-btn > button {
+    padding: 0;
+    margin: 0;
+}
+
 /* 符号面板的搜索条：左右留白，与上方工具栏、下方符号网格区分。 */
 /* 隐藏 GtkSourceView 内置行号 gutter，由自定义 Gutter 统一绘制。 */
 .sourceview gutter,
@@ -1433,6 +1459,26 @@ box.git-section-box > * {
 box.git-section-box > scrolledwindow {
     margin-left: 0;
     margin-right: 0;
+}
+
+/*
+ * Git 页「Remote (origin)」组里的远端 URL 行：输入框与保存按钮直接落在侧栏
+ * 底色上，这一组刻意不铺卡片。只把 libadwaita 的 boxed-list 类摘掉并不够——
+ * ListBox 会退回 GTK 主题自带的列表样式（整块列表底色 + 行内 2px padding），
+ * 在侧栏底色上就是一块直角白底垫在输入框下面。这里显式清掉列表与行的底色、
+ * 描边和水平 padding，让输入框左缘、保存按钮右缘与同组卡片的边缘落在同一条
+ * 线上（垂直 2px 行距留白无底色，不影响可见对齐，故保留）。
+ */
+list.git-remote-list,
+list.git-remote-list > row {
+    background: none;
+    background-image: none;
+    box-shadow: none;
+    border: none;
+}
+list.git-remote-list > row {
+    padding-left: 0;
+    padding-right: 0;
 }
 
 /*

@@ -1,0 +1,737 @@
+#!/usr/bin/env python3
+# coding: utf-8
+# Copyright (C) 2026-present Sam-Fic
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""左侧栏第五档 Collaboration 页的 GTK 集成与 Workspace 互斥测试。"""
+
+import os
+import sys
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, REPO)
+
+import builtins
+if not getattr(builtins, '_', None):
+    builtins._ = lambda s: s
+
+gtk_ready = False
+try:
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    from gi.repository import Adw, GLib, Gtk
+    Gtk.init()
+    Adw.init()
+    gtk_ready = Gtk.get_major_version() >= 4
+except Exception:
+    gtk_ready = False
+
+from setzer.helpers.observable import Observable
+from setzer.collab.history_timeline import build_timeline, group_file_versions
+
+
+def _pump(ms=120):
+    ctx = GLib.MainContext.default()
+    end = time.time() + ms / 1000.0
+    while time.time() < end:
+        while ctx.pending():
+            ctx.iteration(False)
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+class TestCollabSidebarPage(unittest.TestCase):
+
+    def _make_workspace(self, root):
+        doc = Gtk.TextView()  # placeholder, replaced with minimal document stub below
+        del doc
+
+        settings_obj_holder = []
+        class DocStub(Observable):
+            def __init__(self, path):
+                super().__init__()
+                self.filename = path
+                self.settings = settings_obj_holder[0]
+                buf = Gtk.TextBuffer()
+                buf.set_text('alpha beta gamma\ndelta\n')
+                self.source_buffer = buf
+                self.ai_annotations = None
+
+            def get_filename(self):
+                return self.filename
+
+            def get_dirname(self):
+                return os.path.dirname(self.filename)
+
+            def get_all_text(self):
+                return 'alpha beta gamma\ndelta\n'
+
+        class Settings(Observable):
+            def __init__(self):
+                super().__init__()
+                self.data = {'window_state': {'sidebar_page': 'document_structure'}}
+            def get_value(self, section, key):
+                return self.data.get(section, {}).get(key)
+            def set_value(self, section, key, value):
+                self.data.setdefault(section, {})[key] = value
+                self.add_change_code('settings_changed', (section, key, value))
+        settings_obj_holder.append(Settings())
+        path = os.path.join(root, 'main.tex')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('alpha beta gamma\ndelta\n')
+        doc = DocStub(path)
+        from setzer.document.ai_annotations.ai_annotations import AiAnnotations
+        doc.ai_annotations = AiAnnotations(doc)
+
+
+        class FakeSession:
+            def __init__(self):
+                self.state = 'active'
+                self.root_dir = root
+                self.project_id = 'proj'
+                self.base_url = 'http://127.0.0.1:5810'
+                self.share_url = self.base_url + '/?project=proj'
+                self.user_name = 'Host'
+                self._stopping = False
+                self.comment_threads = [{
+                    'id': 't1', 'path': 'main.tex', 'line': 1, 'from': 0, 'to': 5,
+                    'quote': 'alpha', 'author': 'Alice', 'createdAt': 1000, 'resolved': False,
+                    'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'Please check', 'ts': 1000}],
+                }]
+                self.chat_messages = [
+                    {'id': 'c1', 'author': 'Alice', 'text': 'Hello @Host', 'ts': 1000},
+                ]
+                self.open_comment_count = 1
+                self.unread_chat_count = 1
+                self.unread_mention_count = 1
+                self.peers = [{'name': 'Alice'}]
+                self.shared_projects = []
+                self._listeners = []
+
+            def connect_listener(self, cb):
+                self._listeners.append(cb)
+
+            def disconnect_listener(self, cb):
+                if cb in self._listeners:
+                    self._listeners.remove(cb)
+
+            def get_active_selection_anchor(self):
+                return ('main.tex', 0, 5, 1, 'alpha', None)
+
+            def mark_chat_read(self):
+                self.unread_chat_count = 0
+                self.unread_mention_count = 0
+
+            def reply_comment(self, tid, text):
+                self.last_reply = (tid, text)
+                return True
+
+            def set_comment_resolved(self, tid, resolved):
+                self.last_resolve = (tid, resolved)
+                return True
+
+            def edit_comment_message(self, tid, mid, text, on_success=None):
+                self.last_edit = (tid, mid, text)
+                return True
+
+            def delete_comment_message(self, tid, mid, on_success=None):
+                self.last_delete = (tid, mid)
+                return True
+
+            def send_chat_message(self, text, ref=None, mentions=None):
+                self.last_chat = (text, ref, mentions)
+                return True
+
+        class FakeWorkspace(Observable):
+            def __init__(self):
+                super().__init__()
+                self.settings = settings_obj_holder[0]
+                self._collab_session = FakeSession()
+                self.active_document = doc
+                self.open_documents = [doc]
+                self.show_symbols = False
+                self.show_document_structure = True
+                self.show_ai_agent = False
+                self.show_git = False
+                self.show_collab = False
+                self.sidebar_page = 'document_structure'
+                self.preview_presentation = False
+                self.preview_popped_out = False
+                self._pane_state_transient = {'sidebar': False, 'preview': False}
+
+            def get_collab_session(self):
+                return self._collab_session
+
+            def get_active_document(self):
+                return self.active_document
+
+        ws = FakeWorkspace()
+        # 直接复用真实 Workspace 的方法测试互斥与持久化语义
+        from setzer.workspace.workspace import Workspace
+        for name in ('set_show_symbols_or_document_structure', 'set_show_ai_agent',
+                     'set_show_git', 'set_show_collab', 'activate_sidebar_page',
+                     'set_sidebar_page', 'set_show_sidebar', '_persist_pane_state'):
+            setattr(ws, name, getattr(Workspace, name).__get__(ws, FakeWorkspace))
+        return ws
+
+    def test_collab_page_builds_five_subpanels_and_navigates(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
+
+        with tempfile.TemporaryDirectory() as root:
+            ws = self._make_workspace(root)
+            page = CollabPage(ws)
+            page.set_active(True)
+            for name in ('history', 'git', 'comments', 'ai', 'chat'):
+                page.show_tab(name)
+                self.assertEqual(page.current_tab(), name)
+                self.assertEqual(page.subview_switch_group.get_active_name(), name)
+            self.assertNotIn('overview', page.views)
+            # 别名跳转（toast / 胶囊 / 原 discuss 窗口 tab）
+            page.show_tab('comments')
+            self.assertIn('t1', page.comments_view._cards)
+            page.show_tab('chat')
+            self.assertEqual(len(page.chat_view._chat_rows), 1)
+            self.assertEqual(page.session.unread_chat_count, 0)
+            # 提及补全 widget
+            page.chat_view._on_mention_button()
+            self.assertTrue(page.chat_view.suggest_box.get_visible())
+            self.assertTrue(page.chat_view._accept_suggestion())
+
+            # AI 面板：添加、编辑、发送计数
+            doc = ws.get_active_document()
+            ann = doc.ai_annotations.add_at_range(0, 5, comment='Rewrite', preset=None)
+            page.show_tab('ai')
+            self.assertIn(ann['id'], page.ai_view._cards)
+            doc.ai_annotations.mark_sent(ann['id'], True)
+            page.ai_view.rebuild()
+            self.assertNotIn(ann['id'], page.ai_view._cards)  # pending 过滤隐藏已发送
+            page.ai_view.filter_group.set_active_name('all')
+            self.assertIn(ann['id'], page.ai_view._cards)
+            page.history_view.set_active(False)
+            for sub in (page.history_view, page.comments_view, page.ai_view, page.chat_view):
+                # git_widget 共用 history_view 的会话引用，不需要重复 set_session
+                sub.set_active(False)
+
+            # Git Remote 的 URL 输入行直接放在侧栏底色上，不再垫 boxed-list 卡片
+            remote_row = page.history_view.remote_row_container
+            remote_list = remote_row.get_parent()
+            self.assertIsInstance(remote_list, Gtk.ListBox)
+            self.assertNotIn('boxed-list', remote_list.get_css_classes())
+            self.assertEqual(remote_row.get_child().get_margin_start(), 0)
+            self.assertEqual(remote_row.get_child().get_margin_end(), 0)
+
+    def test_workspace_fifth_page_mutual_exclusion_and_persistence(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            ws = self._make_workspace(root)
+            ws.activate_sidebar_page('collaboration')
+            self.assertTrue(ws.show_collab)
+            self.assertFalse(ws.show_document_structure)
+            self.assertEqual(ws.sidebar_page, 'collaboration')
+            self.assertEqual(ws.settings.get_value('window_state', 'show_collab'), True)
+
+            ws.set_show_symbols_or_document_structure(False, True)
+            self.assertFalse(ws.show_collab)
+            self.assertTrue(ws.show_document_structure)
+
+            ws.set_show_collab(True)
+            ws.set_show_git(True)
+            # git_sidebar_panel 默认未设置，set_show_git(True) 会拒绝；用符号页互斥校验
+            self.assertFalse(ws.show_git)
+            ws.set_show_symbols_or_document_structure(True, False)
+            self.assertFalse(ws.show_collab)
+            self.assertTrue(ws.show_symbols)
+
+    def test_switch_group_fifth_toggle_and_panel_sync(self):
+        from setzer.workspace.sidebar.sidebar_viewgtk import Sidebar as SidebarView
+
+        view = SidebarView()
+        groups = []
+        for name in ('document_structure', 'symbols', 'git', 'ai_agent', 'collaboration'):
+            group = __import__('setzer.workspace.sidebar.sidebar_viewgtk', fromlist=['build_panel_switch_group']).build_panel_switch_group()
+            label = Gtk.Box()
+            label.switch_group = group
+            view.add_named(label, name)
+            view.register_switch_group(name, group)
+            groups.append(group)
+        self.assertEqual(sum(1 for _ in view.stack), 5)
+        view.set_visible_child_name('collaboration')
+        for group in groups:
+            self.assertEqual(group.get_active_name(), 'collaboration')
+
+    def test_history_diff_and_session_comment_api_payloads(self):
+        from setzer.collab.session import CollabSession
+
+        ws = SimpleNamespace(open_documents=[], settings=SimpleNamespace(get_value=lambda *a: ''), get_active_document=lambda: None)
+        session = CollabSession(ws, '/tmp/project', project_id='proj')
+        session.base_url = 'http://127.0.0.1:9'
+        session.state = 'active'
+        posted = []
+        def sync_thread(*args, **kwargs):
+            target = kwargs.get('target')
+            return SimpleNamespace(start=lambda: target())
+        with mock.patch('setzer.collab.session.api_request', side_effect=lambda *a, **kw: posted.append((a, kw)) or {'ok': True}), \
+             mock.patch('setzer.collab.session.threading.Thread', side_effect=sync_thread):
+            self.assertTrue(session.edit_comment_message('t1', 'm1', 'new text'))
+            self.assertTrue(session.delete_comment_message('t1', 'm1'))
+            self.assertTrue(session.send_chat_message('@all ping', ref={'file': 'a.tex', 'line': 3}, mentions=['all']))
+        self.assertEqual(posted[0][0][3], '/api/comments')
+        self.assertEqual(posted[0][1]['body']['op'], 'edit')
+        self.assertEqual(posted[1][1]['body']['op'], 'delete')
+        self.assertEqual(posted[2][1]['body']['mentions'], ['all'])
+        self.assertEqual(posted[2][1]['body']['ref'], {'file': 'a.tex', 'line': 3})
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+class TestCollabSidebarUiGuidelines(unittest.TestCase):
+    """锁住侧栏最小宽度与纯图标按钮 34×34 方形规范（防止隐藏子页再撑大左栏）。"""
+
+    def _build_page_and_sidebar(self):
+        import tempfile
+        from gi.repository import Gdk
+        css = Gtk.CssProvider()
+        css.load_from_path(os.path.join(REPO, 'data/resources/style_gtk.css'))
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(
+            os.path.join(REPO, 'data/resources/icons'))
+
+        with tempfile.TemporaryDirectory():
+            from setzer.workspace.sidebar.sidebar_viewgtk import Sidebar as SidebarView
+            from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
+            ws = self._make_minimal_workspace()
+            view = SidebarView()
+            page = CollabPage(ws)
+            view.add_named(page, 'collaboration')
+            view.register_switch_group('collaboration', page.switch_group)
+            win = Gtk.Window()
+            win.set_child(view)
+            win.present()
+            return win, view, page
+
+    def _make_minimal_workspace(self):
+        ws = SimpleNamespace()
+        ws.settings = SimpleNamespace(
+            get_value=lambda *a: None, connect=lambda *a: None)
+        ws.open_documents = []
+        ws.connect = lambda *a: None
+        ws.get_collab_session = lambda: None
+        ws.get_active_document = lambda: None
+        return ws
+
+    def test_minimum_width_not_inflated_by_hidden_subpages_or_detail(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            # 侧栏左栏工具栏测量基线：五档面板切换器工具栏为 ~214px，
+            # 任何子页（含隐藏的 History 详情、Git 视图）都不能把它推高。
+            self.assertLessEqual(view.measure_minimum_width(), 225)
+            baseline = view.measure_minimum_width()
+
+            # 模拟选中一个带长路径的分组与长标签详情页，并切入可见状态
+            for item in (
+                {'kind': 'group', 'first': {'id': 1, 'ts': 0}, 'last': {'id': 2, 'ts': 0},
+                 'files': ['folder/very_long_filename_for_testing_min_width.tex'],
+                 'authors': ['Alice'], 'entries': [{'id': 2, 'path': 'folder/very_long_filename_for_testing_min_width.tex', 'ts': 0, 'op': 'edit'}]},
+                {'kind': 'label', 'label': {'message': 'v1.0', 'commit': 'abc123', 'ts': 1000}},
+            ):
+                hv = page.history_view
+                hv._selected_item = item
+                hv._render_detail()
+                hv.history_stack.set_visible_child_name('detail')
+            for name in ('history', 'git', 'comments', 'ai', 'chat'):
+                page.show_tab(name)
+                self.assertLessEqual(view.measure_minimum_width(), max(225, baseline),
+                                     'tab %s inflated sidebar minimum width' % name)
+                page_min = page.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+                # Comments 子页工具行有过滤组 + 三枚 34px 操作按钮（评论 / Prompt / 更多），
+                # 最小宽 251px；其余子页仍应保持窄栏基线。
+                limit = 260 if name == 'comments' else 230
+                self.assertLessEqual(page_min, limit, 'page %s min width too wide: %s' % (name, page_min))
+        finally:
+            win.close()
+
+    def test_standalone_icon_buttons_are_34x34_square_and_labelled(self):
+        import time
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            win.set_default_size(360, 900)
+            page.set_visible(True)
+            # 填充一张评论卡、一条 AI 批注，覆盖卡片内的行尾/菜单按钮
+            cview = page.comments_view
+            cview.cards_box.append(self._make_comment_card(cview))
+            page.chat_view.stack.set_visible_child_name('active')
+            hv = page.history_view
+            hv._selected_item = {
+                'kind': 'group', 'first': {'id': 1, 'ts': 0}, 'last': {'id': 2, 'ts': 0},
+                'files': ['folder/long_filename_chapter01.tex'], 'authors': ['Alice'],
+                'entries': [{'id': 2, 'path': 'folder/long_filename_chapter01.tex', 'ts': 0, 'op': 'edit'}],
+            }
+            hv._render_detail()
+            hv.history_stack.set_visible_child_name('detail')
+
+            ctx = GLib.MainContext.default()
+
+            def pump():
+                deadline = time.time() + 0.08
+                while time.time() < deadline:
+                    while ctx.pending():
+                        ctx.iteration(False)
+                    time.sleep(0.005)
+
+            for tag in ('history', 'git', 'comments', 'ai', 'chat'):
+                page.show_tab(tag)
+                if tag == 'comments':
+                    cview.filter_group.set_active_name('all')
+                    cview.composer_box.set_visible(True)
+                pump()
+                non_square = []
+
+                def walk(w):
+                    if not w.get_visible() or not w.get_mapped():
+                        return
+                    if isinstance(w, Gtk.MenuButton):
+                        ww, hh = w.get_width(), w.get_height()
+                        inner = next(iter(w), None)
+                        iw, ih = (inner.get_width(), inner.get_height()) if inner else (0, 0)
+                        if (ww, hh) != (34, 34) or (iw, ih) != (34, 34):
+                            non_square.append(('MenuButton', ww, hh, iw, ih))
+                        return
+                    if isinstance(w, Gtk.Button) and w.get_label() is None and (
+                            w.get_icon_name() or isinstance(w.get_child(), Gtk.Image)):
+                        ww, hh = w.get_width(), w.get_height()
+                        if (ww, hh) != (34, 34):
+                            non_square.append((w.get_icon_name() or 'image-child', ww, hh, w.get_tooltip_text()))
+                        self.assertTrue(w.get_tooltip_text(), 'icon button missing tooltip')
+                    for child in w:
+                        walk(child)
+
+                walk(page.views[tag])
+                self.assertEqual(non_square, [], 'tab %s non-square icon buttons (allocated size): %s' % (tag, non_square))
+        finally:
+            win.close()
+
+    def test_hidden_wide_toolbar_of_other_panel_does_not_inflate_collab_min_width(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            view.set_visible_child_name('collaboration')
+            collab_min = view.measure_minimum_width()
+            # 模拟 Git 一级页的工具栏（2 档内部切换 + 5 档主切换器，最小宽 > 260px）
+            wide_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            wide_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            wide_toolbar.add_css_class('sidebar-toolbar')
+            wide_toolbar.append(Gtk.Button(label=_('Changes')))
+            wide_toolbar.append(Gtk.Button(label=_('Commits')))
+            for name in ('a', 'b', 'c', 'd', 'e'):
+                wide_toolbar.append(Gtk.Button(label=_('Panel {}'.format(name))))
+            wide_page.append(wide_toolbar)
+            wide_page.toolbar = wide_toolbar
+            view.add_named(wide_page, 'wide_panel')
+
+            view.set_visible_child_name('wide_panel')
+            self.assertGreater(view.measure_minimum_width(), 250)
+            view.set_visible_child_name('collaboration')
+            self.assertEqual(view.measure_minimum_width(), collab_min)
+        finally:
+            win.close()
+
+    def test_apply_history_and_git_status_tolerate_non_dict_response(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            hv = page.history_view
+            # 模拟 api_request 异常返回 bytes：不应抛出 AttributeError，而是走错误提示分支
+            hv._apply_history(b'{"entries": []}', None)
+            self.assertTrue(hv.status_label.get_visible())
+            hv._apply_git_status(b'bad', None)
+            self.assertIn('Unexpected response', hv.git_status_row.get_subtitle() or '')
+            hv._apply_history({'entries': [], 'labels': []}, None)
+            self.assertEqual(hv._entries, [])
+        finally:
+            win.close()
+
+    def test_api_request_json_default_and_raw_bytes(self):
+        from setzer.collab import server as server_mod
+
+        class FakeResp:
+            def __init__(self, payload, status=200):
+                self.payload = payload
+                self.status = status
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+            def read(self):
+                return self.payload
+
+        class FakeOpener:
+            def __init__(self, payload):
+                self.payload = payload
+            def open(self, req, timeout=None):
+                return FakeResp(self.payload)
+
+        with mock.patch.object(server_mod.urllib.request, 'build_opener', return_value=FakeOpener(b'{"entries": [1]}')):
+            data = server_mod.api_request('http://127.0.0.1:9', 'p1', 'GET', '/api/history')
+            self.assertEqual(data, {'entries': [1]})
+        with mock.patch.object(server_mod.urllib.request, 'build_opener', return_value=FakeOpener(b'\x00\x01')):
+            raw = server_mod.api_request('http://127.0.0.1:9', 'p1', 'GET', '/api/history/blob', raw=True)
+            self.assertEqual(raw, b'\x00\x01')
+
+    def test_comment_toolbar_actions_collapsed_into_menu_button(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            from gi.repository import Adw
+            cview = page.comments_view
+            # 与兄弟页一致：过滤用 Adw.ToggleGroup，列表用 boxed-list，卡片是 ListBoxRow
+            self.assertIsInstance(cview.filter_group, Adw.ToggleGroup)
+            self.assertIsInstance(page.ai_view.filter_group, Adw.ToggleGroup)
+            self.assertTrue(cview.filter_group.has_css_class('round'), '互斥过滤组应为胶囊式 ToggleGroup')
+            self.assertTrue(page.ai_view.filter_group.has_css_class('round'))
+            self.assertIn('boxed-list', cview.cards_box.get_css_classes())
+            self.assertIn('boxed-list', page.ai_view.list_box.get_css_classes())
+            self.assertIsInstance(self._make_comment_card(cview), Gtk.ListBoxRow)
+            # Prompt 已从三点菜单移出为独立按钮；三点菜单只保留全选 / 清除选择
+            self.assertIsInstance(cview.prompt_btn, Gtk.Button)
+            self.assertNotIsInstance(cview.prompt_btn, Gtk.MenuButton)
+            self.assertEqual(cview.prompt_btn.get_icon_name(), 'chat-bubble-arrow-symbolic')
+            self.assertEqual((cview.prompt_btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                              cview.prompt_btn.measure(Gtk.Orientation.VERTICAL, -1)[0]), (34, 34))
+            self.assertFalse(cview.prompt_btn.get_sensitive())
+            self.assertIsInstance(cview.more_btn, Gtk.MenuButton)
+            self.assertEqual((cview.more_btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                              cview.more_btn.measure(Gtk.Orientation.VERTICAL, -1)[0]), (34, 34))
+            menu_labels = []
+            model = cview.more_btn.get_menu_model()
+            for i in range(model.get_n_items()):
+                section = model.get_item_link(i, 'section')
+                if section is None:
+                    continue
+                for j in range(section.get_n_items()):
+                    value = section.get_item_attribute_value(j, 'label', GLib.VariantType('s'))
+                    if value is not None:
+                        menu_labels.append(value.get_string())
+            self.assertEqual(menu_labels, ['Select All Shown', 'Clear Selection'])
+            # 选中评论后 Prompt 按钮启用，tooltip 带计数，点击打开弹窗
+            cview.session = SimpleNamespace(
+                state='active', _stopping=False, base_url='http://127.0.0.1:5810',
+                share_url='', comment_threads=[])
+            cview._on_thread_selected('t1', True)
+            self.assertTrue(cview.prompt_btn.get_sensitive())
+            self.assertEqual(cview.prompt_btn.get_tooltip_text(),
+                             'Build Prompt from Selected Comments (1)')
+            with mock.patch.object(cview, 'open_prompt_dialog') as opened:
+                cview.prompt_btn.emit('clicked')
+            opened.assert_called_once()
+            # 评论卡片的解决/重开与回复按钮也是 34×34 纯图标按钮
+            card = self._make_comment_card(cview)
+            for btn in (card.resolve_btn, card.send_btn):
+                self.assertIsNone(btn.get_label())
+                self.assertTrue(btn.get_tooltip_text())
+                self.assertEqual((btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                                  btn.measure(Gtk.Orientation.VERTICAL, -1)[0]), (34, 34))
+        finally:
+            win.close()
+
+    @staticmethod
+    def _make_comment_card(cview):
+        from setzer.workspace.sidebar.collab_page.comments_panel import CommentThreadCard
+        return CommentThreadCard(
+            {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 3, 'resolved': False, 'messages': []},
+            lambda *_: None, lambda *_: None, lambda *_: True, lambda *_: True, lambda *_: None, lambda *_: None)
+
+    def test_comment_card_uses_standard_activatable_row(self):
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView, CommentThreadCard
+        events = []
+        card = CommentThreadCard(
+            {'id': 't1', 'path': 'a.tex', 'line': 10, 'from': 0, 'to': 5, 'quote': 'quote text',
+             'resolved': False, 'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'hello', 'ts': 0}]},
+            lambda t: events.append(('jump', t.get('id'))), lambda tid, r: events.append('resolve'),
+            lambda tid, txt: events.append('reply') or True, lambda *a: True, lambda *a: None, lambda *a: None)
+        # 标题是普通标签而非按钮
+        self.assertIsInstance(card.loc_label, Gtk.Label)
+        self.assertNotIsInstance(card.loc_label, Gtk.Button)
+        # 组件库规范：可激活行带 .activatable 样式类，悬停/按下反馈由 libadwaita
+        # boxed-list 原生规则提供，不再手挂指针光标和捕获手势（内部按钮/输入框由
+        # GtkListBox 原生激活规则排除，不触发整行跳转）。
+        self.assertTrue(card.get_activatable())
+        self.assertTrue(card.has_css_class('activatable'))
+        self.assertIsNone(card.get_cursor())
+        self.assertFalse(any(isinstance(c, Gtk.GestureClick) for c in card.observe_controllers()),
+                         '整行点击应走 GtkListBox 原生 row-activated，不应自挂捕获手势')
+
+        ws = SimpleNamespace(settings=SimpleNamespace(get_value=lambda *a: [], connect=lambda *a: None),
+                             open_documents=[], connect=lambda *a: None)
+        cv = CollabCommentsView(ws)
+        box_win = Gtk.Window()
+        box_win.set_default_size(360, 500)
+        box_win.set_child(cv)
+        box_win.present()
+        try:
+            cv.cards_box.append(card)
+            cv.cards_box.emit('row-activated', card)
+            self.assertEqual(events, [('jump', 't1')])
+        finally:
+            box_win.close()
+
+    def test_dropdown_menus_use_hamburger_component_not_context_menu(self):
+        from setzer.workspace.sidebar.collab_page.panel_helpers import make_menu_button, build_action_menu
+        btn = make_menu_button('Test Menu')
+        build_action_menu(btn, 'test-menu', [
+            [('Open Something', 'open', 'tag-symbolic')],
+            [('Delete Something', 'delete', 'user-trash-symbolic')],
+        ])
+        pop = btn.get_popover()
+        # 与汉堡菜单一致：Gtk.MenuButton 自动生成的 Gtk.PopoverMenu，.menu 样式、保留箭头
+        self.assertIsInstance(pop, Gtk.PopoverMenu)
+        self.assertIs(btn.get_popover(), pop)
+        self.assertIn('menu', pop.get_css_classes())
+        self.assertTrue(pop.get_has_arrow(), '三点下拉菜单应与汉堡菜单一样保留指向箭头，而不是右键菜单的无箭头样式')
+        # 与右键菜单区分：不设 288 最小宽、不设 halign=START 光标定位
+        self.assertEqual(pop.get_size_request()[0], -1)
+        # 菜单项与汉堡菜单一致为纯文字 Gio.MenuItem（不带 icon 前缀属性）
+        model = btn.get_menu_model()
+        self.assertEqual(model.get_n_items(), 2)
+        # 通过遍历 GMenuModel 属性检查 icon 属性不存在
+        submodel = model.get_item_link(0, 'section')
+        icon_val = submodel.get_item_attribute_value(0, 'icon', GLib.VariantType('s'))
+        self.assertIsNone(icon_val, '下拉菜单项不应带前缀 icon（与汉堡菜单一致）')
+        label_val = submodel.get_item_attribute_value(0, 'label', GLib.VariantType('s'))
+        self.assertEqual(label_val.get_string(), 'Open Something')
+
+    def test_history_timeline_row_activation_opens_diff_window_for_groups_and_labels(self):
+        from types import SimpleNamespace
+        from setzer.workspace.sidebar.collab_page.history_panel import CollabHistoryView
+        ws = SimpleNamespace(settings=SimpleNamespace(get_value=lambda *a: [], connect=lambda *a: None),
+                             open_documents=[], connect=lambda *a: None)
+        hv = CollabHistoryView(ws)
+        presented = []
+
+        def fake_present(group, item):
+            from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
+            files = []
+            for path in group['files']:
+                _b, _l, _op, fhash = group_file_versions(hv._entries, group, path)
+                files.append((path, 'old\n', f'new {fhash}\n'))
+            win = DiffWindow(files[0][0], files[0][1], files[0][2])
+            win.set_files(files, heading=hv._item_heading(item))
+            presented.append(win)
+            win.present()
+
+        hv._present_diff_window_for_group = fake_present
+        win_root = Gtk.Window()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.set_size_request(340, 600)
+        box.append(hv)
+        win_root.set_child(box)
+        try:
+            win_root.present()
+            entries = [
+                {'id': 1, 'path': 'a.tex', 'ts': 1000, 'op': 'edit', 'hash': 'h1', 'authors': ['A']},
+                {'id': 2, 'path': 'b.tex', 'ts': 2000, 'op': 'add', 'hash': 'h2b', 'authors': ['A']},
+            ]
+            labels = [{'message': 'v1', 'commit': 'abc12345', 'author': 'A', 'historyId': 2, 'ts': 2000}]
+            hv._entries = entries
+            hv._labels = labels
+            hv._items = build_timeline(entries, labels)
+            hv._render_timeline()
+
+            group_row = next(r for r in hv.list if r._collab_item['kind'] == 'group')
+            hv.list.emit('row-activated', group_row)
+            # 点击后打开独立 DiffWindow，侧栏仍停留在列表页
+            self.assertEqual(hv.history_stack.get_visible_child_name(), 'timeline')
+            self.assertEqual(len(presented), 1)
+            self.assertTrue(presented[0].is_visible())
+            self.assertTrue(hasattr(presented[0], '_file_dropdown'))
+            # 切换到第二个文件时并排窗口内容更新且标题保留标签/分组上下文
+            presented[0]._file_dropdown.set_selected(1)
+            self.assertIn('b.tex', presented[0].get_title())
+            self.assertEqual(presented[0].new_column.buffer.get_text(
+                presented[0].new_column.buffer.get_start_iter(),
+                presented[0].new_column.buffer.get_end_iter(), False).strip(), 'new h2b')
+            presented[0].close()
+
+            label_row = next(r for r in hv.list if r._collab_item['kind'] == 'label')
+            label_row.activate()
+            self.assertEqual(len(presented), 2)
+            self.assertTrue(presented[1].is_visible())
+            self.assertIn('v1', presented[1].get_title())
+            presented[1].close()
+
+            # 单文件 DiffWindow（如 Git 页）不显示文件切换下拉框
+            from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
+            single = DiffWindow('only.tex', 'a', 'b')
+            single.set_files([('only.tex', 'a', 'b')], heading='Changes')
+            try:
+                self.assertFalse(hasattr(single, '_file_dropdown'))
+                self.assertIn('Changes — only.tex', single.get_title())
+            finally:
+                single.close()
+        finally:
+            win_root.close()
+
+    def test_history_timeline_listbox_edges_align_with_toolbar(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            win.set_default_size(360, 800)
+            page.show_tab('history')
+            hv = page.history_view
+            hv.outer_stack.set_visible_child_name('history')
+            hv.history_stack.set_visible_child_name('timeline')
+            hv._items = [{'kind': 'group', 'first': {'id': 1, 'ts': 1700000000000},
+                          'last': {'id': 2, 'ts': 1700000060000}, 'files': ['a.tex'],
+                          'authors': ['Alice'], 'entries': []}]
+            hv._render_timeline()
+            ctx = GLib.MainContext.default()
+            deadline = time.time() + 0.1
+            while time.time() < deadline:
+                while ctx.pending():
+                    ctx.iteration(False)
+                time.sleep(0.005)
+            _ok, lb_bounds = hv.list.compute_bounds(win)
+            label_bar = hv.label_entry.get_parent()
+            _ok, bar_bounds = label_bar.compute_bounds(win)
+            self.assertAlmostEqual(lb_bounds.origin.x, bar_bounds.origin.x, delta=0.5,
+                                   msg='listbox left edge must align with 10px toolbar edge')
+            self.assertAlmostEqual(
+                lb_bounds.origin.x + lb_bounds.size.width,
+                bar_bounds.origin.x + bar_bounds.size.width, delta=0.5,
+                msg='listbox right edge must align with 10px toolbar edge')
+            self.assertAlmostEqual(lb_bounds.origin.x, 10.0, delta=0.5)
+        finally:
+            win.close()
+
+    def test_filter_row_to_list_vertical_gap_is_6px(self):
+        from types import SimpleNamespace
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView, CommentThreadCard
+        ws = SimpleNamespace(settings=SimpleNamespace(get_value=lambda *a: [], connect=lambda *a: None), open_documents=[], connect=lambda *a: None)
+        cv = CollabCommentsView(ws)
+        box_win = Gtk.Window()
+        box_win.set_default_size(360, 800)
+        box_win.set_child(cv)
+        box_win.present()
+        try:
+            c = CommentThreadCard(
+                {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 1, 'resolved': False, 'messages': []},
+                lambda *_: None, lambda *_: None, lambda *_: True, lambda *_: True, lambda *_: None, lambda *_: None)
+            cv.cards_box.append(c)
+            cv.cards_scroller.set_visible(True)
+            cv.empty_status.set_visible(False)
+            ctx = GLib.MainContext.default()
+            deadline = time.time() + 0.1
+            while time.time() < deadline:
+                while ctx.pending():
+                    ctx.iteration(False)
+                time.sleep(0.005)
+            _ok, row_bounds = cv.filter_group.get_parent().compute_bounds(box_win)
+            _ok, lb_bounds = cv.cards_box.compute_bounds(box_win)
+            gap = lb_bounds.origin.y - (row_bounds.origin.y + row_bounds.size.height)
+            self.assertAlmostEqual(gap, 6.0, delta=0.5)
+        finally:
+            box_win.close()
+
+
+if __name__ == '__main__':
+    unittest.main()

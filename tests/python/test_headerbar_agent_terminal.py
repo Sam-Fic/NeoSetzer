@@ -61,6 +61,8 @@ def make_headerbar(sidebar_open, entries=()):
     # 第 4 个侧栏页布尔：不显式置 False 的话，MagicMock 会自动生成一个
     # 恒真的 Mock 属性，让 headerbar 的 sidebar_open 判断恒为 True。
     workspace.show_git = False
+    # 第 5 个侧栏页布尔（Collaboration）：同理必须显式置 False。
+    workspace.show_collab = False
     # 同理，批注条目必须显式给空列表：否则 MagicMock 的返回值既真值又不可
     # 迭代，两条落点用例会掉进发送分支、在 len() 上炸。
     workspace.get_annotation_entries.return_value = list(entries)

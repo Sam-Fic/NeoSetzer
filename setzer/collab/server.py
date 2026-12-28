@@ -46,6 +46,11 @@ TAILSCALE_NETWORK = ipaddress.IPv4Network('100.64.0.0/10')
 class TexwerkError(Exception):
     '''启动或探测 TeXWerk 服务端失败。'''
 
+    def __init__(self, message, status=None, payload=None):
+        super().__init__(message)
+        self.status = status
+        self.payload = payload
+
 
 def default_user_name():
     try:
@@ -481,8 +486,11 @@ def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
 
 
 def api_request(base_url, project_id, method, api_path, user_name=None,
-                query=None, body=None, timeout=20, token=None):
-    '''对 TeXWerk HTTP API 发请求；body 为 dict 时按 JSON 编码并解析响应 JSON。'''
+                query=None, body=None, timeout=20, token=None, raw=False):
+    '''对 TeXWerk HTTP API 发请求；body 为 dict 时按 JSON 编码并解析响应 JSON。
+
+    ``raw=True`` 时返回响应字节（供 /api/history/blob、/api/zip 等非 JSON 接口使用）。
+    '''
     params = {'project': project_id}
     if user_name:
         params['name'] = user_name
@@ -504,21 +512,27 @@ def api_request(base_url, project_id, method, api_path, user_name=None,
         # 本地/局域网直连请求不走用户 shell 的 http_proxy（避免 Clash 等代理拦截内网请求）。
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(req, timeout=timeout) as resp:
-            raw = resp.read()
+            raw_bytes = resp.read()
             status = resp.status
     except urllib.error.HTTPError as error:
-        detail = ''
+        raw_detail = b''
         try:
-            detail = error.read().decode('utf-8', errors='replace')[:300]
+            raw_detail = error.read()
+            detail = raw_detail.decode('utf-8', errors='replace')[:300]
         except Exception:
-            pass
-        raise TexwerkError(f'http_{error.code}:{detail}') from error
-    if not raw:
-        return None
+            detail = ''
+        payload = None
+        try:
+            payload = json.loads(raw_detail.decode('utf-8'))
+        except (ValueError, TypeError, UnicodeDecodeError):
+            payload = None
+        raise TexwerkError(f'http_{error.code}:{detail}', status=error.code, payload=payload) from error
+    if raw:
+        return raw_bytes
     try:
-        return json.loads(raw.decode('utf-8'))
+        return json.loads(raw_bytes.decode('utf-8'))
     except (ValueError, UnicodeDecodeError):
-        return raw if status != 200 else None
+        return raw_bytes if status != 200 else None
 
 
 def project_web_url(base_url, project_id, file_path=None, user_name=None):

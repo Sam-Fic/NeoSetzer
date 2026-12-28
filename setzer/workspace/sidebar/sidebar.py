@@ -44,11 +44,13 @@ class Sidebar(object):
         self.create_symbols_page()
         self.create_ai_page()
         self.create_git_page()
+        self.create_collab_page()
 
         self.view.add_named(self.document_structure_page, 'document_structure')
         self.view.add_named(self.symbols_page.view, 'symbols')
         self.view.add_named(self.git_page, 'git')
         self.view.add_named(self.ai_page.view, 'ai_agent')
+        self.view.add_named(self.collab_page, 'collaboration')
 
         # 各页工具栏各有一个面板切换器（图标档 + 当前档高亮），登记到 view
         # 由它统一同步；点击后把选中面板写回 workspace（供隐藏侧栏后恢复）。
@@ -56,10 +58,12 @@ class Sidebar(object):
         self.view.register_switch_group('symbols', self.symbols_page.view.switch_group)
         self.view.register_switch_group('git', self.git_page.switch_group)
         self.view.register_switch_group('ai_agent', self.ai_page.view.switch_group)
+        self.view.register_switch_group('collaboration', self.collab_page.switch_group)
         for group in (self.document_structure_page.switch_group,
                       self.symbols_page.view.switch_group,
                       self.git_page.switch_group,
-                      self.ai_page.view.switch_group):
+                      self.ai_page.view.switch_group,
+                      self.collab_page.switch_group):
             group.connect('notify::active', self.on_panel_switch_changed)
 
         # 一次性连接：原先这三行写在 on_switch_button_clicked() 里，每次点击都会
@@ -124,7 +128,10 @@ class Sidebar(object):
         self.document_stats_section.set_active(active)
         # Git 页可见性：切回该页时主动刷新一次，覆盖离开期间工作区里的
         # 外部改动（没有定时器轮询，只在可见性翻转时触发）。
-        self.git_section.set_active(stack.get_visible_child() is self.git_page)
+        git_active = stack.get_visible_child() is self.git_page
+        self.git_section.set_active(git_active)
+        collab_active = stack.get_visible_child() is self.collab_page
+        self.collab_page.set_active(collab_active)
 
     def on_document_changed(self, data_provider, document=None):
         # Observable 的 parameter 为 None 时只回调 self，最后一个文档关闭
@@ -172,5 +179,9 @@ class Sidebar(object):
         document_structure_page 同样直接作为 stack 子页。'''
         self.git_section = git_section.GitSection(self.workspace)
         self.git_page = git_page_viewgtk.GitPageView(self.git_section.view)
+
+    def create_collab_page(self):
+        from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
+        self.collab_page = CollabPage(self.workspace)
 
 

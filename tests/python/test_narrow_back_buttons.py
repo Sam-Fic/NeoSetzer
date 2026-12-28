@@ -264,7 +264,7 @@ class TestNarrowDrawerExits(unittest.TestCase):
         self.assertNotIn('show_help', workspace)
         for item in ('show_preview', 'show_symbols',
                      'show_document_structure', 'show_ai_agent', 'show_git',
-                     'sidebar_page'):
+                     'show_collab', 'sidebar_page'):
             self.assertIn("_persist_pane_state('%s'" % item, workspace)
             self.assertNotIn(
                 "settings.set_value('window_state', '%s'" % item, workspace)
@@ -291,6 +291,7 @@ class TestLeftDrawerStateMachine(unittest.TestCase):
             self.show_document_structure = False
             self.show_ai_agent = False
             self.show_git = False
+            self.show_collab = False
             self.show_preview = True
             self.sidebar_calls = []
             self._document = type(
@@ -305,6 +306,7 @@ class TestLeftDrawerStateMachine(unittest.TestCase):
             self.show_document_structure = False
             self.show_ai_agent = False
             self.show_git = False
+            self.show_collab = False
 
         def is_preview_presentation(self):
             return False

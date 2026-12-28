@@ -494,6 +494,51 @@ class DiffWindow(Adw.Window):
 
         _open_windows.add(self)
 
+    def set_files(self, files, heading=None):
+        """可选多文件切换：``files`` 为 ``[(path, old_text, new_text), ...]``。
+
+        多于 1 个文件时在标题栏右侧放文件下拉框，切换时原地重载并排 diff
+        内容并同步标题；``heading`` 非空时作为标题前缀保留上下文。
+        单文件或空列表不显示下拉框（Git 页默认行为不变）。
+        """
+        self._file_entries = list(files or [])
+        self._diff_heading = heading
+        if heading and self._file_entries:
+            first_path = self._file_entries[0][0]
+            title = '{} — {}'.format(heading, os.path.basename(first_path))
+            self.set_title(title)
+            self.window_title.set_title(title)
+            self.window_title.set_tooltip_text('{} ({})'.format(first_path, heading))
+        if len(self._file_entries) <= 1:
+            return
+        store = Gtk.StringList()
+        for path, _old, _new in self._file_entries:
+            store.append(path)
+        self._file_dropdown = Gtk.DropDown(model=store)
+        self._file_dropdown.set_tooltip_text(_('Select changed file'))
+        self.headerbar.pack_end(self._file_dropdown)
+        self._file_dropdown.connect('notify::selected', self._on_file_selected)
+
+    def _on_file_selected(self, dropdown, _pspec):
+        index = dropdown.get_selected()
+        if index < 0 or index >= len(getattr(self, '_file_entries', [])):
+            return
+        path, old_text, new_text = self._file_entries[index]
+        title = '{} — {}'.format(self._diff_heading, os.path.basename(path)) if getattr(self, '_diff_heading', None) else os.path.basename(path)
+        self.set_title(title)
+        self.window_title.set_title(title)
+        self.window_title.set_subtitle(path)
+        self.window_title.set_tooltip_text(path)
+        rows = align_lines(old_text, new_text)
+        if len(rows) > MAX_DIFF_LINES:
+            rows = rows[:MAX_DIFF_LINES]
+        self.old_column = _DiffColumn(rows, 'old', self._settings)
+        self.new_column = _DiffColumn(rows, 'new', self._settings)
+        self.paned.set_start_child(self.old_column.overlay)
+        self.paned.set_end_child(self.new_column.overlay)
+        self.paned.set_position(480)
+        self._sync_scrolling(self.old_column.scrolled, self.new_column.scrolled)
+
     def _build_columns(self, rows):
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.card.add_css_class('diff-card')

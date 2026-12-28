@@ -204,6 +204,7 @@ class Actions(object):
         # _update_actions_now 按文档与偏好同步（与侧栏切换器档位的显示一致）。
         self.add_action('toggle-ai-panel', self.toggle_ai_panel)
         self.add_action('toggle-git-panel', self.toggle_git_panel)
+        self.add_action('toggle-collab-panel', self.toggle_collab_panel)
         # Git 面板刷新：分支行刷新按钮、命令面板与可配置快捷键共用
         # （git_refresh 默认不占键位，用户在偏好设置里自行绑定）。
         self.add_action('git-refresh', self.refresh_git_panel)
@@ -643,6 +644,7 @@ class Actions(object):
             'toggle-build-log': can_build,
             'toggle-ai-panel': can_build and is_ai_agent_enabled(self.settings),
             'toggle-git-panel': git_panel_enabled,
+            'toggle-collab-panel': True,
             'git-refresh': git_panel_enabled,
         }
         for view_action_name, view_action_enabled in view_toggle_states.items():
@@ -1434,6 +1436,13 @@ Start writing here.
             self.workspace.set_show_sidebar(False)
         else:
             self.workspace.set_show_git(True)
+
+    def toggle_collab_panel(self, action=None, parameter=''):
+        '''命令面板的「Collaboration」：已在协作页则收起侧栏，否则切到该页。'''
+        if getattr(self.workspace, 'show_collab', False):
+            self.workspace.set_show_sidebar(False)
+        else:
+            self.workspace.set_show_collab(True)
 
     def refresh_git_panel(self, action=None, parameter=None):
         '''刷新 Git 面板状态（分支行刷新按钮、命令面板、快捷键共用）。'''
@@ -3896,7 +3905,7 @@ Start writing here.
         self.workspace.open_help_window(self.TYPST_HELP_PAGE)
 
     def show_collab_discuss(self, action=None, parameter=None):
-        self.workspace.open_collab_discuss_window()
+        self.workspace.open_collab_discuss_window('comments')
 
     def share_project(self, action=None, parameter=None):
         active = self.workspace.get_active_document()

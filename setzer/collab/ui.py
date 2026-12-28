@@ -92,6 +92,11 @@ class CollabShareDialog(DialogView):
         self.topbox.append(scrolled_window)
 
 
+def _collab_api_base(session):
+    return (getattr(session, 'base_url', None)
+            or (getattr(session, 'share_url', '') or '').split('?', 1)[0].rstrip('/'))
+
+
 class CollabHeaderController(object):
 
     def __init__(self, workspace, headerbar_view):
@@ -192,7 +197,7 @@ class CollabHeaderController(object):
         self.open_dialog()
 
     def open_dialog(self):
-        '''居中弹出共享对话框（已打开时再次点击顶栏按钮把对话框提到前台）。'''
+        '''居中弹出原来的 Live Collaboration 独立共享窗口（Start Sharing 等配置保留在弹窗中）。'''
         self._probe_texwerk_async(force=True)
         self._rebuild_if_needed(force=True)
         self._update_dynamic_labels()
