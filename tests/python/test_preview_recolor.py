@@ -22,10 +22,16 @@ from gi.repository import Gdk
 
 from setzer.document.preview.preview_page_renderer import PreviewPageRenderer
 
-DARK = (Gdk.RGBA(red=1, green=1, blue=1, alpha=1),
-        Gdk.RGBA(red=30 / 255, green=30 / 255, blue=30 / 255, alpha=1))
-LIGHT = (Gdk.RGBA(red=0, green=0, blue=0, alpha=0.8),
-         Gdk.RGBA(red=1, green=1, blue=1, alpha=1))
+
+def _rgba(red, green, blue, alpha=1):
+    # Older PyGObject versions ignore the arguments of Gdk.RGBA().
+    color = Gdk.RGBA()
+    color.red, color.green, color.blue, color.alpha = red, green, blue, alpha
+    return color
+
+
+DARK = (_rgba(1, 1, 1), _rgba(30 / 255, 30 / 255, 30 / 255))
+LIGHT = (_rgba(0, 0, 0, 0.8), _rgba(1, 1, 1))
 
 
 def _recolor(rgb, colors=DARK):
