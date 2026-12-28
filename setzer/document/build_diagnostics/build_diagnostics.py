@@ -15,9 +15,51 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import re
+
 from gi.repository import Gdk
 
 from setzer.helpers.observable import Observable
+
+
+# "Citation `key' on page 1 undefined ..." (LaTeX, natbib and biblatex).
+_CITATION_REGEX = re.compile(r"Citation [`'](.+?)' .*undefined")
+
+_BRACES_REGEX = re.compile(r'\{([^{}]*)\}')
+
+# Commands whose argument can have the same name as a citation key.
+_NOT_CITATION_REGEX = re.compile(r'\\(?:label|[A-Za-z]*ref|begin|end)\*?\Z')
+
+# LaTeX reports the line where a paragraph or argument ends, so the key can be
+# some lines above the reported one.
+_CITATION_LOOKBACK_LINES = 20
+
+
+def get_undefined_citation(message):
+    '''Return the key in an undefined citation warning, or None.'''
+    match = _CITATION_REGEX.match(message)
+    return match.group(1) if match else None
+
+
+def find_citation_key(text, key, line_start):
+    '''Return the (start, end) of the uses of ``key`` in ``text``.
+
+    Only keys in braces count, as in a citation command. ``line_start`` is where
+    the reported line begins. Without a match there, the closest one above it
+    is returned.
+    '''
+    spans = list()
+    for group in _BRACES_REGEX.finditer(text):
+        if _NOT_CITATION_REGEX.search(text, 0, group.start()):
+            continue
+        position = group.start(1)
+        for part in group.group(1).split(','):
+            if part.strip() == key:
+                start = position + part.index(key)
+                spans.append((start, start + len(key), group.end()))
+            position += len(part) + 1
+    on_line = [span for span in spans if span[2] > line_start]
+    return [(start, end) for start, end, _end in on_line or spans[-1:]]
 
 
 class BuildDiagnostics(Observable):
@@ -109,9 +151,45 @@ class BuildDiagnostics(Observable):
         buf.remove_tag(self.error_tag, start, end)
         buf.remove_tag(self.warning_tag, start, end)
         for line_number in self.warning_lines:
-            self._tag_line(buf, line_number, self.warning_tag)
+            if not self._tag_undefined_citations(buf, line_number):
+                self._tag_line(buf, line_number, self.warning_tag)
         for line_number in self.error_lines:
             self._tag_line(buf, line_number, self.error_tag)
+
+    def _tag_undefined_citations(self, buf, line_number):
+        '''Mark only the missing keys, if that is all the line warns about.
+
+        Returns False when the whole line should be marked instead.
+        '''
+        ranges = list()
+        for message in self.warning_messages[line_number]:
+            key = get_undefined_citation(message)
+            found = self._find_key_near_line(buf, line_number, key) if key else None
+            if not found:
+                return False
+            ranges.extend(found)
+        for start, end in ranges:
+            buf.apply_tag(self.warning_tag, start, end)
+        return True
+
+    def _find_key_near_line(self, buf, line_number, key):
+        line_index = line_number - 1
+        if line_index < 0 or line_index >= buf.get_line_count():
+            return None
+        _found, line_start = buf.get_iter_at_line(line_index)
+        _found, start = buf.get_iter_at_line(
+            max(0, line_index - _CITATION_LOOKBACK_LINES))
+        end = line_start.copy()
+        if not end.ends_line():
+            end.forward_to_line_end()
+        # get_slice() keeps a character for embedded widgets, so the offsets
+        # match the buffer.
+        offset = start.get_offset()
+        spans = find_citation_key(buf.get_slice(start, end, True), key,
+                                  line_start.get_offset() - offset)
+        return [(buf.get_iter_at_offset(offset + first),
+                 buf.get_iter_at_offset(offset + last))
+                for first, last in spans]
 
     def _tag_line(self, buf, line_number, tag):
         line_index = line_number - 1
