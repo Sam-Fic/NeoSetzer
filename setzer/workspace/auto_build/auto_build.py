@@ -95,7 +95,10 @@ class AutoBuild(object):
         判定走 build_system.is_phitex_live_build（带 1s 缓存），不在每次按键
         重复读全文与项目配置。
         '''
-        if document.build_system.is_phitex_live_build():
+        # Inactive tabs of a restored session get their build_system when they
+        # are first activated. Until then only the user's settings apply.
+        build_system = getattr(document, 'build_system', None)
+        if build_system is not None and build_system.is_phitex_live_build():
             return True, self.PHITEX_DELAY_MS
         enabled = DocumentSettings.get_effective_value(document, self.settings, 'auto_build')
         delay = DocumentSettings.get_effective_value(document, self.settings, 'auto_build_delay')
@@ -163,6 +166,11 @@ class AutoBuild(object):
             except Exception:
                 # 基线只是审阅的增强：任何失败都不该挡住构建调度。
                 pass
+        # Every open file can be reloaded, but only LaTeX and Typst documents
+        # can be built. Editing a .bib does not start a build either
+        # (see on_new_document), so a reload must not.
+        if not document.is_buildable_document():
+            return
         auto_build, delay_ms = self._auto_build_values(document)
         if not auto_build:
             return
@@ -232,6 +240,10 @@ class AutoBuild(object):
             accepts_source = False
         target = resolver(document) if accepts_source else resolver()
         if target == None:
+            return False
+        # A restored tab that was reloaded in the background but never opened
+        # has no build_system and no preview to refresh.
+        if getattr(target, 'build_system', None) is None:
             return False
 
         # 先排掉"僵尸构建态"：build_state 说正在构建、却没有任何 active_query

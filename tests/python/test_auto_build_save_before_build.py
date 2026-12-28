@@ -190,6 +190,23 @@ class SaveBeforeBuildTest(unittest.TestCase):
         self.assertEqual(root.save_calls, 1)
         self.assertEqual(root.build_system.build_calls, [child])
 
+    def test_reloaded_chapter_without_build_system_builds_the_root(self):
+        # Restored tabs have no build_system until they are first activated.
+        child = FakeDocument(modified=False)
+        del child.build_system
+        root = FakeDocument(modified=False)
+        holder = Holder(FakeWorkspace(root, [child, root], active=root))
+        self.on_timer(holder, child)
+        self.assertEqual(root.build_system.build_calls, [child])
+
+    def test_target_without_build_system_is_skipped(self):
+        document = FakeDocument(modified=False)
+        del document.build_system
+        holder = Holder(FakeWorkspace(document, [document]))
+        self.assertFalse(self.on_timer(holder, document))
+        self.assertEqual(document.save_calls, 0)
+        self.assertEqual(holder.scheduled, [])
+
     def test_open_dependencies_are_saved_too(self):
         '''已打开且脏的 \\input / .bib 不能被自动构建漏掉。'''
         document = FakeDocument(modified=False)
