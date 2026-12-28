@@ -148,7 +148,7 @@ def _style_square_icon_widget(btn, tooltip):
     a11y.label_widget(btn, tooltip)
 
 
-def make_menu_button(tooltip, icon_name='view-more-horizontal-symbolic'):
+def make_menu_button(tooltip, icon_name='view-more-symbolic'):
     """标准 34×34 flat 下拉菜单按钮：组件与样式与主窗口汉堡菜单完全一致。
 
     直接使用 Gtk.MenuButton 自带的原生 Gtk.PopoverMenu（button.get_popover()）
