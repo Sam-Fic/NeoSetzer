@@ -798,7 +798,14 @@ class CollabHeaderController(object):
             except Exception:
                 editor_visible = True
         filename = doc.get_filename() if (doc is not None and hasattr(doc, 'get_filename')) else None
-        in_root = is_path_in_root(filename, getattr(session, 'root_dir', None)) if active_session else False
+        if active_session:
+            in_scope = getattr(session, 'is_filename_in_shared_scope', None)
+            if callable(in_scope):
+                in_root = bool(in_scope(filename))
+            else:
+                in_root = is_path_in_root(filename, getattr(session, 'root_dir', None))
+        else:
+            in_root = False
 
         if not (active_session and doc is not None and in_root and overlay is not None
                 and editor_visible and not is_presentation):

@@ -507,7 +507,11 @@ class HostBuildCoordinator(object):
         self.flushing = True
         self._queued_auto = bool(is_auto)
         # 把本机尚未发出的 buffer 增量先发给 sidecar，保证 persistAll 落盘最新。
-        for binding in list(getattr(session, 'bindings', {}).values()):
+        if hasattr(session, 'iter_bindings'):
+            bindings_to_flush = list(session.iter_bindings())
+        else:
+            bindings_to_flush = list(getattr(session, 'bindings', {}).values())
+        for binding in bindings_to_flush:
             try:
                 session.flush_document(binding.document)
             except Exception:
@@ -525,16 +529,21 @@ class HostBuildCoordinator(object):
             'flushed': False,
         }
         self._pending_flush = pf
-        if target_pid == session.project_id:
-            if session.bridge is None:
-                self.flushing = False
-                self._pending_flush = None
-                return False
+        target_bridge = None
+        if hasattr(session, 'get_project_bridge'):
+            target_bridge = session.get_project_bridge(target_pid)
+        elif target_pid == session.project_id:
+            target_bridge = session.bridge
+        if target_bridge is not None:
             self._barrier_seq += 1
             barrier_id = self._barrier_seq
             pf['barrier_id'] = barrier_id
-            session.bridge.send({'cmd': 'flush_barrier', 'id': barrier_id})
+            target_bridge.send({'cmd': 'flush_barrier', 'id': barrier_id})
             self._barrier_timeout = GLib.timeout_add(2000, self._on_barrier_timeout, barrier_id)
+        elif target_pid == session.project_id:
+            self.flushing = False
+            self._pending_flush = None
+            return False
         else:
             pf['flushed'] = True
             self._flush_and_run_on_server(pf)
@@ -612,14 +621,15 @@ class HostBuildCoordinator(object):
 
     # ---------- 编译请求与 auto_build 触发 ----------
 
-    def handle_server_event(self, event):
+    def handle_server_event(self, event, project_id=None):
         etype = event.get('t')
         if etype == 'compile_request':
-            self.handle_remote_compile_request(self.session.project_id, event)
+            self.handle_remote_compile_request(project_id or self.session.project_id, event)
         elif etype == 'host_control':
             control = event.get('control') or {}
             # 本地设置为主；服务端回显仅用于记录。
-            self.session.remote_host_control = control
+            if project_id is None or project_id == self.session.project_id:
+                self.session.remote_host_control = control
 
     def handle_remote_compile_request(self, project_id, event):
         '''统一的网页编译请求入口（sidecar WS 或 agent_bridge 回调）。
@@ -688,12 +698,17 @@ class HostBuildCoordinator(object):
             self._auto_build_timeout = None
         delay_ms = int(max(0.3, delay) * 1000)
         gen = self._gen
-        self._auto_build_timeout = GLib.timeout_add(delay_ms, self._auto_build_fire, gen)
+        auto_pid = None
+        get_pid = getattr(session, 'get_project_id_for_filename', None)
+        if callable(get_pid):
+            auto_pid = get_pid(getattr(document, 'filename', None))
+        self._auto_build_timeout = GLib.timeout_add(
+            delay_ms, self._auto_build_fire, gen, auto_pid)
 
-    def _auto_build_fire(self, gen):
+    def _auto_build_fire(self, gen, project_id=None):
         self._auto_build_timeout = None
         if gen == self._gen and not self.session._stopping:
-            self.request_compile(is_auto=True)
+            self.request_compile(is_auto=True, project_id=project_id)
         return False
 
     # ---------- 落盘屏障与构建启动 ----------

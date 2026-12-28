@@ -271,13 +271,21 @@ class CursorOverlayManager(object):
 
     def update(self, managed_docs, peers):
         active_docs = set()
-        for doc, rel_path in managed_docs.items():
-            if doc is None or rel_path is None:
+        for doc, rel_info in managed_docs.items():
+            if doc is None or rel_info is None:
+                continue
+            project_id = None
+            if isinstance(rel_info, tuple):
+                project_id, rel_path = rel_info
+            else:
+                rel_path = rel_info
+            if rel_path is None:
                 continue
             active_docs.add(doc)
             doc_peers = [
                 p for p in peers
                 if p.get('file') == rel_path and p.get('head') is not None
+                and (project_id is None or p.get('_project_id') == project_id)
             ]
             overlay = self.overlays.get(doc)
             if not doc_peers:

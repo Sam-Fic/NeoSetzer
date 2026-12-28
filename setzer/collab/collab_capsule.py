@@ -168,7 +168,14 @@ def jump_to_peer(workspace, session, target_key):
     if not peer or not peer.get('file'):
         return False
     rel = peer['file']
-    abs_path = resolve_peer_abs_path(getattr(session, 'root_dir', None), rel)
+    root_dir = getattr(session, 'root_dir', None)
+    peer_pid = peer.get('_project_id')
+    if peer_pid and peer_pid != getattr(session, 'project_id', None):
+        for pid, path in (getattr(session, 'shared_projects', None) or []):
+            if pid == peer_pid and path:
+                root_dir = path
+                break
+    abs_path = resolve_peer_abs_path(root_dir, rel)
     if abs_path is None or not os.path.isfile(abs_path):
         toast.show(_('File not found: {path}').format(path=rel), timeout=4)
         return False
@@ -197,7 +204,12 @@ def jump_to_peer(workspace, session, target_key):
     if sw is not None and hasattr(sw, 'set_kinetic_scrolling'):
         sw.set_kinetic_scrolling(False)
     try:
-        view.scroll_to_iter(it, 0.0, True, 0.5, 0.5)
+        # 落点居中统一走 scroll_to_mark 对齐路径（xalign/y-align 0.5），
+        # 而不是 scroll_to_iter(0,0)——后者把落点顶到视口左上角。
+        if hasattr(doc, 'scroll_range_to_center_by_mark'):
+            doc.scroll_range_to_center_by_mark(it, it)
+        else:
+            view.scroll_to_iter(it, 0.0, True, 0.5, 0.5)
     finally:
         if sw is not None and hasattr(sw, 'set_kinetic_scrolling'):
             sw.set_kinetic_scrolling(True)

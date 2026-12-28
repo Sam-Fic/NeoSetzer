@@ -142,11 +142,25 @@ def collect_shared_project_dirs(workspace, primary_root_dir, primary_project_id=
     return result
 
 
+class _ProjectChannel(object):
+    '''非主共享项目的独立 sidecar 连接与文档绑定表；文本同步与主项目一致。'''
+
+    def __init__(self, project_id, root_dir):
+        self.project_id = project_id
+        self.root_dir = os.path.realpath(os.path.expanduser(root_dir))
+        self.bridge = None
+        self.bindings = {}
+        self.synced = False
+        self.peers = []
+        self.presence_active = False
+
+
 class _DocBinding(object):
 
-    def __init__(self, document, rel_path):
+    def __init__(self, document, rel_path, channel=None):
         self.document = document
         self.rel_path = rel_path
+        self.channel = channel      # None = primary project
         self.attached = False
         self.uploading = False
         self.shadow_text = ''
@@ -169,6 +183,7 @@ class CollabSession(object):
         self.project_id = clean_project_id(
             project_id or os.path.basename(self.root_dir.rstrip(os.sep)) or 'project')
         self.shared_projects = []
+        self._extra_channels = {}   # project_id -> _ProjectChannel
         self.state = 'idle'          # idle / starting / connecting / active / stopping / stopped / error
         self.state_detail = ''
         self.share_url = None
@@ -179,7 +194,10 @@ class CollabSession(object):
         self._agent_chat_target = None  # (AgentSession, root_dir) 接收 Chat @agent 转发
         self._agent_chat_seen_ids = set()
         self.bindings = {}           # rel_path -> _DocBinding
-        self.peers = []              # 远端 awareness 列表（不含自己）
+        self._filename_watchers = []  # [(document, callback)] 监听另存为/首次保存
+        self.peers = []              # 远端 awareness 列表（不含自己，跨所有共享项目）
+        self._primary_peers = []
+        self._primary_presence_active = False
         self.open_comment_count = 0
         self.comment_threads = []      # 由 sidecar discuss 快照实时更新（码点偏移）
         self.comment_prompt_presets = []  # Y.Doc commentPrompts 映射快照
@@ -264,6 +282,11 @@ class CollabSession(object):
         self.shared_projects = shared_projects
         extra_projects = [(pid, path) for pid, path in shared_projects
                           if os.path.realpath(path) != self.root_dir]
+        self._extra_channels = {}
+        for pid, path in extra_projects:
+            if pid and pid != self.project_id:
+                self._extra_channels[pid] = _ProjectChannel(pid, path)
+        extra_channels = list(self._extra_channels.values())
         self._set_state('starting')
         # Workspace 继承的是 Setzer 自家 Observable：disconnect(code, callback)
         # 需要原始回调引用；回调签名是 callback(observable, parameter)。
@@ -318,8 +341,31 @@ class CollabSession(object):
                           + '/ws?project=' + quote(self.project_id, safe='')
                           + '&name=' + quote(self.user_name, safe=''))
                 bridge.send({'cmd': 'connect', 'url': ws_url})
+                # 非主共享项目各自连一个 sidecar，编辑器里的本地改动同样同步到
+                # 对应 project 的 Y.Doc（浏览器按 ?project= 分别打开这些项目）。
+                for channel in extra_channels:
+                    if self._stopping:
+                        break
+                    extra_bridge = SidecarBridge(
+                        server.texwerk_dir, node_path=node_path,
+                        on_message=None,
+                        on_exit=(lambda code, ch=channel:
+                                 self._on_extra_bridge_exit_from_thread(ch, code)))
+                    extra_bridge.start()
+                    channel.bridge = extra_bridge
+                    extra_ws = (server.base_url.replace('http://', 'ws://', 1)
+                                + '/ws?project=' + quote(channel.project_id, safe='')
+                                + '&name=' + quote(self.user_name, safe=''))
+                    extra_bridge.send({'cmd': 'connect', 'url': extra_ws})
                 GLib.idle_add(self._enter_connecting)
             except Exception as error:
+                for channel in extra_channels:
+                    extra_bridge, channel.bridge = channel.bridge, None
+                    if extra_bridge is not None:
+                        try:
+                            extra_bridge.stop()
+                        except Exception:
+                            pass
                 GLib.idle_add(self._fail_start, str(error))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -338,10 +384,17 @@ class CollabSession(object):
             self._bridge_pump_timeout = None
             return False
         self.bridge.drain_pending(self._handle_bridge_message)
+        for channel in list(self._extra_channels.values()):
+            extra_bridge = channel.bridge
+            if extra_bridge is None:
+                continue
+            extra_bridge.drain_pending(
+                lambda msg, ch=channel: self._handle_extra_bridge_message(ch, msg))
         return True
 
     def _fail_start(self, detail):
         bridge, server = self.bridge, self.server
+        extra_bridges = self._take_extra_bridges()
         self.bridge = None
         self.server = None
         self.base_url = None
@@ -349,6 +402,11 @@ class CollabSession(object):
         self._teardown_local_state()
 
         def worker():
+            for extra_bridge in extra_bridges:
+                try:
+                    extra_bridge.stop()
+                except Exception:
+                    pass
             self._stop_pair_sync(bridge, server)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -366,8 +424,53 @@ class CollabSession(object):
         # 服务端还在但 sidecar 意外退出：收尾并报告，避免静默失去同步。
         self.state_detail = f'sidecar_exit_{code}'
         self._set_state('error', self.state_detail)
+        self._unwatch_all_document_filenames()
         self._detach_all_documents()
+        self._stop_extra_bridges_async()
         return False
+
+    def _on_extra_bridge_exit_from_thread(self, channel, code):
+        if self._stopping:
+            return
+        GLib.idle_add(self._handle_extra_bridge_exit, channel, code)
+
+    def _handle_extra_bridge_exit(self, channel, code):
+        if self._stopping or channel not in self._extra_channels.values():
+            return False
+        if channel.bridge is not None:
+            try:
+                channel.bridge.stop()
+            except Exception:
+                pass
+            channel.bridge = None
+        channel.synced = False
+        for binding in list(channel.bindings.values()):
+            self._unbind_document(binding, keep_dirty=False)
+        self._refresh_visible_peers()
+        return False
+
+    def _take_extra_bridges(self):
+        bridges = []
+        for channel in list(self._extra_channels.values()):
+            extra_bridge, channel.bridge = channel.bridge, None
+            if extra_bridge is not None:
+                bridges.append(extra_bridge)
+            channel.synced = False
+        return bridges
+
+    def _stop_extra_bridges_async(self):
+        bridges = self._take_extra_bridges()
+        if not bridges:
+            return
+
+        def worker():
+            for extra_bridge in bridges:
+                try:
+                    extra_bridge.stop()
+                except Exception:
+                    pass
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def stop(self, block=False):
         if self._stopping:
@@ -380,6 +483,7 @@ class CollabSession(object):
             return
         self._stopping = True
         bridge, server = self.bridge, self.server
+        extra_bridges = self._take_extra_bridges()
         self.bridge = None
         self.server = None
         self.base_url = None
@@ -389,12 +493,22 @@ class CollabSession(object):
         self._notify_listeners()
 
         if block:
+            for extra_bridge in extra_bridges:
+                try:
+                    extra_bridge.stop()
+                except Exception:
+                    pass
             self._stop_pair_sync(bridge, server)
             self.state = 'stopped'
             self._notify_listeners()
             return
 
         def worker():
+            for extra_bridge in extra_bridges:
+                try:
+                    extra_bridge.stop()
+                except Exception:
+                    pass
             self._stop_pair_sync(bridge, server)
             GLib.idle_add(self._finish_async_stop)
 
@@ -478,6 +592,7 @@ class CollabSession(object):
         self.host_roles_supported = False
         self.collaborator_roles = {}
         self.remote_host_control = {}
+        self._unwatch_all_document_filenames()
         self._detach_all_documents()
         self._last_preview_pdf_token = None
         self.cursor_overlays.shutdown()
@@ -500,6 +615,12 @@ class CollabSession(object):
             GLib.Source.remove(self._bridge_pump_timeout)
             self._bridge_pump_timeout = None
         self.peers = []
+        self._primary_peers = []
+        self._primary_presence_active = False
+        for channel in self._extra_channels.values():
+            channel.peers = []
+            channel.presence_active = False
+            channel.synced = False
         self._compute_user_and_urls()
 
     # ---------- bridge 消息处理（主线程） ----------
@@ -515,6 +636,7 @@ class CollabSession(object):
                     self._set_state('connecting', msg.get('detail') or '')
             elif status == 'closed':
                 bridge, server = self.bridge, self.server
+                extra_bridges = self._take_extra_bridges()
                 self.bridge = None
                 self.server = None
                 detail = msg.get('detail') or 'closed'
@@ -523,6 +645,11 @@ class CollabSession(object):
                 self.share_url = None
 
                 def worker():
+                    for extra_bridge in extra_bridges:
+                        try:
+                            extra_bridge.stop()
+                        except Exception:
+                            pass
                     self._stop_pair_sync(bridge, server)
 
                 threading.Thread(target=worker, daemon=True).start()
@@ -559,26 +686,10 @@ class CollabSession(object):
         elif mtype == 'text_edits':
             self._on_text_edits(msg)
         elif mtype == 'undo_state':
-            binding = self.bindings.get(msg.get('path'))
-            if binding is not None:
-                changed = (binding.can_undo != bool(msg.get('can_undo'))
-                           or binding.can_redo != bool(msg.get('can_redo')))
-                binding.can_undo = bool(msg.get('can_undo'))
-                binding.can_redo = bool(msg.get('can_redo'))
-                if changed:
-                    workspace_actions = getattr(self.workspace, 'actions', None)
-                    if workspace_actions is not None and hasattr(workspace_actions, 'update_actions'):
-                        try:
-                            workspace_actions.update_actions()
-                        except Exception:
-                            pass
+            self._apply_undo_state(msg)
         elif mtype == 'awareness':
-            self.peers = msg.get('peers') or []
-            try:
-                self.cursor_overlays.update(self._managed_doc_map(), self.peers)
-            except Exception:
-                traceback.print_exc()
-            self._notify_listeners()
+            self._primary_peers = msg.get('peers') or []
+            self._refresh_visible_peers()
         elif mtype == 'comments_changed':
             if self.bridge is not None:
                 self.bridge.send({'cmd': 'request_discuss'})
@@ -605,6 +716,88 @@ class CollabSession(object):
             self._on_server_event(msg.get('event') or {})
         return False
 
+    def _handle_extra_bridge_message(self, channel, msg):
+        if self._stopping:
+            return False
+        mtype = msg.get('type')
+        if mtype == 'status':
+            status = msg.get('status')
+            if status == 'closed':
+                self._handle_extra_bridge_exit(channel, msg.get('detail') or 'closed')
+            return False
+        if mtype == 'synced':
+            channel.synced = True
+            self._attach_open_documents()
+            for rel, binding in list(channel.bindings.items()):
+                if (not binding.attached and channel.bridge is not None
+                        and channel.bridge.is_running()):
+                    channel.bridge.send({'cmd': 'attach', 'path': rel})
+        elif mtype == 'attached':
+            self._on_attached(msg, channel=channel)
+        elif mtype == 'attach_missing':
+            self._upload_missing_file(msg.get('path'), channel=channel)
+        elif mtype == 'text_edits':
+            self._on_text_edits(msg, channel=channel)
+        elif mtype == 'undo_state':
+            self._apply_undo_state(msg, channel=channel)
+        elif mtype == 'awareness':
+            channel.peers = msg.get('peers') or []
+            self._refresh_visible_peers()
+        elif mtype == 'files_changed':
+            for added in msg.get('added') or []:
+                for document in self.workspace.open_documents:
+                    doc_channel, rel = self._channel_and_rel_for_filename(
+                        document.get_filename())
+                    if doc_channel is channel and rel == added:
+                        self._attach_document(document)
+            for removed in msg.get('removed') or []:
+                binding = channel.bindings.pop(removed, None)
+                if binding is not None:
+                    self._unbind_document(binding, keep_dirty=True)
+        elif mtype == 'barrier':
+            if self._host_build is not None:
+                self._host_build.handle_bridge_message(msg)
+        elif mtype == 'event':
+            self._on_server_event(msg.get('event') or {}, channel=channel)
+        return False
+
+    def _apply_undo_state(self, msg, channel=None):
+        bindings = channel.bindings if channel is not None else self.bindings
+        binding = bindings.get(msg.get('path'))
+        if binding is None:
+            return
+        changed = (binding.can_undo != bool(msg.get('can_undo'))
+                   or binding.can_redo != bool(msg.get('can_redo')))
+        binding.can_undo = bool(msg.get('can_undo'))
+        binding.can_redo = bool(msg.get('can_redo'))
+        if changed:
+            workspace_actions = getattr(self.workspace, 'actions', None)
+            if workspace_actions is not None and hasattr(workspace_actions, 'update_actions'):
+                try:
+                    workspace_actions.update_actions()
+                except Exception:
+                    pass
+
+    def _refresh_visible_peers(self):
+        peers = []
+        for raw in self._primary_peers:
+            if isinstance(raw, dict):
+                peer = dict(raw)
+                peer['_project_id'] = self.project_id
+                peers.append(peer)
+        for channel in self._extra_channels.values():
+            for raw in channel.peers:
+                if isinstance(raw, dict):
+                    peer = dict(raw)
+                    peer['_project_id'] = channel.project_id
+                    peers.append(peer)
+        self.peers = peers
+        try:
+            self.cursor_overlays.update(self._managed_doc_map(), self.peers)
+        except Exception:
+            traceback.print_exc()
+        self._notify_listeners()
+
     def _configure_main_file_async(self):
         rel = self._active_main_rel
         if not rel:
@@ -628,11 +821,12 @@ class CollabSession(object):
 
     # ---------- 文档绑定 ----------
 
-    def rel_path_for_filename(self, filename):
-        if not filename:
+    @staticmethod
+    def _rel_path_in_root(filename, root_dir):
+        if not filename or not root_dir:
             return None
         real = os.path.realpath(filename)
-        root = self.root_dir
+        root = os.path.realpath(root_dir)
         if real != root and not real.startswith(root.rstrip(os.sep) + os.sep):
             return None
         if real == root:
@@ -644,6 +838,62 @@ class CollabSession(object):
         if parts[-1].startswith('.texwerk-tmp-'):
             return None
         return rel
+
+    def rel_path_for_filename(self, filename):
+        return self._rel_path_in_root(filename, self.root_dir)
+
+    def _channel_and_rel_for_filename(self, filename):
+        '''返回 (channel, rel_path)：channel=None 表示主项目；都不匹配返回 (None, None)。'''
+        rel = self.rel_path_for_filename(filename)
+        if rel is not None:
+            return None, rel
+        if not filename:
+            return None, None
+        real = os.path.realpath(filename)
+        for channel in self._extra_channels.values():
+            root = channel.root_dir
+            if real != root and not real.startswith(root.rstrip(os.sep) + os.sep):
+                continue
+            rel = self._rel_path_in_root(real, root)
+            return (channel, rel) if rel is not None else (None, None)
+        return None, None
+
+    def is_filename_in_shared_scope(self, filename):
+        channel, rel = self._channel_and_rel_for_filename(filename)
+        if rel is not None:
+            return True
+        if channel is not None:
+            return True
+        if not filename:
+            return False
+        real = os.path.realpath(filename)
+        for _pid, path in (self.shared_projects or []):
+            root = os.path.realpath(os.path.expanduser(path))
+            if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
+                return True
+        return False
+
+    def get_project_id_for_filename(self, filename):
+        channel, rel = self._channel_and_rel_for_filename(filename)
+        if rel is not None:
+            return channel.project_id if channel is not None else self.project_id
+        return None
+
+    def get_project_bridge(self, project_id):
+        if not project_id or project_id == self.project_id:
+            return self.bridge
+        channel = self._extra_channels.get(project_id)
+        return channel.bridge if channel is not None else None
+
+    def get_extra_channel(self, project_id):
+        return self._extra_channels.get(project_id)
+
+    def iter_bindings(self):
+        for binding in self.bindings.values():
+            yield binding
+        for channel in self._extra_channels.values():
+            for binding in channel.bindings.values():
+                yield binding
 
     def is_document_managed(self, document):
         binding = self.get_binding_for_document(document)
@@ -664,16 +914,27 @@ class CollabSession(object):
     def get_binding_for_document(self, document):
         if document is None:
             return None
+        for binding in self.bindings.values():
+            if binding.document is document:
+                return binding
+        for channel in self._extra_channels.values():
+            for binding in channel.bindings.values():
+                if binding.document is document:
+                    return binding
         rel = self.rel_path_for_filename(getattr(document, 'filename', None))
-        if rel is None:
-            return None
-        return self.bindings.get(rel)
+        if rel is not None:
+            return self.bindings.get(rel)
+        return None
 
     def _managed_doc_map(self):
         result = {}
         for binding in self.bindings.values():
             if binding.attached:
                 result[binding.document] = binding.rel_path
+        for channel in self._extra_channels.values():
+            for binding in channel.bindings.values():
+                if binding.attached:
+                    result[binding.document] = (channel.project_id, binding.rel_path)
         return result
 
     def _attach_open_documents(self):
@@ -681,32 +942,43 @@ class CollabSession(object):
             self._attach_document(document)
 
     def _attach_document(self, document):
-        rel = self.rel_path_for_filename(document.get_filename())
-        if rel is None or document.get_filename() is None:
+        # 未命名文档此时没有路径，先监听 filename_change：用户保存进共享目录后
+        # 立即补绑，而不只是为已打开的有名文件建立绑定。
+        self._watch_document_filename(document)
+        filename = document.get_filename()
+        channel, rel = self._channel_and_rel_for_filename(filename)
+        if rel is None or filename is None:
             return
-        if rel in self.bindings:
-            binding = self.bindings[rel]
-            if not binding.attached and self.bridge is not None:
-                self.bridge.send({'cmd': 'attach', 'path': rel})
+        bindings = channel.bindings if channel is not None else self.bindings
+        bridge = channel.bridge if channel is not None else self.bridge
+        if rel in bindings:
+            binding = bindings[rel]
+            if (not binding.attached and bridge is not None
+                    and (channel is None or channel.synced)):
+                bridge.send({'cmd': 'attach', 'path': rel})
             return
-        if not is_shareable_text_file(document.get_filename()):
+        if not is_shareable_text_file(filename):
             return
-        binding = _DocBinding(document, rel)
+        binding = _DocBinding(document, rel, channel=channel)
         binding.shadow_text = document.get_all_text() or ''
-        self.bindings[rel] = binding
+        bindings[rel] = binding
         self._enable_managed_doc(binding)
-        self._ai_sync.attach_binding(binding)
-        if self.bridge is not None:
-            self.bridge.send({'cmd': 'attach', 'path': rel})
+        if channel is None:
+            self._ai_sync.attach_binding(binding)
+        if bridge is not None and (channel is None or channel.synced):
+            bridge.send({'cmd': 'attach', 'path': rel})
 
-    def _upload_missing_file(self, rel):
+    def _upload_missing_file(self, rel, channel=None):
         if not rel:
             return
-        binding = self.bindings.get(rel)
+        bindings = channel.bindings if channel is not None else self.bindings
+        binding = bindings.get(rel)
         if binding is None or binding.uploading or not self.base_url:
             return
         binding.uploading = True
-        abs_path = os.path.join(self.root_dir, rel)
+        root_dir = channel.root_dir if channel is not None else self.root_dir
+        project_id = channel.project_id if channel is not None else self.project_id
+        abs_path = os.path.join(root_dir, rel)
         try:
             with open(abs_path, 'rb') as handle:
                 data = handle.read()
@@ -716,37 +988,42 @@ class CollabSession(object):
 
         def worker():
             try:
-                api_request(self.base_url, self.project_id, 'PUT', '/api/file',
+                api_request(self.base_url, project_id, 'PUT', '/api/file',
                             user_name=self.user_name, query={'path': rel},
                             body=data, timeout=30)
             except Exception as error:
-                GLib.idle_add(self._on_upload_error, rel, str(error))
+                GLib.idle_add(self._on_upload_error, rel, str(error), channel)
                 return
-            GLib.idle_add(self._on_upload_done, rel)
+            GLib.idle_add(self._on_upload_done, rel, channel)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_upload_error(self, rel, detail):
-        binding = self.bindings.get(rel)
+    def _on_upload_error(self, rel, detail, channel=None):
+        bindings = channel.bindings if channel is not None else self.bindings
+        binding = bindings.get(rel)
         if binding is not None:
             binding.uploading = False
         toast.show(_('Could not add file to the shared session: {reason}').format(reason=detail), timeout=5)
         return False
 
-    def _on_upload_done(self, rel):
-        binding = self.bindings.get(rel)
+    def _on_upload_done(self, rel, channel=None):
+        bindings = channel.bindings if channel is not None else self.bindings
+        bridge = channel.bridge if channel is not None else self.bridge
+        binding = bindings.get(rel)
         if binding is not None:
             binding.uploading = False
-        if binding is not None and self.bridge is not None and self.state in ('active', 'connecting'):
-            self.bridge.send({'cmd': 'attach', 'path': rel})
+        if binding is not None and bridge is not None and self.state in ('active', 'connecting'):
+            bridge.send({'cmd': 'attach', 'path': rel})
         return False
 
-    def _on_attached(self, msg):
+    def _on_attached(self, msg, channel=None):
         rel = msg.get('path')
-        binding = self.bindings.get(rel)
+        bindings = channel.bindings if channel is not None else self.bindings
+        bridge = channel.bridge if channel is not None else self.bridge
+        binding = bindings.get(rel)
         if binding is None:
-            if self.bridge is not None:
-                self.bridge.send({'cmd': 'detach', 'path': rel})
+            if bridge is not None:
+                bridge.send({'cmd': 'detach', 'path': rel})
             return
         ytext_str = msg.get('text') or ''
         buf_text = binding.document.get_all_text() or ''
@@ -756,14 +1033,15 @@ class CollabSession(object):
             # 本地有内容（含未保存修改）时合并进 Y.Text；本地为空、远端非空时拉取远端。
             if buf_text:
                 edits = offsets.compute_edits(ytext_str, buf_text)
-                if edits and self.bridge is not None:
-                    self.bridge.send({'cmd': 'local_batch', 'path': rel, 'edits': edits})
+                if edits and bridge is not None:
+                    bridge.send({'cmd': 'local_batch', 'path': rel, 'edits': edits})
                 binding.shadow_text = buf_text
             else:
                 self._apply_edits_to_buffer(binding, [{'from': 0, 'to': 0, 'text': ytext_str}])
                 binding.shadow_text = ytext_str
         self._schedule_baseline(binding.document)
-        self._sync_comment_highlights()
+        if channel is None:
+            self._sync_comment_highlights()
 
     def _enable_managed_doc(self, binding):
         if binding.handlers:
@@ -811,10 +1089,13 @@ class CollabSession(object):
                     pass
                 setattr(binding, timeout_attr, None)
         self._clear_comment_highlight_for_buffer(document.source_buffer)
-        if binding.rel_path in self.bindings:
-            self.bindings.pop(binding.rel_path, None)
-            if self.bridge is not None and self.bridge.is_running():
-                self.bridge.send({'cmd': 'detach', 'path': binding.rel_path})
+        channel = getattr(binding, 'channel', None)
+        bindings = channel.bindings if channel is not None else self.bindings
+        bridge = channel.bridge if channel is not None else self.bridge
+        if bindings.get(binding.rel_path) is binding:
+            bindings.pop(binding.rel_path, None)
+            if bridge is not None and bridge.is_running():
+                bridge.send({'cmd': 'detach', 'path': binding.rel_path})
         try:
             document._collab_managed = False
             document._collab_applying_remote = False
@@ -827,17 +1108,79 @@ class CollabSession(object):
             pass
 
     def _detach_all_documents(self):
+        for channel in self._extra_channels.values():
+            for binding in list(channel.bindings.values()):
+                self._unbind_document(binding, keep_dirty=False)
+            channel.bindings = {}
         for binding in list(self.bindings.values()):
             self._unbind_document(binding, keep_dirty=False)
         self.bindings = {}
         self.peers = []
+        self._primary_peers = []
+        for channel in self._extra_channels.values():
+            channel.peers = []
+
+    def _watch_document_filename(self, document):
+        if document is None:
+            return
+        if any(watched is document for watched, _cb in self._filename_watchers):
+            return
+        connect = getattr(document, 'connect', None)
+        if not callable(connect):
+            return
+        callback = self._on_document_filename_changed
+        try:
+            connect('filename_change', callback)
+        except Exception:
+            return
+        self._filename_watchers.append((document, callback))
+
+    def _unwatch_document_filename(self, document):
+        remaining = []
+        for watched, callback in self._filename_watchers:
+            if watched is document:
+                try:
+                    watched.disconnect('filename_change', callback)
+                except Exception:
+                    pass
+            else:
+                remaining.append((watched, callback))
+        self._filename_watchers = remaining
+
+    def _unwatch_all_document_filenames(self):
+        for document, callback in self._filename_watchers:
+            try:
+                document.disconnect('filename_change', callback)
+            except Exception:
+                pass
+        self._filename_watchers = []
+
+    def _on_document_filename_changed(self, document, filename=None):
+        # 只在协作状态监听；文档被另存为/首次保存后重新计算绑定。
+        if self._stopping or self.state not in ('active', 'connecting'):
+            return
+        old_binding = self.get_binding_for_document(document)
+        new_channel, new_rel = self._channel_and_rel_for_filename(document.get_filename())
+        if old_binding is not None:
+            old_channel = getattr(old_binding, 'channel', None)
+            if old_binding.rel_path == new_rel and old_channel is new_channel:
+                return
+            self._unbind_document(old_binding, keep_dirty=False)
+        new_bindings = (new_channel.bindings if new_channel is not None
+                        else self.bindings)
+        if new_rel is not None and new_rel not in new_bindings:
+            self._attach_document(document)
 
     def _on_workspace_new_document(self, workspace, document=None):
-        if document is not None and self.state in ('active', 'connecting'):
-            self._attach_document(document)
+        if document is not None:
+            if self.state in ('starting', 'connecting', 'active'):
+                self._watch_document_filename(document)
+            if self.state in ('active', 'connecting'):
+                self._attach_document(document)
         return False
 
     def _on_workspace_document_removed(self, workspace, document=None):
+        self._unwatch_document_filename(document)
         binding = self.get_binding_for_document(document)
         if binding is not None:
             self._unbind_document(binding, keep_dirty=False)
@@ -850,9 +1193,22 @@ class CollabSession(object):
 
     # ---------- 本地 ↔ 远端增量 ----------
 
+    def _drain_channel_pending(self, channel):
+        bridge = channel.bridge if channel is not None else self.bridge
+        if bridge is None:
+            return
+        if channel is None:
+            bridge.drain_pending(self._handle_bridge_message)
+        else:
+            bridge.drain_pending(
+                lambda msg, ch=channel: self._handle_extra_bridge_message(ch, msg))
+
     def _on_buffer_changed(self, buffer, binding):
-        if (self._stopping or binding.rel_path not in self.bindings
-                or not binding.attached or self.bridge is None):
+        channel = getattr(binding, 'channel', None)
+        bindings = channel.bindings if channel is not None else self.bindings
+        bridge = channel.bridge if channel is not None else self.bridge
+        if (self._stopping or bindings.get(binding.rel_path) is not binding
+                or not binding.attached or bridge is None):
             return
         document = binding.document
         if (getattr(document, '_collab_applying_remote', False)
@@ -861,13 +1217,13 @@ class CollabSession(object):
             return
         # 先处理 sidecar 已经发来的远端增量（buffer 当前已完成本地插入/删除，
         # 此时改 buffer 不会再破坏 GTK 尚未执行的插入迭代器），再算本地增量。
-        self.bridge.drain_pending(self._handle_bridge_message)
+        self._drain_channel_pending(channel)
         new_text = document.get_all_text()
         diff = offsets.diff_single_span(binding.shadow_text, new_text)
         if diff is None:
             return
         binding.shadow_text = new_text
-        self.bridge.send({
+        bridge.send({
             'cmd': 'local_replace',
             'path': binding.rel_path,
             'from': diff['from'],
@@ -876,10 +1232,12 @@ class CollabSession(object):
         })
         self._schedule_baseline(document)
         self._notify_collab_auto_build(document)
-        self._ai_sync.on_buffer_changed(binding)
+        if channel is None:
+            self._ai_sync.on_buffer_changed(binding)
 
-    def _on_text_edits(self, msg):
-        binding = self.bindings.get(msg.get('path'))
+    def _on_text_edits(self, msg, channel=None):
+        bindings = channel.bindings if channel is not None else self.bindings
+        binding = bindings.get(msg.get('path'))
         if binding is None or not binding.attached:
             return
         edits = msg.get('edits') or []
@@ -918,10 +1276,13 @@ class CollabSession(object):
         if binding.baseline_timeout is not None:
             GLib.Source.remove(binding.baseline_timeout)
         binding.baseline_attempts = 0
-        binding.baseline_timeout = GLib.timeout_add(700, self._sync_disk_baseline, binding.rel_path)
+        binding.baseline_timeout = GLib.timeout_add(700, self._sync_disk_baseline, binding)
 
-    def _sync_disk_baseline(self, rel):
-        binding = self.bindings.get(rel)
+    def _sync_disk_baseline(self, target):
+        if isinstance(target, str):
+            binding = self.bindings.get(target)
+        else:
+            binding = target
         if binding is None or self._stopping:
             return False
         binding.baseline_timeout = None
@@ -950,31 +1311,41 @@ class CollabSession(object):
         binding.baseline_attempts += 1
         document.update_save_date()
         if binding.baseline_attempts < 10:
-            binding.baseline_timeout = GLib.timeout_add(400, self._sync_disk_baseline, rel)
+            binding.baseline_timeout = GLib.timeout_add(400, self._sync_disk_baseline, binding)
         return False
 
     # ---------- 撤销 / 重做 / 编译 / 光标 ----------
 
     def undo(self, document):
         binding = self.get_binding_for_document(document)
-        if binding is not None and self.bridge is not None:
-            self.bridge.drain_pending(self._handle_bridge_message)
-            self.bridge.send({'cmd': 'undo', 'path': binding.rel_path})
+        if binding is not None:
+            channel = getattr(binding, 'channel', None)
+            bridge = channel.bridge if channel is not None else self.bridge
+            if bridge is not None:
+                self._drain_channel_pending(channel)
+                bridge.send({'cmd': 'undo', 'path': binding.rel_path})
 
     def redo(self, document):
         binding = self.get_binding_for_document(document)
-        if binding is not None and self.bridge is not None:
-            self.bridge.drain_pending(self._handle_bridge_message)
-            self.bridge.send({'cmd': 'redo', 'path': binding.rel_path})
+        if binding is not None:
+            channel = getattr(binding, 'channel', None)
+            bridge = channel.bridge if channel is not None else self.bridge
+            if bridge is not None:
+                self._drain_channel_pending(channel)
+                bridge.send({'cmd': 'redo', 'path': binding.rel_path})
 
     def flush_document(self, document):
         binding = self.get_binding_for_document(document)
-        if binding is None or self.bridge is None:
+        if binding is None:
             return
-        self.bridge.drain_pending(self._handle_bridge_message)
+        channel = getattr(binding, 'channel', None)
+        bridge = channel.bridge if channel is not None else self.bridge
+        if bridge is None:
+            return
+        self._drain_channel_pending(channel)
         diff = offsets.diff_single_span(binding.shadow_text, document.get_all_text())
         if diff is not None:
-            self.bridge.send({
+            bridge.send({
                 'cmd': 'local_replace', 'path': binding.rel_path,
                 'from': diff['from'], 'to': diff['to'], 'text': diff['text'],
             })
@@ -1015,8 +1386,13 @@ class CollabSession(object):
             toast.show(_('Shared compile request failed: {reason}').format(reason=detail), timeout=5)
         return False
 
-    def _on_server_event(self, event):
+    def _on_server_event(self, event, channel=None):
         etype = event.get('t')
+        if channel is not None:
+            if etype in ('compile_request', 'host_control') and self.external_compile:
+                self._get_host_build().handle_server_event(
+                    event, project_id=channel.project_id)
+            return
         if etype == 'compile':
             compile_info = event.get('compile') or {}
             self.compile_info = compile_info
@@ -1076,22 +1452,41 @@ class CollabSession(object):
 
     def _send_cursor_report(self):
         self._cursor_report_pending = False
-        if self._stopping or self.bridge is None or self.state not in ('active', 'connecting'):
+        if self._stopping or self.state not in ('active', 'connecting'):
             return False
         active = self.workspace.get_active_document()
-        rel = self.rel_path_for_filename(getattr(active, 'filename', None)) if active else None
-        if active is not None and rel is not None:
+        binding = self.get_binding_for_document(active) if active is not None else None
+        active_channel = getattr(binding, 'channel', None) if binding is not None else None
+        payload = {'cmd': 'awareness', 'path': None, 'head': None, 'anchor': None}
+        if active is not None and binding is not None:
             buffer = active.source_buffer
             insert_it = buffer.get_iter_at_mark(buffer.get_insert())
             head = insert_it.get_offset()
             anchor = head
             if buffer.get_has_selection():
                 anchor = buffer.get_iter_at_mark(buffer.get_selection_bound()).get_offset()
-            self.bridge.send({
-                'cmd': 'awareness', 'path': rel, 'head': head, 'anchor': anchor,
-            })
-        else:
-            self.bridge.send({'cmd': 'awareness', 'path': None, 'head': None, 'anchor': None})
+            payload = {
+                'cmd': 'awareness', 'path': binding.rel_path,
+                'head': head, 'anchor': anchor,
+            }
+        # 主项目
+        if self.bridge is not None:
+            if active_channel is None and payload['path'] is not None:
+                self.bridge.send(payload)
+                self._primary_presence_active = True
+            elif self._primary_presence_active:
+                self.bridge.send({'cmd': 'awareness', 'path': None, 'head': None, 'anchor': None})
+                self._primary_presence_active = False
+        for channel in list(self._extra_channels.values()):
+            bridge = channel.bridge
+            if bridge is None:
+                continue
+            if active_channel is channel and payload['path'] is not None:
+                bridge.send(payload)
+                channel.presence_active = True
+            elif channel.presence_active:
+                bridge.send({'cmd': 'awareness', 'path': None, 'head': None, 'anchor': None})
+                channel.presence_active = False
         return False
 
     # ---------- 评论与聊天（实时同步自 sidecar 的 Y.Doc 快照） ----------

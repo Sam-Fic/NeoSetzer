@@ -850,6 +850,177 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertEqual(ws.connected_functions.get('new_active_document'), None)
 
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_new_document_joins_after_save_and_rebinds_on_save_as(self):
+        from setzer.collab.session import CollabSession
+
+        with tempfile.TemporaryDirectory() as root:
+            doc = self._make_document(None, 'hello')
+            doc._content_unavailable = False
+            ws = self._make_workspace(root, doc)
+
+            class FakeBridge:
+                def __init__(self):
+                    self.sent = []
+
+                def send(self, cmd):
+                    self.sent.append(cmd)
+                    return True
+
+                def is_running(self):
+                    return True
+
+            session = CollabSession(ws, root, project_id='p1')
+            session.bridge = FakeBridge()
+            session.state = 'active'
+
+            # 新建的未命名文档本身没有路径：不建绑定，但开始监听 filename_change
+            session._on_workspace_new_document(ws, doc)
+            self.assertEqual(session.bindings, {})
+            self.assertIn('filename_change', doc.connected_functions)
+
+            # 首次保存到共享目录：自动绑定并通知 sidecar attach
+            saved_path = os.path.join(root, 'new.tex')
+            with open(saved_path, 'w', encoding='utf-8') as handle:
+                handle.write('hello')
+            doc.set_filename(saved_path)
+            self.assertIn('new.tex', session.bindings)
+            self.assertEqual(session.bindings['new.tex'].document, doc)
+            self.assertTrue(doc._collab_managed)
+            self.assertFalse(doc.source_buffer.get_enable_undo())
+            self.assertIn({'cmd': 'attach', 'path': 'new.tex'}, session.bridge.sent)
+            session._handle_bridge_message(
+                {'type': 'attached', 'path': 'new.tex', 'text': 'hello'})
+            self.assertTrue(session.bindings['new.tex'].attached)
+
+            # 另存为共享目录内的新路径：解绑旧路径并绑定新路径
+            renamed_path = os.path.join(root, 'renamed.tex')
+            with open(renamed_path, 'w', encoding='utf-8') as handle:
+                handle.write('hello')
+            doc.set_filename(renamed_path)
+            self.assertEqual(list(session.bindings), ['renamed.tex'])
+            self.assertEqual(session.bindings['renamed.tex'].document, doc)
+            self.assertIn({'cmd': 'detach', 'path': 'new.tex'}, session.bridge.sent)
+            self.assertIn({'cmd': 'attach', 'path': 'renamed.tex'}, session.bridge.sent)
+
+            # 另存为共享目录外：解绑并恢复本地管理状态
+            with tempfile.TemporaryDirectory() as outside_root:
+                outside_path = os.path.join(outside_root, 'outside.tex')
+                doc.set_filename(outside_path)
+                self.assertEqual(session.bindings, {})
+                self.assertFalse(doc._collab_managed)
+                self.assertTrue(doc.source_buffer.get_enable_undo())
+
+            session.stop(block=True)
+            self.assertIsNone(doc.connected_functions.get('filename_change'))
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_extra_shared_project_document_binds_and_routes_to_its_channel(self):
+        from setzer.collab.session import CollabSession, _ProjectChannel
+
+        class FakeBridge:
+            def __init__(self):
+                self.sent = []
+
+            def send(self, cmd):
+                self.sent.append(cmd)
+                return True
+
+            def is_running(self):
+                return True
+
+            def drain_pending(self, handler, max_items=2000):
+                return 0
+
+        with tempfile.TemporaryDirectory() as root_tmp:
+            d1 = os.path.join(root_tmp, 'one')
+            d2 = os.path.join(root_tmp, 'two')
+            os.makedirs(d1)
+            os.makedirs(d2)
+            p1 = os.path.join(d1, 'main.tex')
+            p2 = os.path.join(d2, 'main.tex')
+            with open(p1, 'w', encoding='utf-8') as handle:
+                handle.write('one')
+            with open(p2, 'w', encoding='utf-8') as handle:
+                handle.write('two')
+
+            doc1 = self._make_document(p1, 'one')
+            doc2 = self._make_document(p2, 'two')
+            doc1._content_unavailable = False
+            doc2._content_unavailable = False
+            ws = self._make_workspace(d1, doc1)
+            ws.open_documents = [doc1, doc2]
+            ws.project_directories = [d1, d2]
+
+            session = CollabSession(ws, d1, project_id='p1')
+            session.state = 'active'
+            session.shared_projects = [('p1', os.path.realpath(d1)),
+                                       ('p2', os.path.realpath(d2))]
+            session.bridge = FakeBridge()
+            channel = _ProjectChannel('p2', d2)
+            channel.bridge = FakeBridge()
+            channel.synced = True
+            session._extra_channels = {'p2': channel}
+
+            self.assertTrue(session.is_filename_in_shared_scope(p2))
+            self.assertIs(session.get_project_bridge('p2'), channel.bridge)
+
+            session._attach_open_documents()
+            self.assertIn('main.tex', session.bindings)
+            self.assertIn('main.tex', channel.bindings)
+            self.assertIs(channel.bindings['main.tex'].document, doc2)
+            self.assertTrue(doc2._collab_managed)
+            self.assertEqual(
+                {'cmd': 'attach', 'path': 'main.tex'}, channel.bridge.sent[-1])
+            self.assertEqual(len(session.bridge.sent), 1)
+
+            session._handle_extra_bridge_message(
+                channel, {'type': 'attached', 'path': 'main.tex', 'text': 'two'})
+            binding2 = channel.bindings['main.tex']
+            self.assertTrue(binding2.attached)
+
+            # 远端编辑只落到对应项目的文档
+            session._handle_extra_bridge_message(channel, {
+                'type': 'text_edits', 'path': 'main.tex',
+                'edits': [{'from': 0, 'to': 3, 'text': 'TWO'}]})
+            self.assertEqual(doc2.get_all_text(), 'TWO')
+            self.assertEqual(doc1.get_all_text(), 'one')
+            self.assertEqual(binding2.shadow_text, 'TWO')
+
+            # 本地编辑通过该项目的 sidecar 发送，不串到主项目
+            channel.bridge.sent.clear()
+            session.bridge.sent.clear()
+            buf2 = doc2.source_buffer
+            buf2.insert(buf2.get_end_iter(), '!')
+            self.assertIn('!', [c.get('text') for c in channel.bridge.sent
+                                if c.get('cmd') == 'local_replace'])
+            self.assertEqual(session.bridge.sent, [])
+
+            # 新建未命名文档首次保存进额外共享项目目录 → 绑定到该项目
+            doc3 = self._make_document(None, 'new')
+            doc3._content_unavailable = False
+            ws.open_documents = [doc1, doc2, doc3]
+            session._on_workspace_new_document(ws, doc3)
+            extra_path = os.path.join(d2, 'extra.tex')
+            with open(extra_path, 'w', encoding='utf-8') as handle:
+                handle.write('new')
+            doc3.set_filename(extra_path)
+            self.assertIn('extra.tex', channel.bindings)
+            self.assertIs(channel.bindings['extra.tex'].document, doc3)
+
+            # 额外项目文档另存为到主项目目录 → 从额外通道解绑并换绑主项目
+            moved_path = os.path.join(d1, 'moved.tex')
+            with open(moved_path, 'w', encoding='utf-8') as handle:
+                handle.write('TWO')
+            doc2.set_filename(moved_path)
+            self.assertNotIn('main.tex', channel.bindings)
+            self.assertIn('moved.tex', session.bindings)
+            self.assertIs(session.bindings['moved.tex'].document, doc2)
+
+            session.stop(block=True)
+            self.assertEqual(session.bindings, {})
+            self.assertEqual(channel.bindings, {})
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_shareable_filter_and_project_dir_resolution(self):
         from setzer.collab.session import is_shareable_text_file, project_directory_for_document
 
@@ -994,6 +1165,96 @@ class TestGtkCollabIntegration(unittest.TestCase):
             peer.stop()
             self.assertFalse(doc._collab_managed)
             shutil.rmtree(root, ignore_errors=True)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_extra_project_local_sync_with_browser_peer(self):
+        ready, reason = runtime_ready_for_integration()
+        if not ready:
+            self.skipTest(reason)
+        from gi.repository import GLib
+        from urllib.parse import quote
+        from setzer.collab.session import CollabSession
+
+        checkout = os.path.realpath(texwerk_checkout_for_tests())
+        root_tmp = tempfile.mkdtemp(prefix='tw-gtk-extra-')
+        d1 = os.path.join(root_tmp, 'primary')
+        d2 = os.path.join(root_tmp, 'extra')
+        os.makedirs(d1)
+        os.makedirs(d2)
+        p1 = os.path.join(d1, 'main.tex')
+        p2 = os.path.join(d2, 'main.tex')
+        with open(p1, 'w', encoding='utf-8') as handle:
+            handle.write('one')
+        with open(p2, 'w', encoding='utf-8') as handle:
+            handle.write('two')
+        doc1 = self._make_document(p1, 'one')
+        doc2 = self._make_document(p2, 'two')
+        ws = self._make_workspace(d1, doc1)
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [d1, d2]
+        ws.settings.values['texwerk_directory'] = checkout
+        ws.settings.values['texwerk_share_scope'] = 'local'
+
+        def pump(duration):
+            end = time.monotonic() + duration
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.015)
+
+        session = CollabSession(ws, d1, project_id='hostp1')
+        peer = _SidecarClient(checkout, 'BrowserPeer')
+        try:
+            self.assertTrue(session.start())
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline and session.state != 'active':
+                pump(0.05)
+            self.assertEqual(session.state, 'active',
+                             f'expected active, got {session.state} ({session.state_detail})')
+            self.assertEqual(len(session._extra_channels), 1)
+            extra_pid, extra_channel = next(iter(session._extra_channels.items()))
+            self.assertEqual(extra_pid, 'extra')
+            binding = session.get_binding_for_document(doc2)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and (binding is None or not binding.attached):
+                pump(0.05)
+                binding = session.get_binding_for_document(doc2)
+            self.assertIsNotNone(binding)
+            self.assertIs(binding.channel, extra_channel)
+            self.assertTrue(binding.attached)
+            self.assertTrue(session.is_document_managed(doc2))
+
+            peer.start()
+            peer_url = (session.base_url.replace('http://', 'ws://', 1)
+                        + '/ws?project=' + quote(extra_pid, safe='') + '&name=BrowserPeer')
+            peer.send({'cmd': 'connect', 'url': peer_url})
+            peer.wait_for(lambda m: m.get('type') == 'synced', timeout=10, description='peer synced')
+            peer.send({'cmd': 'attach', 'path': 'main.tex'})
+            peer.wait_for(lambda m: m.get('type') == 'attached' and m.get('path') == 'main.tex',
+                          timeout=8, description='peer attached')
+
+            # 浏览器编辑额外共享项目 → 本机 NeoSetzer 文档收到增量
+            peer.send({'cmd': 'local_replace', 'path': 'main.tex',
+                       'from': 3, 'to': 3, 'text': ' phone', 'seq': 1})
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and doc2.get_all_text() != 'two phone':
+                pump(0.05)
+            self.assertEqual(doc2.get_all_text(), 'two phone')
+            self.assertEqual(doc1.get_all_text(), 'one')
+
+            # 本机编辑额外共享项目 → 浏览器收到增量
+            buf2 = doc2.source_buffer
+            buf2.insert(buf2.get_end_iter(), '!')
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline and peer.texts.get('main.tex') != 'two phone!':
+                pump(0.05)
+            self.assertEqual(peer.texts.get('main.tex'), 'two phone!')
+        finally:
+            try:
+                peer.stop()
+            except Exception:
+                pass
+            session.stop(block=True)
 
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_cursor_overlay_draws_remote_peers_offscreen(self):
