@@ -304,6 +304,7 @@ foreach t : [
   ['test_strings_dialog_close_guard', 'test_strings_dialog_close_guard.py'],
   ['test_structure_numbering', 'test_structure_numbering.py'],
   ['test_structure_refresh', 'test_structure_refresh.py'],
+  ['test_structure_rows_kept', 'test_structure_rows_kept.py'],
   ['test_structure_section_editing', 'test_structure_section_editing.py'],
   ['test_structure_top_alignment', 'test_structure_top_alignment.py'],
   ['test_symbol_categories', 'test_symbol_categories.py'],

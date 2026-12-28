@@ -63,6 +63,7 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         bibliographies = self.model.data_provider.get_bibliographies()
         signature = (
             main_entry['filename'],
+            doc.get_displayname() if doc is not None else None,
             main_entry['document'] is not None,
             tuple((include['filename'], include['document'] is not None)
                   for include in includes),
@@ -70,8 +71,17 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
                   for bib in bibliographies),
         )
         if not self.populate_if_changed(signature):
+            # The rows stay, but the entries are made anew on every update.
+            entries = [('main', main_entry)]
+            entries += [('include', entry) for entry in includes + bibliographies]
+            for item, entry in zip(self._items, entries):
+                item.item_data = entry
+            self.sync_accent_to_active_document()
             return
         self.clear_items()
+        # clear_items() forgets the signature; without this every edit would
+        # rebuild the list.
+        self._last_signature = signature
 
         # 副标题一律相对主文档目录（处于子文件时主文档仍是列表的根）。
         main_filename = main_entry['filename']
