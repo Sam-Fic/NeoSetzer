@@ -11,6 +11,7 @@ import ast
 import importlib
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 AUTO_BUILD = 'setzer/workspace/auto_build/auto_build.py'
@@ -90,6 +91,42 @@ class DelayTest(unittest.TestCase):
         self.assertEqual(offenders, [])
         # 延迟只在 _auto_build_values 里算一次，两个调用点直接用毫秒值。
         self.assertEqual(source.count('schedule_build(document, delay_ms)'), 2)
+
+
+class ReloadTest(unittest.TestCase):
+    '''Reload after an external change, using the real scheduling methods.'''
+
+    def setUp(self):
+        namespace = {'DocumentSettings': importlib.import_module(
+            'setzer.settings.document_settings').DocumentSettings}
+        for name in ('_auto_build_values', 'schedule_build_for_reload'):
+            setattr(self, name, load_method(AUTO_BUILD, 'AutoBuild', name, namespace))
+
+    def reload(self, document):
+        scheduled = []
+        obj = Holder()
+        obj.workspace = None
+        obj.settings = FakeSettings({'auto_build': True, 'auto_build_delay': 2})
+        obj._retry_counts = {}
+        obj._recheck_counts = {}
+        obj._auto_build_values = lambda doc: self._auto_build_values(obj, doc)
+        obj.schedule_build = lambda doc, delay_ms: scheduled.append((doc, delay_ms))
+        self.schedule_build_for_reload(obj, document)
+        return scheduled
+
+    def test_file_without_build_system_is_ignored(self):
+        # A .bib has no build_system; this used to raise AttributeError.
+        document = SimpleNamespace(
+            filename='/p/refs.bib',
+            get_filename=lambda: '/p/refs.bib',
+            is_buildable_document=lambda: False)
+        self.assertEqual(self.reload(document), [])
+
+    def test_latex_document_still_schedules_a_build(self):
+        document = Doc(False)
+        document.get_filename = lambda: document.filename
+        document.is_buildable_document = lambda: True
+        self.assertEqual(self.reload(document), [(document, 2000)])
 
 
 if __name__ == '__main__':

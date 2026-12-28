@@ -163,6 +163,11 @@ class AutoBuild(object):
             except Exception:
                 # 基线只是审阅的增强：任何失败都不该挡住构建调度。
                 pass
+        # Every open file can be reloaded, but only LaTeX and Typst documents
+        # have a build_system. Editing a .bib does not start a build either
+        # (see on_new_document), so a reload must not.
+        if not document.is_buildable_document():
+            return
         auto_build, delay_ms = self._auto_build_values(document)
         if not auto_build:
             return
