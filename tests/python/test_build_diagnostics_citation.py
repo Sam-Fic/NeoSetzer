@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # coding: utf-8
 
-'''An undefined citation marks the missing key, not the whole line.'''
+'''A missing citation, reference or glossary entry marks only its key.'''
 
 import os
 import sys
@@ -15,6 +15,7 @@ gi.require_version('GtkSource', '5')
 from gi.repository import GtkSource
 
 from setzer.document.build_diagnostics.build_diagnostics import BuildDiagnostics
+from setzer.document.build_system.latex_log_parser.latex_log_parser import LaTeXLogParser
 
 
 def undefined(key, line):
@@ -31,7 +32,7 @@ class FakeDocument(object):
         pass
 
 
-class UndefinedCitationTest(unittest.TestCase):
+class MarkedTextTestCase(unittest.TestCase):
 
     def marked(self, text, warnings, errors=None, tag='warning_tag'):
         document = FakeDocument(text)
@@ -52,6 +53,9 @@ class UndefinedCitationTest(unittest.TestCase):
         if current:
             parts.append(current)
         return parts
+
+
+class UndefinedCitationTest(MarkedTextTestCase):
 
     def test_only_the_key(self):
         self.assertEqual(
@@ -124,6 +128,94 @@ class UndefinedCitationTest(unittest.TestCase):
 
     def test_line_outside_the_document(self):
         self.assertEqual(self.marked('Text', {9: [undefined('foo', 9)]}), [])
+
+
+
+def undefined_reference(key, line=1):
+    return "Reference `%s' on page 1 undefined on input line %d." % (key, line)
+
+
+def undefined_entry(key, package='glossaries'):
+    return ("Package %s Error: Glossary entry `%s' has not been defined."
+            % (package, key))
+
+
+class MissingReferenceTest(MarkedTextTestCase):
+
+    def test_reference_commands(self):
+        for text in ('\\ref{sec:a}', '\\pageref{sec:a}', '\\eqref{sec:a}',
+                     '\\autoref*{sec:a}', '\\hyperref[sec:a]{see sec:a}',
+                     '\\Cref{one,sec:a}', '\\crefrange{one}{sec:a}',
+                     '\\myref{sec:a}'):
+            with self.subTest(text):
+                self.assertEqual(
+                    self.marked('See %s here.' % text,
+                                {1: [undefined_reference('sec:a')]}),
+                    ['sec:a'])
+
+    def test_same_name_as_a_citation(self):
+        text = '\\cite[p. 2]{foo} \\gls{foo} \\ref{foo}'
+        self.marked(text, {1: [undefined_reference('foo')]})
+        self.assert_marked_at(text.rindex('foo'))
+        self.marked(text, {1: [undefined('foo', 1)]})
+        self.assert_marked_at(text.index('foo'))
+
+    def assert_marked_at(self, offset):
+        buf = self.diagnostics.source_buffer
+        starts = [i for i in range(buf.get_char_count())
+                  if buf.get_iter_at_offset(i).starts_tag(
+                      self.diagnostics.warning_tag)]
+        self.assertEqual(starts, [offset])
+
+
+class MissingGlossaryEntryTest(MarkedTextTestCase):
+
+    def test_error_marks_the_key_as_an_error(self):
+        for package in ('glossaries', 'glossaries-extra'):
+            for text in ('\\gls{abc}', '\\Glspl{abc}', '\\gls[x=y]{abc}',
+                         '\\acrshort{abc}', '\\glslink{abc}{text}'):
+                with self.subTest(package + text):
+                    self.assertEqual(
+                        self.marked('An %s here.' % text, {}, errors={
+                            1: [undefined_entry('abc', package)]},
+                            tag='error_tag'), ['abc'])
+        self.assertEqual(self.diagnostics.error_lines, {1})
+
+    def test_warning_forms(self):
+        for message in ("Glossary entry `abc' has not been defined o",
+                        'Acronym abc is not defined on input line 1.'):
+            with self.subTest(message):
+                self.assertEqual(
+                    self.marked('An \\gls{abc} here.', {1: [message]}), ['abc'])
+
+    def test_acro_package(self):
+        self.assertEqual(
+            self.marked('An \\ac{abc} here.', {}, errors={1: [
+                "Package acro Error: You've requested acronym `abc' on line 1 "
+                "but you(acro)  apparently haven't defined it, yet!"]},
+                tag='error_tag'), ['abc'])
+
+    def test_missing_entry_and_citation_on_one_line(self):
+        arguments = ('An \\gls{abc} \\cite{foo}.', {1: [undefined('foo', 1)]},
+                     {1: [undefined_entry('abc')]})
+        self.assertEqual(self.marked(*arguments), ['foo'])
+        self.assertEqual(self.marked(*arguments, tag='error_tag'), ['abc'])
+
+    def test_whole_line_with_another_error(self):
+        self.assertEqual(
+            self.marked('An \\gls{abc}\nNext', {}, errors={
+                1: [undefined_entry('abc'), 'Undefined control sequence']},
+                tag='error_tag'), ['An \\gls{abc}'])
+
+
+class ParserKeepsColonsTest(unittest.TestCase):
+
+    def test_colon_in_a_natbib_key(self):
+        items = LaTeXLogParser().parse_log_text('x.tex', (
+            "Package natbib Warning: Citation `foo:1' on page 1 undefined "
+            "on input line 3.\n\n"))
+        self.assertEqual([item[1:3] for item in items['warning']],
+                         [(3, undefined('foo:1', 3))])
 
 
 if __name__ == '__main__':

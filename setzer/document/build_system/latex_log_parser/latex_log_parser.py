@@ -190,7 +190,8 @@ class LaTeXLogParser():
                     log_messages['warning'].append(('Undefined Reference', line_number, text))
 
                 elif line.startswith('Package '):
-                    text = line.split(':')[1].strip()
+                    # Only the first colon ends the prefix: keys can have one.
+                    text = line.split(':', 1)[1].strip()
                     line_number = self.bl_get_line_number(line, matchiter)
                     log_messages['warning'].append((None, line_number, text))
 
