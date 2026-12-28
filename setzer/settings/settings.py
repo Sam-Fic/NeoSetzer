@@ -195,6 +195,7 @@ class Settings(Observable):
             self._migrate_auto_build_log_preference()
             self._migrate_build_log_state()
             self._migrate_language_default_to_system()
+            self._migrate_collab_enabled()
             self._drop_removed_preference_keys()
             self._merge_missing_builtin_tools()
             self._refresh_unchanged_annotation_presets()
@@ -221,6 +222,22 @@ class Settings(Observable):
         saved['language_system_migration_done'] = True
         if saved.get('language') == 'en':
             saved['language'] = system_language.SYSTEM
+        self.pickle()
+
+    def _migrate_collab_enabled(self):
+        '''旧布尔 show_collab_share_button → 总开关 collab_enabled。
+
+        旧开关只控制标题栏分享按钮；现在它是整个实时协作功能的开关。把旧值
+        迁成新键，曾经把分享按钮加回标题栏的用户升级后功能仍保持开启。
+        旧默认值 False 同时成为新功能的默认值，其他用户升级后入口隐藏。
+        `_drop_removed_preference_keys` 会清掉旧键，迁移必须排在它之前。
+        '''
+        saved = self.data.get('preferences')
+        if not isinstance(saved, dict) or 'show_collab_share_button' not in saved:
+            return
+        old_enabled = bool(saved.pop('show_collab_share_button'))
+        if 'collab_enabled' not in saved:
+            saved['collab_enabled'] = old_enabled
         self.pickle()
 
     def _migrate_build_log_state(self):
@@ -394,9 +411,10 @@ class Settings(Observable):
         #   'ask'  = 网页端请求编译，由本机用户在共享弹窗里确认后编译；
         #   'deny' = 禁止网页端触发编译，完全只由本机 NeoSetzer 编译。
         self.defaults['preferences']['texwerk_web_compile'] = 'auto'
-        # 顶栏分享按钮默认不显示：分享入口固定在汉堡菜单（win.share-project），
-        # 用户可在偏好设置里选择把快捷按钮加回主标题栏。
-        self.defaults['preferences']['show_collab_share_button'] = False
+        # TeXWerk 实时协作总开关（默认关闭，属需要用户自装外部服务的高级功能）：
+        # 关闭时标题栏分享按钮、侧栏 Collaboration 面板、汉堡菜单 Share Project、
+        # 命令面板条目等全部入口隐藏，并停止正在运行的协作会话。
+        self.defaults['preferences']['collab_enabled'] = False
         # PhiTeX 专用：用常驻 `phitex watch` 构建（每文档一个进程），而不是
         # 每次起一个新 `phitex build`。增量依赖图活在进程内存里，关掉它就等于
         # 每轮都冷启动——实测 62 页文档改一行 6–14 ms 变成 1.25 s。

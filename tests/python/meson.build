@@ -138,6 +138,7 @@ foreach t : [
   ['test_forward_sync_origins', 'test_forward_sync_origins.py'],
   ['test_collab_history_timeline', 'test_collab_history_timeline.py'],
   ['test_collab_sidebar_page', 'test_collab_sidebar_page.py'],
+  ['test_collab_feature_switch', 'test_collab_feature_switch.py'],
   ['test_git_ai_commit', 'test_git_ai_commit.py'],
   ['test_git_file_context_menu', 'test_git_file_context_menu.py'],
   ['test_git_generating_ui', 'test_git_generating_ui.py'],

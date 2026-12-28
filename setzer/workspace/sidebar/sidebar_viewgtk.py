@@ -137,7 +137,8 @@ class Sidebar(Gtk.Box):
         PANEL_SWITCH_OPTIONS 一致（AI 固定在最右），因此重新补档不能像
         早期「AI 恰为最后一档」时那样直接 add，而是整组重建——记下当前
         激活档位，remove 全部，再按 spec 顺序 re-add 可见档位，最后由
-        _sync_switch_groups 按可见页对齐高亮。Collaboration 常驻不可隐藏。'''
+        _sync_switch_groups 按可见页对齐高亮。AI Agent 与 Collaboration 档位
+        分别随各自总开关隐藏。'''
         if next((opt for opt in PANEL_SWITCH_OPTIONS if opt[0] == name), None) is None:
             return
         self._syncing_switch = True

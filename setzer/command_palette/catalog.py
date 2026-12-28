@@ -47,6 +47,9 @@ class CommandDescriptor:
     action_name: str
     keywords: tuple[str, ...] = ()
     shortcut_key: str | None = None
+    # 可选布尔偏好键：该偏好为 False 时整条命令从命令面板（含不可用分组）隐藏，
+    # 对应总开关关闭后入口不是置灰而是消失。
+    visibility_preference: str | None = None
 
     @property
     def settings_shortcut_key(self) -> str:
@@ -173,7 +176,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('document-structure', _('Document Structure'), _('View'), 'show-document-structure', ('sidebar', 'panel', 'structure', 'outline', 'sections', 'table of contents'), 'document_structure'),
     CommandDescriptor('symbols', _('Symbols'), _('View'), 'show-symbols', ('sidebar', 'panel', 'symbols', 'math', 'unicode'), 'symbols'),
     CommandDescriptor('git-panel', _('Git'), _('View'), 'toggle-git-panel', ('sidebar', 'panel', 'git', 'version control', 'changes', 'diff')),
-    CommandDescriptor('collab-panel', _('Collaboration'), _('View'), 'toggle-collab-panel', ('sidebar', 'panel', 'collaboration', 'share', 'comments', 'chat', 'history', 'labels')),
+    CommandDescriptor('collab-panel', _('Collaboration'), _('View'), 'toggle-collab-panel', ('sidebar', 'panel', 'collaboration', 'share', 'comments', 'chat', 'history', 'labels'), visibility_preference='collab_enabled'),
     CommandDescriptor('git-refresh', _('Refresh Git Status'), _('View'), 'git-refresh', ('git', 'refresh', 'reload', 'status', 'changes'), 'git_refresh'),
     CommandDescriptor('ai-panel', _('AI Agent'), _('View'), 'toggle-ai-panel', ('sidebar', 'panel', 'ai', 'agent', 'assistant', 'chat')),
     CommandDescriptor('toggle-preview', _('Toggle PDF Preview'), _('Preview'), 'toggle-preview', ('preview', 'pdf', 'panel', 'sidebar', 'right sidebar', 'show', 'hide'), 'preview'),
@@ -369,14 +372,31 @@ class CommandCatalog:
         action = self.get_action(command)
         return action is not None and action.get_enabled()
 
+    def is_visible(self, command: CommandDescriptor) -> bool:
+        preference = getattr(command, 'visibility_preference', None)
+        if not preference:
+            return True
+        settings = getattr(self.actions, 'settings', None)
+        if settings is None:
+            return True
+        try:
+            value = settings.get_value('preferences', preference)
+        except Exception:
+            return True
+        if value is None:
+            return True
+        return bool(value)
+
     def available(self) -> list[CommandDescriptor]:
-        return [command for command in self.commands if self.is_available(command)]
+        return [command for command in self.commands
+                if self.is_visible(command) and self.is_available(command)]
 
     def search_groups(self, query: str,
                       recent_identifiers: Iterable[str] = ()) -> tuple[CommandResultGroup, ...]:
         '''Return grouped matches without making unavailable commands executable.'''
 
-        matches = search(self.commands, query)
+        matches = tuple(command for command in search(self.commands, query)
+                        if self.is_visible(command))
         available = tuple(command for command in matches if self.is_available(command))
         unavailable = tuple(command for command in matches if not self.is_available(command))
         if not normalize(query):

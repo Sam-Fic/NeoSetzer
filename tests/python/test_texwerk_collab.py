@@ -325,7 +325,8 @@ class TestTexwerkServerHelpers(unittest.TestCase):
         self.assertEqual(prefs['texwerk_node_path'], '')
         self.assertEqual(prefs['texwerk_user_name'], '')
         self.assertEqual(prefs['texwerk_share_scope'], 'lan')
-        self.assertIs(prefs['show_collab_share_button'], False)
+        self.assertIs(prefs['collab_enabled'], False)
+        self.assertNotIn('show_collab_share_button', prefs)
 
     def test_share_entry_in_hamburger_menu_and_settings_switch(self):
         import ast
@@ -334,19 +335,21 @@ class TestTexwerkServerHelpers(unittest.TestCase):
                   encoding='utf-8') as handle:
             hamburger_src = handle.read()
         self.assertIn("'win.share-project'", hamburger_src)
+        self.assertIn("'hidden-when'", hamburger_src)
 
         with open(os.path.join(root, 'setzer/workspace/actions/actions.py'),
                   encoding='utf-8') as handle:
             actions_src = handle.read()
         self.assertIn("add_action('share-project', self.share_project)", actions_src)
 
-        with open(os.path.join(root, 'setzer/dialogs/preferences/pages/page_build_system.py'),
+        with open(os.path.join(root, 'setzer/dialogs/preferences/pages/page_appearance.py'),
                   encoding='utf-8') as handle:
             page_src = handle.read()
         tree = ast.parse(page_src)
         self.assertIsInstance(tree, ast.Module)
-        self.assertIn('option_show_collab_share_button', page_src)
-        self.assertIn("'show_collab_share_button'", page_src)
+        self.assertIn('option_collab_enabled', page_src)
+        self.assertIn("'collab_enabled'", page_src)
+        self.assertNotIn('show_collab_share_button', page_src)
 
 
 class TestTexwerkPromptContract(unittest.TestCase):
@@ -660,6 +663,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.values = {
+                    'collab_enabled': True,
                     'texwerk_user_name': 'HostUser',
                     'texwerk_directory': '',
                     'texwerk_node_path': '',
@@ -1098,14 +1102,14 @@ class TestGtkCollabIntegration(unittest.TestCase):
             self.assertIsInstance(controller.dialog, Adw.Dialog)
             self.assertFalse(hasattr(controller, 'popover'))
             self.assertEqual(controller.dialog.get_content_width(), UIZoomManager.scale_px(600))
-            # 顶栏按钮默认隐藏（主入口在汉堡菜单）；开启设置且有活动已保存文档时可见。
-            self.assertFalse(controller.button.get_visible())
-            ws.settings.set_value('preferences', 'show_collab_share_button', True)
+            # 总开关开启且有活动已保存文档时顶栏按钮可见；关闭后入口隐藏。
             self.assertTrue(controller.button.get_visible())
-            ws.settings.set_value('preferences', 'show_collab_share_button', False)
+            ws.settings.set_value('preferences', 'collab_enabled', False)
             self.assertFalse(controller.button.get_visible())
+            ws.settings.set_value('preferences', 'collab_enabled', True)
+            self.assertTrue(controller.button.get_visible())
 
-            # 隐藏顶栏按钮时，工作区共享对话框入口仍然委托给同一控制器。
+            # 工作区共享对话框入口委托给同一控制器。
             from setzer.workspace.workspace import Workspace
             from unittest import mock
             opened = mock.Mock()

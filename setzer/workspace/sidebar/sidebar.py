@@ -78,6 +78,7 @@ class Sidebar(object):
         self.workspace.settings.connect('settings_changed', self.on_settings_changed)
         self.update_ai_panel_availability()
         self.update_git_panel_availability()
+        self.update_collab_panel_availability()
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
@@ -85,6 +86,19 @@ class Sidebar(object):
             self.update_ai_panel_availability()
         if item in ('git_integration', 'git_sidebar_panel') or item is None:
             self.update_git_panel_availability()
+        if item == 'collab_enabled' or item is None:
+            self.update_collab_panel_availability()
+
+    def update_collab_panel_availability(self):
+        '''按实时协作总开关同步侧栏 Collaboration 档位的可见性。
+
+        关闭时档位直接消失；若此刻正停在该页，落回 Document Structure，
+        避免侧栏停在一个已不存在的面板上。'''
+        from setzer.collab.availability import is_collab_enabled
+        enabled = is_collab_enabled(self.workspace.settings)
+        self.view.set_switch_option_visible('collaboration', enabled)
+        if not enabled and getattr(self.workspace, 'show_collab', False):
+            self.workspace.set_show_symbols_or_document_structure(False, True)
 
     def update_ai_panel_availability(self):
         '''按 AI Agent 开关同步侧栏 AI 面板的可见性。

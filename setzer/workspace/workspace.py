@@ -70,6 +70,7 @@ import setzer.workspace.build_log.build_log as build_log
 import setzer.workspace.build_log.build_log_states as build_log_states
 import setzer.workspace.actions.actions as actions
 from setzer.ai_fix.availability import is_ai_agent_enabled
+from setzer.collab.availability import is_collab_enabled
 from setzer.vcs.git_repository import git_available
 import setzer.workspace.context_menu.context_menu as context_menu
 import setzer.workspace.tab_context_menu as tab_context_menu
@@ -165,8 +166,10 @@ class Workspace(Observable):
         self.show_git = (self.settings.get_value('window_state', 'show_git')
                          and self.settings.get_value('preferences', 'git_sidebar_panel')
                          and git_available())
-        self.show_collab = bool(
+        # 实时协作总开关关闭时同样压平，避免会话恢复把侧栏停在已隐藏的面板。
+        self.show_collab = (bool(
             self.settings.get_value('window_state', 'show_collab'))
+            and is_collab_enabled(self.settings))
         if self.show_collab:
             self.show_symbols = False
             self.show_document_structure = False
@@ -182,8 +185,10 @@ class Workspace(Observable):
         elif ((self.sidebar_page == 'ai_agent' and not is_ai_agent_enabled(self.settings))
               or (self.sidebar_page == 'git'
                   and not (self.settings.get_value('preferences', 'git_sidebar_panel')
-                           and git_available()))):
-            # AI Agent / Git 面板不存在时，记忆值回落到结构页。
+                           and git_available()))
+              or (self.sidebar_page == 'collaboration'
+                  and not is_collab_enabled(self.settings))):
+            # AI Agent / Git / Collaboration 面板不存在时，记忆值回落到结构页。
             self.sidebar_page = 'document_structure'
 
         # PDF 预览布局状态：是否弹出独立窗口、独立窗口是否系统全屏、是否全窗口
@@ -1542,7 +1547,8 @@ class Workspace(Observable):
                 self.show_git = (window_state.get('show_git', self.show_git)
                                  and self.settings.get_value('preferences', 'git_sidebar_panel')
                                  and git_available())
-                self.show_collab = bool(window_state.get('show_collab', self.show_collab))
+                self.show_collab = (bool(window_state.get('show_collab', self.show_collab))
+                                    and is_collab_enabled(self.settings))
                 if self.show_collab:
                     self.show_symbols = False
                     self.show_document_structure = False
@@ -2798,7 +2804,9 @@ class Workspace(Observable):
             self.help_window.set_visible(False)
 
     def open_collab_share_dialog(self):
-        '''打开或聚焦协作共享对话框（汉堡菜单与可选顶栏分享按钮共用）。'''
+        '''打开或聚焦协作共享对话框（汉堡菜单与顶栏分享按钮共用）。'''
+        if not is_collab_enabled(getattr(self, 'settings', None)):
+            return
         controller = getattr(getattr(self, 'headerbar', None), 'collab_controller', None)
         if controller is not None:
             controller.open_dialog()
@@ -2809,6 +2817,8 @@ class Workspace(Observable):
 
     def open_collab_sidebar(self, tab=None):
         '''展开左侧栏并切到 Collaboration 页；tab 可为 history/comments/ai/chat。'''
+        if not is_collab_enabled(getattr(self, 'settings', None)):
+            return None
         self.set_show_collab(True)
         main_window = getattr(self, 'main_window', None)
         if main_window is None:
@@ -3335,6 +3345,8 @@ class Workspace(Observable):
 
     def start_collab_session(self, root_dir, project_id=None):
         '''启动/复用当前项目的 TeXWerk 协作会话（必须在主线程调用）。'''
+        if not is_collab_enabled(getattr(self, 'settings', None)):
+            return None
         if self._collab_session is not None and self._collab_session.state not in ('stopped', 'error'):
             return self._collab_session
         if self._collab_session is not None:
@@ -3582,8 +3594,13 @@ class Workspace(Observable):
         self.add_change_code('set_show_symbols_or_document_structure')
 
     def set_show_collab(self, show):
-        '''激活/取消左侧栏 Collaboration 页（与结构/符号/Git/AI 页互斥）。'''
+        '''激活/取消左侧栏 Collaboration 页（与结构/符号/Git/AI 页互斥）。
+
+        总开关关闭时不激活：面板档位已从切换器上摘除，任何程序化调用
+        （会话恢复、通知跳转等）都不应把侧栏切到这一页。'''
         show = bool(show)
+        if show and not is_collab_enabled(getattr(self, 'settings', None)):
+            return
         if show and self.preview_presentation:
             self.set_preview_presentation(False)
         if show == getattr(self, 'show_collab', False):
@@ -3655,7 +3672,8 @@ class Workspace(Observable):
                       and self.settings.get_value('preferences', 'git_sidebar_panel')
                       and git_available()):
                     self.set_show_git(True)
-                elif self.sidebar_page == 'collaboration':
+                elif (self.sidebar_page == 'collaboration'
+                      and is_collab_enabled(self.settings)):
                     self.set_show_collab(True)
                 else:
                     self.set_show_symbols_or_document_structure(False, True)

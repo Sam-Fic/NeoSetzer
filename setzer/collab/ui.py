@@ -28,6 +28,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.collab.availability import is_collab_enabled
 from setzer.collab.collab_capsule import (
     CollabPresenceCapsule, is_path_in_root, jump_to_peer)
 from setzer.collab.qr import QRCodeWidget
@@ -164,9 +165,8 @@ class CollabHeaderController(object):
     def update_visibility(self):
         active = self.workspace.get_active_document()
         has_file = bool(active is not None and active.get_filename())
-        show_in_header = bool(
-            self.settings.get_value('preferences', 'show_collab_share_button'))
-        self.button.set_visible(has_file and show_in_header)
+        enabled = is_collab_enabled(self.settings)
+        self.button.set_visible(has_file and enabled)
         self._refresh_button_appearance()
         self._sync_session_subscription()
         self._update_capsule()
@@ -186,18 +186,45 @@ class CollabHeaderController(object):
         self.button.set_tooltip_text(tip)
         self.button.update_property([Gtk.AccessibleProperty.LABEL], [tip])
 
-    def _on_settings_changed(self, *_args):
+    def _on_settings_changed(self, settings, parameter=None):
         if UIZoomManager.zoom_level != self._capsule_zoom:
             self._capsule_zoom = UIZoomManager.zoom_level
             self.capsule.apply_metrics()
+        if isinstance(parameter, tuple) and len(parameter) == 3:
+            section, item, _value = parameter
+            if section == 'preferences' and item in ('collab_enabled', None):
+                if not is_collab_enabled(self.settings):
+                    self._shutdown_feature_ui()
         self.update_visibility()
         return False
+
+    def _shutdown_feature_ui(self):
+        '''总开关关闭时收回所有仍在显示/运行的协作 UI 与后台会话。'''
+        try:
+            if self.dialog.get_mapped():
+                self.dialog.close()
+        except Exception:
+            pass
+        stop = getattr(self.workspace, 'stop_collab_session', None)
+        if callable(stop):
+            try:
+                stop()
+            except Exception:
+                pass
+        close_discuss = getattr(self.workspace, 'close_collab_discuss_window', None)
+        if callable(close_discuss):
+            try:
+                close_discuss()
+            except Exception:
+                pass
 
     def _on_share_button_clicked(self, button):
         self.open_dialog()
 
     def open_dialog(self):
         '''居中弹出原来的 Live Collaboration 独立共享窗口（Start Sharing 等配置保留在弹窗中）。'''
+        if not is_collab_enabled(self.settings):
+            return
         self._probe_texwerk_async(force=True)
         self._rebuild_if_needed(force=True)
         self._update_dynamic_labels()
@@ -746,6 +773,11 @@ class CollabHeaderController(object):
     # ---------- 右上角协作者胶囊 ----------
 
     def _update_capsule(self):
+        if not is_collab_enabled(self.settings):
+            self.capsule.set_visible(False)
+            self._detach_capsule()
+            self._update_discuss_badge(False)
+            return
         session = self.workspace.get_collab_session()
         active_session = session is not None and getattr(session, 'state', None) == 'active'
         doc = self.workspace.get_active_document()

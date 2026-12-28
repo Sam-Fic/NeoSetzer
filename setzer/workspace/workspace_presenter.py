@@ -22,6 +22,7 @@ import os
 import weakref
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
+from setzer.collab.availability import is_collab_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.font_manager import FontManager
 from setzer.helpers import animation_prefs, toast
@@ -178,6 +179,21 @@ class WorkspacePresenter(object):
             window = getattr(self.workspace, 'agent_terminal_window', None)
             if window is not None and window.get_visible():
                 window.close()
+
+        if item in ('collab_enabled', None) and not is_collab_enabled(self.settings):
+            # 关闭实时协作：收回正在显示的协作入口、停止后台会话，并把侧栏
+            # 从已隐藏的 Collaboration 页落回结构页。
+            stop_session = getattr(self.workspace, 'stop_collab_session', None)
+            if callable(stop_session):
+                stop_session()
+            close_discuss = getattr(self.workspace, 'close_collab_discuss_window', None)
+            if callable(close_discuss):
+                close_discuss()
+            if getattr(self.workspace, 'show_collab', False):
+                fallback = getattr(
+                    self.workspace, 'set_show_symbols_or_document_structure', None)
+                if callable(fallback):
+                    fallback(False, True)
 
     def on_new_document(self, workspace, document):
         # 把文档视图挂到 Adw.TabView（替换原 Gtk.Stack）：
