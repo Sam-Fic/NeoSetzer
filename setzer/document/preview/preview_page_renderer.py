@@ -544,6 +544,14 @@ class PreviewPageRenderer(Observable):
         weights = np.array((102, 614, 307), np.float32) / np.float32(1023)
         base_luma = gray_base @ weights
         shift_table = np.rint(base_luma - levels).astype(np.int16)
+        # On a dark page, colors that cannot be shifted far enough stay too dark
+        # (blue links) or too bright behind white text (yellow highlights).
+        # Gray already is where it should be, so these limits never touch it.
+        dark_page = base_luma[0] > base_luma[255]
+        gray_luma = levels.astype(np.int16) + shift_table
+        min_luma = np.minimum(gray_luma, 96)
+        max_luma = np.maximum(
+            gray_luma, np.interp(levels, (160, 226), (255, 96)).astype(np.int16))
         original = img_data.copy()
         colored_blocks = []
         for y_start in range(0, height, 32):
@@ -568,20 +576,32 @@ class PreviewPageRenderer(Observable):
                 block = img_data[y_start:y_start + 32]
                 orig = original[y_start:y_start + 32]
                 blue, green, red = orig[..., 0], orig[..., 1], orig[..., 2]
-                s = shift_table[luma.astype(np.intp)].copy()
+                wanted = shift_table[luma.astype(np.intp)]
+                s = wanted.copy()
                 hi = np.maximum(np.maximum(blue, green), red)
                 lo = np.minimum(np.minimum(blue, green), red)
                 np.minimum(s, (255 - hi).astype(np.int16), out=s)
                 np.maximum(s, (-lo.astype(np.int16)), out=s)
-                out = blue.astype(np.int16)
-                out += s
-                block[..., 0] = out.astype(np.uint8)
-                out = green.astype(np.int16)
-                out += s
-                block[..., 1] = out.astype(np.uint8)
-                out = red.astype(np.int16)
-                out += s
-                block[..., 2] = out.astype(np.uint8)
+                if dark_page:
+                    # All other pixels got the shift they need.
+                    limited = np.flatnonzero(s != wanted)
+                    old_luma = luma.reshape(-1)[limited]
+                    new_luma = old_luma + s.reshape(-1)[limited]
+                    low, high = min_luma[old_luma], max_luma[old_luma]
+                    is_dark, is_bright = new_luma < low, new_luma > high
+                    dark, bright = limited[is_dark], limited[is_bright]
+                    # Mixing with white or black keeps the hue.
+                    white = ((low - new_luma)[is_dark]
+                             / (255 - new_luma[is_dark]).astype(np.float32))
+                    keep = high[is_bright] / new_luma[is_bright].astype(np.float32)
+                for index, channel in enumerate((blue, green, red)):
+                    out = channel.astype(np.int16)
+                    out += s
+                    if dark_page:
+                        flat = out.reshape(-1)
+                        flat[dark] += ((255 - flat[dark]) * white).astype(np.int16)
+                        flat[bright] = (flat[bright] * keep).astype(np.int16)
+                    block[..., index] = out.astype(np.uint8)
                 block[..., 3] = 255
             surface.mark_dirty()
         return surface
