@@ -104,7 +104,7 @@ class MakeDefaultSaveNameTest(unittest.TestCase):
         # 自动保存恢复可能把已保存文档的完整路径写回 displayname。
         self.assertEqual(
             path_helpers.make_default_save_name(
-                '/home/sam/paper.tex', 'latex', date(2026, 12, 8)),
+                '/home/user/paper.tex', 'latex', date(2026, 12, 8)),
             '2026_12_08_paper.tex')
 
     def test_cjk_label_is_preserved(self):

@@ -196,7 +196,7 @@ class TestTexwerkServerHelpers(unittest.TestCase):
     def test_clean_project_id_rejects_unsafe_names(self):
         for bad in ('', '   ', '.hidden', 'a/b', 'a\\b', 'x\x00y', 'a' * 121, None, 123):
             self.assertEqual(server.clean_project_id(bad), 'project')
-        self.assertEqual(server.clean_project_id(' 我的论文 v2 '), '我的论文 v2')
+        self.assertEqual(server.clean_project_id(' 示例论文 v2 '), '示例论文 v2')
 
     def test_check_texwerk_dir_reason_codes(self):
         self.assertEqual(server.check_texwerk_dir(''), (False, 'empty'))
@@ -215,7 +215,7 @@ class TestTexwerkServerHelpers(unittest.TestCase):
     def test_build_bwrap_argv_security_boundaries(self):
         argv = server.build_bwrap_argv(
             '/usr/bin/bwrap', '/usr/bin/node', '/opt/texwerk',
-            '/home/sam/我的论文', '我的论文', '/tmp/ns-test', '127.0.0.1', 43210)
+            '/home/user/示例论文', '示例论文', '/tmp/ns-test', '127.0.0.1', 43210)
         self.assertIn('--unshare-pid', argv)
         self.assertIn('--die-with-parent', argv)
         self.assertIn('--proc', argv)
@@ -229,10 +229,10 @@ class TestTexwerkServerHelpers(unittest.TestCase):
         # 原项目可写 bind 到 rootDir 下的一级真实目录，而不是复制或覆盖别处
         self.assertIn('--bind', argv)
         bind_pairs = [(argv[i + 1], argv[i + 2]) for i in range(len(argv) - 2) if argv[i] == '--bind']
-        self.assertIn(('/home/sam/我的论文', '/tmp/ns-test/root/我的论文'), bind_pairs)
+        self.assertIn(('/home/user/示例论文', '/tmp/ns-test/root/示例论文'), bind_pairs)
         ro_pairs = [(argv[i + 1], argv[i + 2]) for i in range(len(argv) - 2) if argv[i] == '--ro-bind']
         self.assertIn(('/opt/texwerk', '/opt/texwerk'), ro_pairs)
-        self.assertNotIn(('/home/sam/我的论文', '/opt/texwerk'), ro_pairs)
+        self.assertNotIn(('/home/user/示例论文', '/opt/texwerk'), ro_pairs)
         self.assertIn('--unsetenv', argv)
         for env_key in ('NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE'):
             self.assertTrue(any(argv[i] == '--unsetenv' and argv[i + 1] == env_key
@@ -2221,7 +2221,7 @@ class TestGtkCollabIntegration(unittest.TestCase):
 
 def fork_checkout_for_tests():
     return os.environ.get(
-        'NEOSETZER_TEXWERK_FORK_TEST_DIR', '/home/sam/Desktop/texwerk-neosetzer')
+        'NEOSETZER_TEXWERK_FORK_TEST_DIR', '/home/user/Desktop/texwerk-neosetzer')
 
 
 def fork_runtime_ready():

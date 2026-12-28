@@ -262,26 +262,26 @@ class TestSaveDocumentDialog(unittest.TestCase):
                     self.today_prefix + '_Untitled_Document_2' + ending)
 
     def test_saved_document_keeps_existing_basename(self):
-        document = _Document(filename='/home/sam/sample.tex')
+        document = _Document(filename='/home/user/sample.tex')
         dialog, view = self._setup_named_dialog(document)
 
         self.assertIs(dialog.view, view)
         self.assertEqual(view.initial_name, 'sample.tex')
-        self.assertEqual(view.initial_folder, ('gio-file', '/home/sam'))
+        self.assertEqual(view.initial_folder, ('gio-file', '/home/user'))
 
     def test_save_result_without_extension_is_normalized(self):
         document = _Document()
         dialog = self._make_dialog(document)
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/my_paper'),
+            _FileDialog(), _File('/home/user/my_paper'),
             {'document': document, 'callback': None, 'arguments': None,
              'previous_filename': None})
 
-        self.assertEqual(document.filename, '/home/sam/my_paper.tex')
+        self.assertEqual(document.filename, '/home/user/my_paper.tex')
         self.assertTrue(document.saved)
         dialog.workspace.update_recently_opened_document.assert_called_once_with(
-            '/home/sam/my_paper.tex')
+            '/home/user/my_paper.tex')
         dialog._show_retry_toast.assert_not_called()
 
     def test_explicit_other_extension_is_not_overridden(self):
@@ -289,11 +289,11 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog = self._make_dialog(document)
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/paper.sty'),
+            _FileDialog(), _File('/home/user/paper.sty'),
             {'document': document, 'callback': None, 'arguments': None,
              'previous_filename': None})
 
-        self.assertEqual(document.filename, '/home/sam/paper.sty')
+        self.assertEqual(document.filename, '/home/user/paper.sty')
 
     def test_cancelled_dialog_leaves_document_untouched_and_calls_callback(self):
         document = _Document()
@@ -317,7 +317,7 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog = self._make_dialog(document)
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/my_paper'),
+            _FileDialog(), _File('/home/user/my_paper'),
             {'document': document, 'callback': None, 'arguments': None,
              'previous_filename': None})
 
@@ -326,48 +326,48 @@ class TestSaveDocumentDialog(unittest.TestCase):
         self.assertEqual(document.filename_changes, [])
         self.assertEqual(
             document.save_kwargs[-1]['target_filename'],
-            '/home/sam/my_paper.tex')
+            '/home/user/my_paper.tex')
         self.assertEqual(
             dialog._show_retry_toast.call_args.args[1],
-            '/home/sam/my_paper.tex')
+            '/home/user/my_paper.tex')
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
     def test_failed_save_keeps_previous_filename_and_signature(self):
-        document = _Document(filename='/home/sam/old.tex')
+        document = _Document(filename='/home/user/old.tex')
         document.save_result = False
         document._disk_signature = ('old-signature',)
         dialog = self._make_dialog(document)
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/new.tex'),
+            _FileDialog(), _File('/home/user/new.tex'),
             {'document': document, 'callback': None, 'arguments': None,
-             'previous_filename': '/home/sam/old.tex',
+             'previous_filename': '/home/user/old.tex',
              'previous_disk_signature': ('old-signature',)})
 
-        self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(document.filename, '/home/user/old.tex')
         self.assertEqual(document.filename_changes, [])
         self.assertEqual(document._disk_signature, ('old-signature',))
         self.assertEqual(
-            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+            document.save_kwargs[-1]['target_filename'], '/home/user/new.tex')
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
     def test_utf8_conversion_after_save_as_keeps_selected_target(self):
-        document = _Document(filename='/home/sam/old.tex')
+        document = _Document(filename='/home/user/old.tex')
         document.can_encode_with_current_encoding = lambda: False
         document.save_result = False
         dialog = self._make_dialog(document)
         dialog._ask_utf8_conversion = Mock()
         context = {
             'document': document, 'callback': None, 'arguments': None,
-            'previous_filename': '/home/sam/old.tex',
+            'previous_filename': '/home/user/old.tex',
             'previous_disk_signature': ('old-signature',),
         }
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/new.tex'), context)
+            _FileDialog(), _File('/home/user/new.tex'), context)
 
-        self.assertEqual(document.filename, '/home/sam/old.tex')
-        self.assertEqual(context['target_filename'], '/home/sam/new.tex')
+        self.assertEqual(document.filename, '/home/user/old.tex')
+        self.assertEqual(context['target_filename'], '/home/user/new.tex')
         dialog._ask_utf8_conversion.assert_called_once_with(context)
 
         document.can_encode_with_current_encoding = lambda: True
@@ -375,104 +375,104 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog._on_utf8_conversion_response(
             _ConversionDialog('convert'), None, context)
 
-        self.assertEqual(document.filename, '/home/sam/new.tex')
+        self.assertEqual(document.filename, '/home/user/new.tex')
         self.assertEqual(
-            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+            document.save_kwargs[-1]['target_filename'], '/home/user/new.tex')
         dialog.workspace.update_recently_opened_document.assert_called_once_with(
             document.get_filename())
 
     def test_retry_uses_selected_target_without_changing_identity_on_failure(self):
-        document = _Document(filename='/home/sam/old.tex')
+        document = _Document(filename='/home/user/old.tex')
         document.save_result = False
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document]
 
         dialog._on_retry_clicked(
-            None, document, '/home/sam/new.tex', '/home/sam/old.tex',
+            None, document, '/home/user/new.tex', '/home/user/old.tex',
             ('old-signature',))
 
-        self.assertEqual(document.filename, '/home/sam/old.tex')
+        self.assertEqual(document.filename, '/home/user/old.tex')
         self.assertEqual(document.filename_changes, [])
         self.assertEqual(
-            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+            document.save_kwargs[-1]['target_filename'], '/home/user/new.tex')
         dialog._show_retry_toast.assert_called_once()
 
         document.save_result = True
         dialog._on_retry_clicked(
-            None, document, '/home/sam/new.tex', '/home/sam/old.tex',
+            None, document, '/home/user/new.tex', '/home/user/old.tex',
             ('old-signature',))
 
-        self.assertEqual(document.filename, '/home/sam/new.tex')
+        self.assertEqual(document.filename, '/home/user/new.tex')
         dialog.workspace.update_recently_opened_document.assert_called_once_with(
-            '/home/sam/new.tex')
+            '/home/user/new.tex')
 
     def test_decode_loss_confirmation_keeps_selected_target(self):
-        document = _Document(filename='/home/sam/old.tex')
+        document = _Document(filename='/home/user/old.tex')
         document.has_unconfirmed_decode_errors = lambda: True
         document.save_result = True
         dialog = self._make_dialog(document)
         context = {
             'document': document, 'callback': None, 'arguments': None,
-            'previous_filename': '/home/sam/old.tex',
+            'previous_filename': '/home/user/old.tex',
             'previous_disk_signature': ('old-signature',),
-            'pending_save_filename': '/home/sam/new.tex',
+            'pending_save_filename': '/home/user/new.tex',
         }
 
         dialog._on_decode_loss_response(
             _ConversionDialog('save'), None, context)
 
-        self.assertEqual(document.filename, '/home/sam/new.tex')
+        self.assertEqual(document.filename, '/home/user/new.tex')
         self.assertEqual(
-            document.save_kwargs[-1]['target_filename'], '/home/sam/new.tex')
+            document.save_kwargs[-1]['target_filename'], '/home/user/new.tex')
         self.assertTrue(document.save_kwargs[-1]['allow_decode_loss'])
         self.assertNotIn('pending_save_filename', context)
 
     def test_save_as_to_another_open_document_is_blocked(self):
-        document = _Document(filename='/home/sam/a.tex')
-        other = _Document(filename='/home/sam/b.tex')
+        document = _Document(filename='/home/user/a.tex')
+        other = _Document(filename='/home/user/b.tex')
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document, other]
         context = {
             'document': document, 'callback': None, 'arguments': None,
-            'previous_filename': '/home/sam/a.tex',
+            'previous_filename': '/home/user/a.tex',
             'previous_disk_signature': None,
         }
 
         with patch('setzer.helpers.toast.show') as toast_show:
             dialog.dialog_process_response(
-                _FileDialog(), _File('/home/sam/b.tex'), context)
+                _FileDialog(), _File('/home/user/b.tex'), context)
 
         self.assertFalse(document.saved)
-        self.assertEqual(document.filename, '/home/sam/a.tex')
+        self.assertEqual(document.filename, '/home/user/a.tex')
         self.assertEqual(document.filename_changes, [])
         dialog.workspace.update_recently_opened_document.assert_not_called()
         toast_show.assert_called_once()
         self.assertIn('b.tex', toast_show.call_args.args[0])
 
     def test_save_as_to_own_path_is_allowed(self):
-        document = _Document(filename='/home/sam/a.tex')
+        document = _Document(filename='/home/user/a.tex')
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document]
 
         dialog.dialog_process_response(
-            _FileDialog(), _File('/home/sam/a.tex'),
+            _FileDialog(), _File('/home/user/a.tex'),
             {'document': document, 'callback': None, 'arguments': None,
-             'previous_filename': '/home/sam/a.tex'})
+             'previous_filename': '/home/user/a.tex'})
 
         self.assertTrue(document.saved)
         dialog.workspace.update_recently_opened_document.assert_called_once_with(
-            '/home/sam/a.tex')
+            '/home/user/a.tex')
 
     def test_decode_loss_confirmation_rechecks_duplicate_target(self):
-        document = _Document(filename='/home/sam/a.tex')
-        other = _Document(filename='/home/sam/b.tex')
+        document = _Document(filename='/home/user/a.tex')
+        other = _Document(filename='/home/user/b.tex')
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document, other]
         context = {
             'document': document, 'callback': None, 'arguments': None,
-            'previous_filename': '/home/sam/a.tex',
+            'previous_filename': '/home/user/a.tex',
             'previous_disk_signature': None,
-            'pending_save_filename': '/home/sam/b.tex',
+            'pending_save_filename': '/home/user/b.tex',
         }
 
         with patch('setzer.helpers.toast.show'):
@@ -484,16 +484,16 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
     def test_utf8_conversion_rechecks_duplicate_target_before_mutating(self):
-        document = _Document(filename='/home/sam/a.tex')
+        document = _Document(filename='/home/user/a.tex')
         document.file_encoding = 'latin-1'
-        other = _Document(filename='/home/sam/b.tex')
+        other = _Document(filename='/home/user/b.tex')
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document, other]
         context = {
             'document': document, 'callback': None, 'arguments': None,
-            'previous_filename': '/home/sam/a.tex',
+            'previous_filename': '/home/user/a.tex',
             'previous_disk_signature': None,
-            'target_filename': '/home/sam/b.tex',
+            'target_filename': '/home/user/b.tex',
         }
 
         with patch('setzer.helpers.toast.show'):
@@ -506,14 +506,14 @@ class TestSaveDocumentDialog(unittest.TestCase):
         dialog.workspace.update_recently_opened_document.assert_not_called()
 
     def test_retry_rechecks_duplicate_target(self):
-        document = _Document(filename='/home/sam/a.tex')
-        other = _Document(filename='/home/sam/b.tex')
+        document = _Document(filename='/home/user/a.tex')
+        other = _Document(filename='/home/user/b.tex')
         dialog = self._make_dialog(document)
         dialog.workspace.open_documents = [document, other]
 
         with patch('setzer.helpers.toast.show'):
             dialog._on_retry_clicked(
-                None, document, '/home/sam/b.tex', '/home/sam/a.tex',
+                None, document, '/home/user/b.tex', '/home/user/a.tex',
                 ('a-signature',))
 
         self.assertFalse(document.saved)
