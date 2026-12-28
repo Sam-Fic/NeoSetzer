@@ -115,12 +115,21 @@ class ReloadTest(unittest.TestCase):
         return scheduled
 
     def test_file_without_build_system_is_ignored(self):
-        # A .bib has no build_system; this used to raise AttributeError.
+        # Editing a .bib does not start a build, so reloading it must not.
         document = SimpleNamespace(
             filename='/p/refs.bib',
             get_filename=lambda: '/p/refs.bib',
             is_buildable_document=lambda: False)
         self.assertEqual(self.reload(document), [])
+
+    def test_restored_tab_without_build_system_uses_the_settings(self):
+        # Inactive tabs of a restored session have no build_system yet; this
+        # used to raise AttributeError.
+        document = SimpleNamespace(
+            filename='/p/chapter.tex',
+            get_filename=lambda: '/p/chapter.tex',
+            is_buildable_document=lambda: True)
+        self.assertEqual(self.reload(document), [(document, 2000)])
 
     def test_latex_document_still_schedules_a_build(self):
         document = Doc(False)
