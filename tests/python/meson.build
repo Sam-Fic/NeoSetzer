@@ -157,6 +157,7 @@ foreach t : [
   ['test_highlight_fade', 'test_highlight_fade.py'],
   ['test_ime_preedit', 'test_ime_preedit.py'],
   ['test_install_guide', 'test_install_guide.py'],
+  ['test_input_style_consistency', 'test_input_style_consistency.py'],
   ['test_insert_image_paths', 'test_insert_image_paths.py'],
   ['test_interpreter_display', 'test_interpreter_display.py'],
   ['test_interpreter_pref_backfill', 'test_interpreter_pref_backfill.py'],

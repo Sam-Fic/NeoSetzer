@@ -219,7 +219,7 @@ class LetterSettingsPageView(PageView):
         text_view.set_tooltip_text(tooltip)
         scrolled = create_text_input_card(
             text_view, min_width=240, min_height=76, vexpand=True,
-            text_margin=8)
+            text_margin=9)
         row.add_suffix(scrolled)
         return row, buffer
 

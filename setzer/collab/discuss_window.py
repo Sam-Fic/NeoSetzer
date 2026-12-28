@@ -297,7 +297,7 @@ class CollabDiscussWindow(Adw.Window):
         self.composer_view = Gtk.TextView()
         self.composer_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         card = create_text_input_card(
-            self.composer_view, min_height=64, max_height=140, text_margin=8)
+            self.composer_view, min_height=64, max_height=140, text_margin=9)
         self.composer_inner.append(card)
 
         comp_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)

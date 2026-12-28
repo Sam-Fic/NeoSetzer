@@ -40,6 +40,12 @@ window {
     --setzer-spacing-xl: 24px;
     /* 不透明度层级：数值只在这里出现，规则中一律使用下面的令牌。 */
     --setzer-opacity-dim: 0.55;
+    /* 输入框统一外观（ui-guidelines §4.1）：逐项对齐原生 Gtk.Entry——
+     * 10% 前景色填充、聚焦时 2px 50% accent 内环、9px 圆角（见 §5.1）。
+     * 所有自绘输入框（多行输入卡、Git commit message、胶囊内输入框）
+     * 只引用这两个变量，不另写填充色或聚焦环色。 */
+    --setzer-entry-fill: color-mix(in srgb, currentColor 10%, transparent);
+    --setzer-entry-focus-ring: color-mix(in srgb, var(--accent-color, @accent_color) 50%, transparent);
 }
 
 /*
@@ -49,14 +55,14 @@ window {
  * 令牌基于语义色定义，明暗主题切换时自动重新解析。
  *
  *   令牌                     数值    用途
- *   setzer_input_fill        0.06    输入框填充
+ *   setzer_input_fill        0.06    通用浅填充（缩略图底等非输入框场景）
  *   setzer_fill_hover        0.07    flat 控件悬停填充
  *   setzer_fill_active       0.14    flat 控件按下填充
  *   setzer_overlay_accent    0.10    强调色提示浮层（拖放高亮）
  *   setzer_overlay_error     0.10    错误色提示浮层（拖放拒绝）
  *   setzer_accent_subtle     0.12    当前项（列表无焦点）
  *   setzer_accent_selected   0.25    选中项
- *   setzer_focus_ring        0.60    输入框聚焦内环
+ *   setzer_focus_ring        0.60    强调色 60% 环（Cairo 框选描边等）
  *   setzer_shadow_soft       0.03    阴影：环境层
  *   setzer_shadow_medium     0.07    阴影：中间层
  *   setzer_shadow_edge       0.12    阴影：浮层描边层
@@ -219,13 +225,6 @@ headerbar.setzer-headerbar .pdf-preview-toolbar > menubutton > button,
     padding-top: 0;
     padding-bottom: 0;
     min-height: 34px;
-}
-
-/* AI 批注过滤行内联主按钮：紧凑水平内边距（6px sm 档），使文字按钮与左侧
- * 非全宽胶囊过滤组同行时，行最小宽度不超过左栏工具栏最小宽度（214px）。 */
-button.compact-inline-action {
-    padding-left: var(--setzer-spacing-sm);
-    padding-right: var(--setzer-spacing-sm);
 }
 
 /* 侧栏内标准方形纯图标按钮（.square-icon-btn，与 make_icon_button /
@@ -764,8 +763,8 @@ toolbarview > * > * > * {
 .preview-page-entry:focus,
 .preview-page-entry:focus-within {
     background: transparent;
-    /* 聚焦环：强度由 setzer_focus_ring 令牌统一控制。 */
-    box-shadow: inset 0 0 0 2px @setzer_focus_ring;
+    /* 聚焦环统一用原生 Entry 口径（--setzer-entry-focus-ring，ui-guidelines §4.1）。 */
+    box-shadow: inset 0 0 0 2px var(--setzer-entry-focus-ring);
     outline: none;
 }
 
@@ -901,7 +900,7 @@ toolbarview > * > * > * {
 .preview-search-entry:focus,
 .preview-search-entry:focus-within {
     background: transparent;
-    box-shadow: inset 0 0 0 2px @setzer_focus_ring;
+    box-shadow: inset 0 0 0 2px var(--setzer-entry-focus-ring);
     outline: none;
 }
 
@@ -1305,6 +1304,8 @@ headerbar {
 
 /*
  * Autocomplete widget 补全列表卡片（替代 libadwaita 的 boxed-list）。
+ * 编辑器代码补全（autocomplete_widget_viewgtk.py）与 Chat @提及补全
+ * （chat_panel.py 的 suggest_box）共用这套浮层外观，保证两处弹层一致。
  * 注意：GTK 的 CSS 解析器不支持 !important（会报 "Junk at end of value"
  * 并丢弃整条声明），因此这里靠选择器特异性来压过 libadwaita 默认样式。
  */
@@ -1423,19 +1424,27 @@ list.autocomplete-widget > row:not(:selected) {
 }
 
 /*
- * Git 页 commit message 输入框：无描边，靠 6% 前景色填充与周围底色区分，
- * 只有聚焦时才画 2px accent 内环。圆角对齐 libadwaita boxed-list 的卡片
- * 圆角 12px（下方 Changes 文件列表即此值），与同屏组件保持一致。
+ * Git 页 commit message 输入框：多行 TextView，外观走全局输入框统一规则
+ * （ui-guidelines §4.1：var(--setzer-entry-*)，与原生 Gtk.Entry 一致）。
+ * 样式画在外层 ScrolledWindow 上，内层 TextView / viewport 背景透明，
+ * 避免 TextView 默认白底/主题色盖住圆角。
  */
-.git-commit-message {
-    background-color: @setzer_input_fill;
+scrolledwindow.git-commit-message {
+    background-color: var(--setzer-entry-fill);
+    background-clip: padding-box;
     border: none;
-    border-radius: 12px;
+    border-radius: 9px;
 }
-.git-commit-message:focus,
-.git-commit-message:focus-within {
-    /* 聚焦环：强度由 setzer_focus_ring 令牌统一控制。 */
-    box-shadow: inset 0 0 0 2px @setzer_focus_ring;
+scrolledwindow.git-commit-message > viewport,
+scrolledwindow.git-commit-message textview,
+scrolledwindow.git-commit-message textview > text {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+scrolledwindow.git-commit-message:focus-within {
+    box-shadow: inset 0 0 0 2px var(--setzer-entry-focus-ring);
 }
 
 /*
@@ -1510,7 +1519,7 @@ list.git-remote-list > row {
     .autocomplete-widget {
         box-shadow: inset 0 0 0 1px @borders;
     }
-    .git-commit-message,
+    scrolledwindow.git-commit-message,
     .preview-page-indicator {
         box-shadow: inset 0 0 0 1px @borders;
     }
@@ -1520,11 +1529,13 @@ list.git-remote-list > row {
     .collab-presence-capsule {
         box-shadow: inset 0 0 0 1px @borders;
     }
-    .git-commit-message:focus,
-    .git-commit-message:focus-within,
+    scrolledwindow.git-commit-message:focus-within {
+        /* HC 下聚焦环提升为不透明 accent，覆盖上面的常态 1px @borders。 */
+        box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
+    }
     .preview-page-entry:focus,
     .preview-page-entry:focus-within {
-        /* HC 下把 60% 聚焦环提升为不透明 accent。 */
+        /* HC 下把半透明聚焦环提升为不透明 accent。 */
         box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
     }
     .preview-search-entry:focus,
