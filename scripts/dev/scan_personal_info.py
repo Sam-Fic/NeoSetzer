@@ -52,6 +52,9 @@ GENERIC_USERNAMES = frozenset({
     'ubuntu', 'wdio', 'wswebcreation', 'visibility', 'name', 'fr',
     # 占位路径与第三方仓库作者的本机目录名
     'workdir', 'device_list_page', 'niki', 'shell',
+    # 通用角色名与测试夹具
+    'agent', 'rc', 'egg', 'you', 'robot', 'ros', 'ubuntu2', 'music',
+    'my', 'young', 'old', 'new',
 })
 
 # 家目录片段后面跟的是代码文件名时，那是相对路径而不是家目录：
@@ -80,7 +83,7 @@ GENERIC_EMAIL_LOCALS = frozenset({
     'no-reply', 'contact', 'info', 'support', 'admin', 'hello', 'team',
     'dev', 'devnull', 'placeholder', 'somebody', 'someone', 'nobody',
     # Kotlin 的 this@Label / it@Label 是标签引用，不是邮箱
-    'this', 'it', 'self',
+    'this', 'it', 'self', 'you',
 })
 
 # 这些路径里出现邮箱是公开署名（上游作者、译者、维护者），不报警。
@@ -369,7 +372,12 @@ class Scanner(object):
 
         if _DIGIT_RE.search(text):
             for match in CN_MOBILE_RE.finditer(text):
-                hits.append(Hit(path, lineno, 'CN_MOBILE', match.group(0),
+                digits = match.group(0)
+                # 真手机号的 11 位数字里不同数字通常有七八个；
+                # 只有三个以内不同数字的多半是 15550001111 这类测试夹具假号码
+                if len(set(digits)) <= 3:
+                    continue
+                hits.append(Hit(path, lineno, 'CN_MOBILE', digits,
                                 '疑似国内手机号：换成示例号码或占位符'))
 
             for match in CN_ID_RE.finditer(text):
