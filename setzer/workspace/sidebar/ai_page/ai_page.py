@@ -41,6 +41,7 @@ from setzer.app.service_locator import ServiceLocator
 from setzer.ai_fix.agent_terminal_tabs import AgentTerminalTabs
 from setzer.ai_fix.presets import annotation_preset_display_name
 from setzer.helpers import a11y
+from setzer.helpers.text_input_card import create_text_input_card
 from setzer.document.ai_annotations.annotation_badge import (
     BADGE_HEIGHT,
     BADGE_MIN_WIDTH,
@@ -605,21 +606,22 @@ class AiPage(object):
         header.pack_end(copy_button)
         toolbar_view = Adw.ToolbarView()
         toolbar_view.add_top_bar(header)
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
         text_view = Gtk.TextView()
         text_view.set_editable(False)
         text_view.set_cursor_visible(False)
         text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         text_view.set_monospace(True)
-        text_view.set_margin_top(UIZoomManager.scale_px(12))
-        text_view.set_margin_bottom(UIZoomManager.scale_px(12))
-        text_view.set_margin_start(UIZoomManager.scale_px(12))
-        text_view.set_margin_end(UIZoomManager.scale_px(12))
         text_view.get_buffer().set_text(prompt)
-        scrolled.set_child(text_view)
-        toolbar_view.set_content(scrolled)
+        # 只读 prompt 预览与「只读代码预览」同类，走统一的输入卡片外观
+        # （docs/ui-guidelines.md §4.1），不要裸 TextView 的白底直角块。
+        card = create_text_input_card(
+            text_view, hexpand=True, vexpand=True, text_margin=12)
+        padded = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for setter in (padded.set_margin_start, padded.set_margin_end,
+                       padded.set_margin_top, padded.set_margin_bottom):
+            setter(UIZoomManager.scale_px(12))
+        padded.append(card)
+        toolbar_view.set_content(padded)
         dialog.set_child(toolbar_view)
 
         def on_closed(dialog_widget):
