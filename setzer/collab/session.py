@@ -804,6 +804,22 @@ class CollabSession(object):
                 return False
         return True
 
+    def refresh_awareness(self):
+        '''向各 sidecar 立即索取一次 awareness 快照（不等待 debounce）。'''
+        if self._stopping:
+            return
+        bridges = []
+        if self.bridge is not None:
+            bridges.append(self.bridge)
+        for channel in list(self._extra_channels.values()):
+            if channel.bridge is not None:
+                bridges.append(channel.bridge)
+        for bridge in bridges:
+            try:
+                bridge.send({'cmd': 'request_awareness'})
+            except Exception:
+                pass
+
     def _refresh_visible_peers(self):
         peers = []
         for raw in self._primary_peers:

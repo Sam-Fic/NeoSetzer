@@ -476,7 +476,6 @@ class CollabCommentsView(Gtk.Box):
             card.set_selected(tid in self._selected_ids)
             self.cards_box.append(card)
 
-        has_cards = bool(threads)
         if getattr(self, '_no_threads_label', None) is None:
             self._no_threads_label = Gtk.Label(xalign=0.5)
             self._no_threads_label.set_wrap(True)
@@ -491,8 +490,15 @@ class CollabCommentsView(Gtk.Box):
             if self._comment_filter == 'open' and session.comment_threads
             else _('No comments yet. Select text in a project file and click “Comment on Selection”.'))
         self._no_threads_label.set_label(hint_text)
-        self._no_threads_label.set_visible(not has_cards)
+        self._sync_no_threads_visibility()
         self._update_prompt_button()
+
+    def _sync_no_threads_visibility(self):
+        label = getattr(self, '_no_threads_label', None)
+        if label is None:
+            return
+        has_cards = self.cards_box.get_first_child() is not None
+        label.set_visible(not has_cards and not self.composer_box.get_visible())
 
     def _on_thread_selected(self, thread_id, selected):
         if selected:
@@ -640,10 +646,12 @@ class CollabCommentsView(Gtk.Box):
             loc_text = _('{path}, line {line}').format(path=rel, line=line_1)
         self.composer_anchor_label.set_label(loc_text)
         self.composer_box.set_visible(True)
+        self._sync_no_threads_visibility()
         self.composer_view.grab_focus()
 
     def _hide_composer(self):
         self.composer_box.set_visible(False)
+        self._sync_no_threads_visibility()
         self._anchor = None
 
     def _on_composer_post(self, *_a):

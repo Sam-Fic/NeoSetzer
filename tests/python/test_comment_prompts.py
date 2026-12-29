@@ -164,5 +164,88 @@ class CreateAiAnnotationsTests(unittest.TestCase):
             self.assertIn('### [aa] main.tex:1', comment)
 
 
+class CommentPromptAiRevealTests(unittest.TestCase):
+    '''「Send to AI」成功后要把终端亮出来，而不是只弹 toast。'''
+
+    def _dialog_module(self):
+        try:
+            from setzer.collab import comment_prompt_dialog
+        except Exception as error:  # GTK 不可用时跳过
+            self.skipTest('GTK unavailable: {}'.format(error))
+        return comment_prompt_dialog
+
+    def test_sidebar_open_reveals_terminal_in_ai_page(self):
+        module = self._dialog_module()
+        workspace = FakeRevealWorkspace(show_collab=True)
+        session = type('Session', (), {'workspace': workspace})()
+        dialog = type('Dialog', (), {'_session': session})()
+        module.CommentPromptDialog._reveal_agent_terminal(dialog)
+        self.assertEqual(workspace.ai_calls, [True])
+        self.assertEqual(workspace.revealed, 1)
+        self.assertEqual(workspace.popped_out, 0)
+
+    def test_sidebar_closed_pops_out_terminal_window(self):
+        module = self._dialog_module()
+        workspace = FakeRevealWorkspace()
+        session = type('Session', (), {'workspace': workspace})()
+        dialog = type('Dialog', (), {'_session': session})()
+        module.CommentPromptDialog._reveal_agent_terminal(dialog)
+        self.assertEqual(workspace.ai_calls, [])
+        self.assertEqual(workspace.revealed, 0)
+        self.assertEqual(workspace.popped_out, 1)
+
+    def test_send_success_callback_reveals_terminal(self):
+        from unittest import mock
+        module = self._dialog_module()
+        workspace = FakeRevealWorkspace(show_collab=True)
+        from types import SimpleNamespace
+        session = SimpleNamespace(
+            workspace=workspace,
+            create_ai_annotations_from_comments=lambda threads, template: ([('doc', {'id': 'a1'})], []))
+
+        def send_ai_annotations(entries, on_sent=None):
+            if on_sent is not None:
+                on_sent()
+            return True, ''
+
+        session.send_ai_annotations = send_ai_annotations
+
+        def reveal(self):
+            module.CommentPromptDialog._reveal_agent_terminal(self)
+
+        dialog = type('Dialog', (), {
+            '_session': session,
+            '_threads': [{'id': 't1'}],
+            '_buffer_text': lambda self: '{{comments}}',
+            '_reveal_agent_terminal': reveal,
+            'close': lambda self: None,
+        })()
+        with mock.patch.object(module.toast, 'show'):
+            module.CommentPromptDialog._on_ai_clicked(dialog)
+        self.assertEqual(workspace.ai_calls, [True])
+        self.assertEqual(workspace.revealed, 1)
+
+
+class FakeRevealWorkspace:
+    def __init__(self, **flags):
+        self.show_symbols = flags.get('show_symbols', False)
+        self.show_document_structure = flags.get('show_document_structure', False)
+        self.show_ai_agent = flags.get('show_ai_agent', False)
+        self.show_git = flags.get('show_git', False)
+        self.show_collab = flags.get('show_collab', False)
+        self.ai_calls = []
+        self.revealed = 0
+        self.popped_out = 0
+
+    def set_show_ai_agent(self, value):
+        self.ai_calls.append(value)
+
+    def reveal_agent_terminal(self):
+        self.revealed += 1
+
+    def pop_out_agent_terminal(self):
+        self.popped_out += 1
+
+
 if __name__ == '__main__':
     unittest.main()

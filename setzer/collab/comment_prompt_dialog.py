@@ -415,6 +415,7 @@ class CommentPromptDialog(DialogView):
         count = len(entries)
 
         def report_sent():
+            self._reveal_agent_terminal()
             toast.show(_('Sent {count} AI annotation(s) to the agent from NeoSetzer.').format(count=count), timeout=4)
 
         ok, message = self._session.send_ai_annotations(entries, on_sent=report_sent)
@@ -427,3 +428,24 @@ class CommentPromptDialog(DialogView):
             toast.show(_('{count} thread(s) skipped: their commented text was deleted or unavailable.').format(
                 count=len(skipped)), timeout=4)
         self.close()
+
+    def _reveal_agent_terminal(self):
+        '''发送成功后亮出终端：侧栏任一页开着 → 切到 AI 页终端档；侧栏全关
+        → 弹出独立终端窗口（与顶栏 Agent 按钮的落点规则一致）。'''
+        workspace = getattr(self._session, 'workspace', None)
+        if workspace is None:
+            return
+        try:
+            sidebar_open = bool(
+                getattr(workspace, 'show_symbols', False)
+                or getattr(workspace, 'show_document_structure', False)
+                or getattr(workspace, 'show_ai_agent', False)
+                or getattr(workspace, 'show_git', False)
+                or getattr(workspace, 'show_collab', False))
+            if sidebar_open:
+                workspace.set_show_ai_agent(True)
+                workspace.reveal_agent_terminal()
+            else:
+                workspace.pop_out_agent_terminal()
+        except Exception:
+            pass

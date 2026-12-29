@@ -858,6 +858,10 @@ function handleCommand(msg) {
     case 'awareness':
       setPresence(msg);
       break;
+    case 'request_awareness':
+      if (awarenessTimer) { clearTimeout(awarenessTimer); awarenessTimer = null; }
+      sendAwarenessSnapshot();
+      break;
     case 'request_discuss':
       if (discussTimer) { clearTimeout(discussTimer); discussTimer = null; }
       emitDiscussSnapshot();

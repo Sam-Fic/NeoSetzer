@@ -226,6 +226,13 @@ class CollabHeaderController(object):
         if not is_collab_enabled(self.settings):
             return
         self._probe_texwerk_async(force=True)
+        session = self.workspace.get_collab_session()
+        refresh = getattr(session, 'refresh_awareness', None)
+        if callable(refresh):
+            try:
+                refresh()
+            except Exception:
+                pass
         self._rebuild_if_needed(force=True)
         self._update_dynamic_labels()
         parent = self.button.get_root()
@@ -613,7 +620,6 @@ class CollabHeaderController(object):
         # 网页端编译策略在共享进行中也可切换，因此不放进 disabled 循环。
         self._web_compile_row = Adw.ComboRow()
         self._web_compile_row.set_title(_('Web Compile Requests'))
-        self._web_compile_row.set_subtitle(_('Compiler is always NeoSetzer on this computer'))
         wc_model = Gtk.StringList()
         wc_model.append(_('Auto: NeoSetzer Compiles'))
         wc_model.append(_('Ask Me Before Compiling'))
@@ -621,14 +627,24 @@ class CollabHeaderController(object):
         self._web_compile_row.set_model(wc_model)
         wc_values = ('auto', 'ask', 'deny')
         wc = self.settings.get_value('preferences', 'texwerk_web_compile')
-        self._web_compile_row.set_selected(
-            wc_values.index(wc) if wc in wc_values else 0)
+        if wc not in wc_values:
+            wc = 'auto'
+        self._web_compile_row.set_selected(wc_values.index(wc))
+        self._web_compile_row.set_subtitle(self._web_compile_subtitle(wc))
         self._web_compile_row.connect('notify::selected', self._on_web_compile_changed)
         listbox.append(self._web_compile_row)
 
         for row in (self._user_entry, self._scope_row, self._port_row):
             row.set_sensitive(not disabled)
         self._content.append(listbox)
+
+    @staticmethod
+    def _web_compile_subtitle(policy):
+        if policy == 'ask':
+            return _('You approve or reject each compile request from browsers')
+        if policy == 'deny':
+            return _('Browser compile requests are rejected; only NeoSetzer on this computer compiles')
+        return _('NeoSetzer on this computer compiles automatically for browser requests')
 
     @staticmethod
     def _new_boxed_list():
@@ -684,10 +700,15 @@ class CollabHeaderController(object):
                 self._members_label.set_label(
                     _('Collaborator list may be out of date'))
                 self._members_label.add_css_class('dimmed')
+                self._members_label.set_visible(True)
+            elif members:
+                self._members_label.set_label('')
+                self._members_label.remove_css_class('dimmed')
+                self._members_label.set_visible(False)
             else:
                 self._members_label.set_label(_('Waiting for collaborators to open the link…'))
                 self._members_label.remove_css_class('dimmed')
-            self._members_label.set_visible(stale or not members)
+                self._members_label.set_visible(True)
             if self._members_list is not None:
                 self._update_member_avatars(members, session, stale=stale)
 
@@ -726,6 +747,11 @@ class CollabHeaderController(object):
                     'Upstream TeXWerk detected: compilation runs on the TeXWerk server. '
                     'Install the Sam-Fic/texwerk fork to compile locally with PhiTeX.'))
             self._compiler_info_label.set_visible(True)
+        if self._web_compile_row is not None:
+            policy = self.settings.get_value('preferences', 'texwerk_web_compile')
+            if policy not in ('auto', 'ask', 'deny'):
+                policy = 'auto'
+            self._web_compile_row.set_subtitle(self._web_compile_subtitle(policy))
         if self._pending_box is not None and session is not None:
             pending = (session.get_pending_compile_requests()
                        if hasattr(session, 'get_pending_compile_requests') else [])
@@ -1075,6 +1101,7 @@ class CollabHeaderController(object):
         index = row.get_selected()
         if 0 <= index < len(values):
             policy = values[index]
+            row.set_subtitle(self._web_compile_subtitle(policy))
             self.settings.set_value('preferences', 'texwerk_web_compile', policy)
             session = self._observed_session
             if session is not None and hasattr(session, 'set_web_compile_policy'):
