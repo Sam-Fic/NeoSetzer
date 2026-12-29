@@ -73,7 +73,8 @@ class TestCollabSidebarPage(unittest.TestCase):
         class Settings(Observable):
             def __init__(self):
                 super().__init__()
-                self.data = {'window_state': {'sidebar_page': 'document_structure'}}
+                self.data = {'window_state': {'sidebar_page': 'document_structure'},
+                             'preferences': {'collab_enabled': True}}
             def get_value(self, section, key):
                 return self.data.get(section, {}).get(key)
             def set_value(self, section, key, value):

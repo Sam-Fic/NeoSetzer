@@ -22,8 +22,8 @@ Collaboration → Enable Live Collaboration）是协作相关全部入口的总�
 关闭时标题栏分享按钮、侧栏 Collaboration 面板档位、汉堡菜单 Share Project、
 命令面板条目、协作者胶囊与讨论窗口都应从界面消失，并停止正在运行的会话。
 
-本模块只做布尔查询，不依赖 GTK；取不到设置或旧配置缺少该键时按「启用」
-处理，避免把功能误判为关闭而让入口意外消失。
+本模块只做布尔查询，不依赖 GTK；取不到设置或旧配置缺少该键时按「关闭」
+处理，确保协作功能默认不启用。
 """
 
 
@@ -36,11 +36,11 @@ def is_collab_enabled(settings=None):
         except Exception:
             settings = None
     if settings is None:
-        return True
+        return False
     try:
         value = settings.get_value('preferences', 'collab_enabled')
     except Exception:
-        return True
+        return False
     if value is None:
-        return True
+        return False
     return bool(value)

@@ -63,16 +63,16 @@ def _load_method(src, class_name, name, extra_ns=None):
 
 class CollabAvailabilityTest(unittest.TestCase):
 
-    def test_follows_switch_and_defaults_enabled_when_missing(self):
+    def test_follows_switch_and_defaults_disabled_when_missing(self):
         self.assertTrue(is_collab_enabled(FakeSettings(True)))
         self.assertFalse(is_collab_enabled(FakeSettings(False)))
-        self.assertTrue(is_collab_enabled(SimpleNamespace(
+        self.assertFalse(is_collab_enabled(SimpleNamespace(
             get_value=lambda *a: None)))
 
-    def test_unavailable_settings_defaults_to_enabled(self):
+    def test_unavailable_settings_defaults_to_disabled(self):
         with mock.patch('setzer.app.service_locator.ServiceLocator.get_settings',
                         side_effect=RuntimeError('not initialized')):
-            self.assertTrue(is_collab_enabled())
+            self.assertFalse(is_collab_enabled())
 
 
 class SidebarCollabPanelTest(unittest.TestCase):
