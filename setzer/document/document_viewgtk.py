@@ -166,7 +166,12 @@ class DocumentView(Gtk.Box):
         # 标签也能保留它，切回时直接看到完整路径与恢复入口。
         self.content_stack = Gtk.Stack()
         self.content_stack.set_vexpand(True)
-        self.content_stack.add_named(self.overlay, 'editor')
+        self.overlay.set_hexpand(True)
+        # Text and side widget (overview map) next to each other.
+        self.editor_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.editor_row.append(self.overlay)
+        self._side_widget = None
+        self.content_stack.add_named(self.editor_row, 'editor')
         self.unavailable_page = Adw.StatusPage()
         self.unavailable_page.set_icon_name('dialog-warning-symbolic')
         self.unavailable_page.set_title(_('Document Unavailable'))
@@ -232,6 +237,18 @@ class DocumentView(Gtk.Box):
             self._size_observers.remove(callback)
         except ValueError:
             pass
+
+    def set_side_widget(self, widget):
+        '''Show widget to the right of the text, None removes it.'''
+        if self._side_widget is not None:
+            self.editor_row.remove(self._side_widget)
+        self._side_widget = widget
+        if widget is not None:
+            self.editor_row.append(widget)
+        # The text can be wider than its space for a moment while the width
+        # changes. It must not be drawn over the side widget then.
+        self.overlay.set_overflow(
+            Gtk.Overflow.VISIBLE if widget is None else Gtk.Overflow.HIDDEN)
 
     def set_statusbar(self, statusbar_widget):
         '''由 document.py 在构造 StatusBar 后调用，将状态栏放在卡片下方。'''

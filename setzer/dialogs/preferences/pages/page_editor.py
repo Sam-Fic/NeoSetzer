@@ -133,6 +133,9 @@ class PageEditor(object):
         self.view.option_show_line_numbers.set_active(self.settings.get_value('preferences', 'show_line_numbers'))
         self.view.option_show_line_numbers.connect('notify::active', self.on_switch_toggled, 'show_line_numbers')
 
+        self.view.option_show_overview_map.set_active(self.settings.get_value('preferences', 'show_overview_map'))
+        self.view.option_show_overview_map.connect('notify::active', self.on_switch_toggled, 'show_overview_map')
+
         self.view.option_show_right_margin.set_active(self.settings.get_value('preferences', 'show_right_margin'))
         self.view.option_show_right_margin.connect('notify::active', self.on_switch_toggled, 'show_right_margin')
 
@@ -787,6 +790,7 @@ class PageEditor(object):
         self.view.tab_width_spinbutton.set_property('value', defaults['tab_width'])
         self.view.max_undo_levels_row.set_property('value', defaults['max_undo_levels'])
         self.view.option_show_line_numbers.set_active(defaults['show_line_numbers'])
+        self.view.option_show_overview_map.set_active(defaults['show_overview_map'])
         self.view.option_show_right_margin.set_active(defaults['show_right_margin'])
         self.view.right_margin_position_row.set_value(defaults['right_margin_position'])
         self.view.option_show_shortcuts_bar.set_active(defaults['show_shortcuts_bar'])
@@ -1007,6 +1011,11 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_show_line_numbers = Adw.SwitchRow()
         self.option_show_line_numbers.set_title(_('Show Line Numbers'))
         group_display.add(self.option_show_line_numbers)
+
+        self.option_show_overview_map = Adw.SwitchRow()
+        self.option_show_overview_map.set_title(_('Show Overview Map'))
+        self.option_show_overview_map.set_subtitle(_('Show a small version of the file beside the text, to move around in it'))
+        group_display.add(self.option_show_overview_map)
 
         self.option_show_right_margin = Adw.SwitchRow()
         self.option_show_right_margin.set_title(_('Show Right Margin Guide'))
