@@ -47,6 +47,12 @@ class AddRemovePackagesDialog(object):
                 self.add_to_list(self.view.remove_list, name, installed=True)
             else:
                 self.add_to_list(self.view.add_list, name, installed=False)
+        self._sync_list_visibility()
+
+    def _sync_list_visibility(self):
+        '''空 boxed-list 高度为 0 但 libadwaita 仍绘制卡片投影，空列表时隐藏。'''
+        for listbox in (self.view.add_list, self.view.remove_list):
+            listbox.set_visible(listbox.get_row_at_index(0) is not None)
 
     def add_to_list(self, listbox, name, installed):
         row = Adw.ActionRow()
@@ -97,5 +103,6 @@ class AddRemovePackagesDialog(object):
             next_row = source_list.get_row_at_index(source_index - 1)
         source_list.remove(row)
         self.add_to_list(target_list, row.package_name, installed)
+        self._sync_list_visibility()
         if next_row is not None:
             next_row.package_action_button.grab_focus()

@@ -216,4 +216,7 @@ class BeamerSettingsPageView(PageView):
         for name, row in self.themes_list_rows.items():
             row.set_title(highlight(name, needle))
             row.set_visible(name in visible_names)
+        # 空 boxed-list 高度为 0 但 libadwaita 仍绘制卡片投影；无匹配时
+        # 连同列表一起隐藏，只留下提示标签。
+        self.themes_list.set_visible(bool(visible_names))
         self.no_themes_label.set_visible(not visible_names)

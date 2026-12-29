@@ -1081,8 +1081,9 @@ toolbarview > * > * > * {
 .build-log-stage-header {
     opacity: var(--setzer-opacity-dim);
     /* 2px 上下 padding / 2px margin-top：stage 标题与上下内容的发丝间隙，
-       §2.2 光学例外。 */
-    padding: 2px 0 2px var(--setzer-spacing-sm);
+       §2.2 光学例外。左右 12px 对齐同一张卡片里 Adw.ActionRow 的内边距
+       （行自身 2px + 12px = 14px），不再用 sm 档 6px 让标题比行文字左偏 6px。 */
+    padding: 2px 0 2px var(--setzer-spacing-md);
     margin-top: 2px;
 }
 
