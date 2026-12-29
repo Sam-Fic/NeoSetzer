@@ -59,15 +59,15 @@ class GitCommitPromptTest(unittest.TestCase):
         self.assertIn('/repo', prompt)
         self.assertIn('- src/a.py', prompt)
         self.assertIn('- docs/b.md', prompt)
-        self.assertIn('Create exactly one Git commit', prompt)
+        self.assertIn('Create one Git commit', prompt)
         self.assertIn('from the current index', prompt)
         self.assertIn('Do not push', prompt)
-        self.assertIn('Do not run `git add`', prompt)
-        self.assertIn('Do not split commits or change the index', prompt)
+        self.assertIn('Do not change the index', prompt)
+        self.assertIn('outside the allowed scope', prompt)
         all_prompt = build_git_commit_prompt(
             ['src/a.py'], cwd='/repo', staged_only=False)
         self.assertIn('before this message is delivered', all_prompt)
-        self.assertIn('Do not stage, unstage, split commits', all_prompt)
+        self.assertIn('Do not change the index', all_prompt)
         self.assertNotIn('git add -A', all_prompt)
 
     def test_message_hint_appended(self):
@@ -82,7 +82,7 @@ class GitCommitPromptTest(unittest.TestCase):
 
     def test_empty_file_list_still_yields_prompt(self):
         prompt = build_git_commit_prompt([], cwd='/repo')
-        scope = prompt.split('allowed scope,', 1)[1].split('Rules:', 1)[0]
+        scope = prompt.split('allowed scope:', 1)[1].split('Do not change', 1)[0]
         self.assertNotIn('\n- ', scope)
         self.assertIn('do not commit anything and report the empty scope', prompt)
 
