@@ -779,18 +779,36 @@ class DiffWindow(Adw.Window):
         self._install_columns(rows)
 
     def _install_columns(self, rows):
-        '''创建（或替换）两栏并接好滚动、对齐接线。'''
+        '''创建（或替换）栏并接好滚动、对齐接线。
+
+        单侧内容为空（整文件新增 / 删除、首个标签等）时只显示有内容的一栏
+        并铺满窗口：另一侧若仍占去半幅，正文看起来像从窗口中线才开始。
+        '''
         digits = shared_gutter_digits(rows)
-        old_column = _DiffColumn(rows, 'old', self._settings, digits)
-        new_column = _DiffColumn(rows, 'new', self._settings, digits)
+        show_old = any(old_line for old_line, _new_line, _kind in rows)
+        show_new = any(new_line for _old_line, new_line, _kind in rows)
+        if not show_old and not show_new:
+            show_old = show_new = True
+        old_column = _DiffColumn(rows, 'old', self._settings, digits) if show_old else None
+        new_column = _DiffColumn(rows, 'new', self._settings, digits) if show_new else None
+        # 切换文件可能把原来挂在 end 栏的控件改挂到 start，先摘下旧子件。
+        self.paned.set_start_child(None)
+        self.paned.set_end_child(None)
         self.old_column = old_column
         self.new_column = new_column
-        self.paned.set_start_child(old_column.overlay)
-        self.paned.set_end_child(new_column.overlay)
-        self._sync_scrolling(old_column.scrolled, new_column.scrolled)
+        if old_column is not None and new_column is not None:
+            self.paned.set_start_child(old_column.overlay)
+            self.paned.set_end_child(new_column.overlay)
+            self._sync_scrolling(old_column.scrolled, new_column.scrolled)
+        elif old_column is not None:
+            self.paned.set_start_child(old_column.overlay)
+        elif new_column is not None:
+            self.paned.set_start_child(new_column.overlay)
         # 换行宽度/窗口尺寸/字号变化会让整篇重排（adjustment changed），
         # 届时逐行重算两栏渲染高度并补齐留白。
         for column in (old_column, new_column):
+            if column is None:
+                continue
             column.scrolled.get_vadjustment().connect(
                 'changed', lambda adjustment: self._schedule_alignment())
             column.view.connect('map', lambda view: self._schedule_alignment())
