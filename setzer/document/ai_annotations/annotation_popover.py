@@ -471,18 +471,16 @@ class AnnotationPopover(Gtk.Popover):
         preview = Gtk.Popover()
         preview.set_autohide(True)
         preview.set_parent(anchor_widget)
-        box = Gtk.Box()
-        box.set_margin_top(6)
-        box.set_margin_bottom(6)
-        box.set_margin_start(6)
-        box.set_margin_end(6)
+        # 贴图直接作为 popover 子件：留白只由 popover > contents 的内边距
+        # 提供（§2.2 弹层不再叠 margin），贴图圆角与外侧框同心（见
+        # style_gtk.css 的 .ai-annotation-preview 注释）。
+        preview.add_css_class('ai-annotation-preview-popover')
         picture = Gtk.Picture.new_for_paintable(preview_texture)
         picture.set_content_fit(Gtk.ContentFit.CONTAIN)
         picture.set_can_shrink(True)
         picture.set_overflow(Gtk.Overflow.HIDDEN)
         picture.add_css_class('ai-annotation-preview')
-        box.append(picture)
-        preview.set_child(box)
+        preview.set_child(picture)
         self._preview_popover = preview
         preview.connect('closed', self._on_preview_closed, preview)
         preview.popup()

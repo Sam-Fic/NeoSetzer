@@ -1586,6 +1586,14 @@ list.git-remote-list > row {
     padding: 0;
     margin: 2px;
 }
+/* 放大预览：贴图与 popover > contents 同心圆角（外 15 − padding 8 −
+   border 1 = 内 6，先例 math_preview_popover.py）。半径与内边距在此钉住
+   作为计算基准，避免主题给出不同半径后内外圆角失配；贴图不再叠 margin，
+   留白只由这里的内边距提供（§2.2 弹层外围留白）。 */
+popover.ai-annotation-preview-popover > contents {
+    border-radius: 15px;
+    padding: 8px;
+}
 .ai-annotation-preview {
     border-radius: 6px;
 }
