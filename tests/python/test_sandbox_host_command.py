@@ -179,6 +179,16 @@ class HostCommandEnvTest(unittest.TestCase):
         self.assertEqual(self.command(False), ['git', 'add'])
         self.assertEqual(self.command(True, spawn=None), ['/nonexistent/git', 'add'])
 
+    def test_sandbox_local_command_gets_env_from_popen_only(self):
+        # 沙盒内直接执行的命令不经过 flatpak-spawn，env 由 Popen 传入即可。
+        with mock.patch.object(sandbox, 'is_flatpak', return_value=True), \
+                mock.patch.object(sandbox, 'which_on_host',
+                                  return_value='/usr/bin/git'), \
+                mock.patch('os.path.exists', return_value=True):
+            argv = sandbox.host_command('git', ['add'],
+                                        env={'GIT_INDEX_FILE': '/c/index'})
+        self.assertEqual(argv, ['/usr/bin/git', 'add'])
+
 
 class HostFallbackArgvTest(unittest.TestCase):
     '''构建命令用的「沙盒优先、宿主兜底」。

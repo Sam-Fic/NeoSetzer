@@ -109,12 +109,12 @@ def _probe_host_path(name, timeout):
     '''which_on_host 的未缓存实现。'''
     spawn = flatpak_spawn()
     if spawn is not None:
-        # 先走登录 shell：`flatpak-spawn --host` 会把沙盒的环境原样带过去，
-        # 其中的 PATH 是 /app/bin:/usr/bin:/app/texlive/bin…——宿主上根本没
-        # 有 /app 前缀，而 phitex / typst / tinymist 常装在 ~/.local/bin
-        # （cargo install 的默认落点）或 /usr/local/bin，直接 `which` 会漏，
-        # 结果就是「装了却显示未安装」。sh -lc 读宿主 profile，拿到的才是
-        # 用户真实的 PATH。
+        # 先走登录 shell：`flatpak-spawn --host` 不带沙盒的环境变量，宿主
+        # 进程默认拿 session-helper 自己的环境（只有 `--env` 显式传的变量
+        # 才会被覆盖过去），其中的 PATH 未必包含 ~/.local/bin——而 phitex /
+        # typst / tinymist 常装在 ~/.local/bin（cargo install 的默认落点）
+        # 或 /usr/local/bin，直接 `which` 会漏，结果就是「装了却显示未安装」。
+        # sh -lc 读宿主 profile，拿到的才是用户真实的 PATH。
         quoted = shlex.quote(name)
         attempts = (
             ['sh', '-lc', 'command -v %s' % quoted],

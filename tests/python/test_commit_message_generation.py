@@ -347,6 +347,25 @@ class MessageContextTest(unittest.TestCase):
         run.assert_called_once()
         popen.assert_not_called()
 
+    def test_run_git_passes_literal_pathspecs_on_command_line(self):
+        # GIT_LITERAL_PATHSPECS 环境变量传不到 flatpak-spawn --host 的宿主
+        # 进程，必须同时用 git 全局选项钉住 ch[1].tex 这类文件名。
+        completed = subprocess.CompletedProcess(
+            ['git'], 0, stdout=b'', stderr=b'')
+        def fake_host_command(name, args=()):
+            return [name] + list(args)
+
+        with mock.patch('setzer.vcs.git_repository.sandbox.host_command',
+                        side_effect=fake_host_command) as host_cmd, \
+                mock.patch('setzer.vcs.git_repository.subprocess.run',
+                           return_value=completed):
+            git_module.run_git(['diff', '--', 'ch[1].tex'], '/repo')
+
+        git_args = host_cmd.call_args.args[1]
+        self.assertIn('--literal-pathspecs', git_args)
+        self.assertLess(git_args.index('--literal-pathspecs'),
+                        git_args.index('diff'))
+
     def test_cancellable_run_git_timeout_terminates_process(self):
         event = threading.Event()
         process = mock.Mock()
