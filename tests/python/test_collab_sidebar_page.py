@@ -315,6 +315,67 @@ class TestCollabSidebarPage(unittest.TestCase):
             _pump()
             self.assertNotIn('t1', view._cards)
 
+    def test_comment_filter_all_keeps_resolved_threads(self):
+        """All 档必须把 resolved 线程也渲染成卡片（只有默认的 Open 档隐藏它）。
+
+        回归背景：面板 All 档显示的条数比服务端 /api/comments 少时，要先排除
+        「过滤档位把 resolved 吃掉」。这里用同一份 discuss 数据（2 open +
+        1 resolved）走过真实的刷新链路，锁死三档行为：Open 只有 2 张卡片，
+        切到 All 必须建出第 3 张（resolved 排最后、已挂到列表上、可见），
+        再切回 Open / 再切回 All 结果可重复。
+        """
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
+
+        with tempfile.TemporaryDirectory() as root:
+            ws = self._make_workspace(root)
+            session = ws._collab_session
+            session.comment_threads = [
+                {'id': 't1', 'path': 'main.tex', 'line': 1, 'from': 0, 'to': 5, 'quote': 'alpha',
+                 'author': 'Alice', 'createdAt': 1000, 'resolved': False,
+                 'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'check this', 'ts': 1000}]},
+                {'id': 't2', 'path': 'main.tex', 'line': 2, 'from': 12, 'to': 17, 'quote': 'delta',
+                 'author': 'Bob', 'createdAt': 2000, 'resolved': False,
+                 'messages': [{'id': 'm2', 'author': 'Bob', 'text': 'and this', 'ts': 2000}]},
+                {'id': 't3', 'path': 'main.tex', 'line': 1, 'from': 6, 'to': 11, 'quote': 'beta',
+                 'author': 'Alice', 'createdAt': 3000, 'resolved': True,
+                 'resolvedBy': 'Alice', 'resolvedAt': 4000,
+                 'messages': [{'id': 'm3', 'author': 'Alice', 'text': 'done', 'ts': 3000}]},
+            ]
+            session.open_comment_count = 2
+            view = CollabCommentsView(ws)
+            view.set_session(session)
+            view.refresh()
+            _pump()
+
+            # 默认档位是 Open：resolved 线程不出现
+            self.assertEqual(view.filter_group.get_active_name(), 'open')
+            self.assertEqual(view._comment_filter, 'open')
+            self.assertEqual(sorted(view._cards), ['t1', 't2'])
+
+            # 切到 All：三张卡片都要出来，resolved 卡片排在最后
+            view.filter_group.set_active_name('all')
+            _pump()
+            self.assertEqual(view.filter_group.get_active_name(), 'all')
+            self.assertEqual(view._comment_filter, 'all')
+            self.assertEqual(sorted(view._cards), ['t1', 't2', 't3'])
+            rows = list(view.cards_box)
+            self.assertEqual(rows, [view._cards['t1'], view._cards['t2'], view._cards['t3']])
+            # 「建出来但没挂上 / 挂上却不可见」同样表现为少一条，一并锁住
+            self.assertEqual([r.get_parent() for r in rows], [view.cards_box] * 3)
+            self.assertTrue(all(r.get_visible() for r in rows))
+            self.assertFalse(getattr(view, '_no_threads_label', None).get_visible())
+
+            # 档位来回切换不应该丢卡片
+            view.filter_group.set_active_name('open')
+            _pump()
+            self.assertEqual(sorted(view._cards), ['t1', 't2'])
+            view.filter_group.set_active_name('all')
+            _pump()
+            self.assertEqual(sorted(view._cards), ['t1', 't2', 't3'])
+            self.assertEqual(list(view.cards_box),
+                             [view._cards['t1'], view._cards['t2'], view._cards['t3']])
+
 
 @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
 class TestCollabSidebarUiGuidelines(unittest.TestCase):
