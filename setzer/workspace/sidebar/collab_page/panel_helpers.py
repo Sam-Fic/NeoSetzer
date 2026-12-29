@@ -277,7 +277,10 @@ def make_list_scroller(css_extra=()):
 class ContextMenuHelper:
     """与兄弟页（AI 批注列表 / 文档结构页）一致的原生右键菜单生命周期封装。
 
-    - 动作注册到主窗口并采用 ``win.<prefix>-ctx-<name>``（惰性幂等）；
+    - 动作以裸名 ``<prefix>-ctx-<name>`` 注册到主窗口（惰性幂等），由
+      Gtk.ApplicationWindow 导出成 ``win.<prefix>-ctx-<name>``；菜单模型侧
+      （``Gio.MenuItem``）必须写带前缀的 ``win.`` 名字才能解析到窗口动作组，
+      不带前缀会被 GTK 置为 insensitive（灰显，见 docs/dev/gtk-pitfalls.md §1.3）；
     - 每次右键在目标 widget 上新建 ``Gtk.PopoverMenu``（CAPTURE 阶段 CLAIMED）；
     - ``closed`` 后用 ``GLib.idle_add`` 延迟 ``unparent`` 与清空上下文，保证动作先执行。
     """
@@ -298,12 +301,17 @@ class ContextMenuHelper:
         for entries in sections:
             section = Gio.Menu()
             for name, label in entries:
-                section.append_item(Gio.MenuItem.new(label, self._action_id(name)))
+                section.append_item(Gio.MenuItem.new(label, self._menu_action_id(name)))
             if entries:
                 self._model.append_section(None, section)
 
     def _action_id(self, name):
+        """裸动作名：注册到窗口时用（Gtk.ApplicationWindow 自己导出成 win.<name>）。"""
         return '{}-ctx-{}'.format(self.prefix, name)
+
+    def _menu_action_id(self, name):
+        """菜单模型里的动作名：必须带 win. 前缀，否则解析不到窗口动作组（置灰）。"""
+        return 'win.{}'.format(self._action_id(name))
 
     def attach(self, widget, callback_map_provider, sections_provider=None):
         """在 widget 上挂右键手势；callback_map_provider(widget) 返回 {action_name: fn} 或 None。"""

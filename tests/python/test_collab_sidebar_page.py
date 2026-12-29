@@ -24,7 +24,7 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
-    from gi.repository import Adw, GLib, Gtk
+    from gi.repository import Adw, Gio, GLib, Gtk
     Gtk.init()
     Adw.init()
     gtk_ready = Gtk.get_major_version() >= 4
@@ -1100,6 +1100,97 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             self.assertAlmostEqual(gap, 6.0, delta=0.5)
         finally:
             box_win.close()
+
+
+class TestContextMenuHelperActions(unittest.TestCase):
+    """右键菜单动作名必须带 ``win.`` 前缀，否则 Gtk.PopoverMenu 解析不到窗口动作组，
+    菜单项被 GTK 直接置为 insensitive（灰显、点不动，见 docs/dev/gtk-pitfalls.md §1.3）。
+    同时锁住注册侧仍用裸名字（窗口自己导出成 ``win.*``）。
+    """
+
+    AI_SPEC = [('jump', 'Jump'), ('send', 'Send'), ('edit', 'Edit'),
+               ('delete', 'Delete'), ('new-ann', 'New')]
+    AI_SECTIONS = [
+        [('jump', 'Jump'), ('edit', 'Edit')],
+        [('send', 'Send')],
+        [('delete', 'Delete')],
+        [('new-ann', 'New')],
+    ]
+
+    def _helper(self):
+        from setzer.workspace.sidebar.collab_page.panel_helpers import ContextMenuHelper
+        helper = ContextMenuHelper('collab-ai', self.AI_SPEC)
+        helper.set_menu_sections(self.AI_SECTIONS)
+        return helper
+
+    @staticmethod
+    def _collect_actions(model):
+        actions = []
+        for index in range(model.get_n_items()):
+            value = model.get_item_attribute_value(index, Gio.MENU_ATTRIBUTE_ACTION, None)
+            if value is not None:
+                actions.append(value.get_string())
+                continue
+            for link in (Gio.MENU_LINK_SECTION, Gio.MENU_LINK_SUBMENU):
+                submenu = model.get_item_link(index, link)
+                if submenu is not None:
+                    actions.extend(TestContextMenuHelperActions._collect_actions(submenu))
+        return actions
+
+    @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+    def test_menu_items_carry_win_prefix(self):
+        model = self._helper()._model
+        actions = self._collect_actions(model)
+        expected = [entry for section in self.AI_SECTIONS for entry in section]
+        self.assertEqual(len(actions), len(expected))
+        for action in actions:
+            self.assertTrue(action.startswith('win.collab-ai-ctx-'), action)
+        self.assertEqual(set(actions), {
+            'win.collab-ai-ctx-jump', 'win.collab-ai-ctx-send', 'win.collab-ai-ctx-edit',
+            'win.collab-ai-ctx-delete', 'win.collab-ai-ctx-new-ann'})
+
+    @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+    def test_dynamic_sections_carry_win_prefix(self):
+        # comments_panel 走 sections_provider 动态换标签，动作名同样必须带前缀
+        helper = self._helper()
+        helper.set_menu_sections([[('delete', 'Delete the whole thread')]])
+        self.assertEqual(self._collect_actions(helper._model),
+                         ['win.collab-ai-ctx-delete'])
+
+    @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+    def test_registration_uses_bare_action_names(self):
+        class StubWindow:
+            """只实现 ContextMenuHelper 用到的两个方法，避免依赖真实窗口/display。"""
+
+            def __init__(self):
+                self.actions = {}
+
+            def lookup_action(self, name):
+                return self.actions.get(name)
+
+            def add_action(self, action):
+                self.actions[action.get_name()] = action
+
+        helper = self._helper()
+        window = StubWindow()
+        helper._register_actions(window)
+        names = sorted(window.actions)
+        self.assertEqual(names, sorted('collab-ai-ctx-{}'.format(name)
+                                       for name in ['jump', 'send', 'edit',
+                                                    'delete', 'new-ann']))
+        for name in names:
+            self.assertFalse(name.startswith('win.'), name)
+        # 幂等：重复调用不重复注册
+        helper._register_actions(window)
+        self.assertEqual(sorted(window.actions), names)
+
+    @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+    def test_menu_action_resolves_to_registered_window_action(self):
+        """菜单模型里的名字与注册名只有 ``win.`` 前缀之差（GTK 导出窗口动作组时补上）。"""
+        helper = self._helper()
+        menu_actions = set(self._collect_actions(helper._model))
+        self.assertEqual(menu_actions, {'win.' + helper._action_id(name)
+                                        for name, _label in self.AI_SPEC})
 
 
 if __name__ == '__main__':
