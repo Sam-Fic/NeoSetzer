@@ -25,8 +25,8 @@
   - preamble 只陈述项目路径、行号基准和摘录来源等事实，不规定模型的操作方式。
   - 按文件分组；小文件（≤ WHOLE_FILE_MAX_LINES 行）直接贴全文件带行号，
     大文件不预贴邻域上下文，由模型按需自行读取。
-  - 每条批注：行区间 + 预制指令 + 用户批注 + 选区原文；选区已由全文件
-    摘录完整表达时才省略原文。PDF 实际高亮始终单独标明。
+  - 每条批注：行区间 + 预制指令 + 用户批注 + 带源码行号的选区原文；
+    选区已由全文件摘录完整表达时才省略原文。PDF 实际高亮始终单独标明。
   - 只读预设（如 Explain）在结尾统一声明 response mode；混合批次在
     各批注标题标记 READ-ONLY / EDIT，不重复贴整段模式说明。
   - 多条批注共用同一条预制指令时（典型场景：全部批注用同一个预设），
@@ -81,7 +81,7 @@ def _fence_language(language):
 
 
 def _context_preamble(cwd, interpreter, language='latex', saved=True,
-                      has_listing=False, has_images=False):
+                      has_numbered_source=False, has_images=False):
     '''项目与摘录来源的事实说明；只列出现场实际存在的元素。'''
     norm = _normalize_language(language)
     if norm == 'typst':
@@ -105,9 +105,9 @@ def _context_preamble(cwd, interpreter, language='latex', saved=True,
             '- Content comes from the current editor contents, including '
             'unsaved changes; line numbers are exact and 1-based.')
     lines = [project_line, source_line]
-    if has_listing:
+    if has_numbered_source:
         lines.append(
-            '- In source listings, the "N: text" line prefixes and '
+            '- In source excerpts, the "N: text" line prefixes and '
             '"<-- annotation ..." markers are metadata, not file content.')
     if has_images:
         lines.append('- Attached images are referenced by absolute path.')
@@ -127,6 +127,15 @@ def _format_numbered_lines(source_lines, start, end, markers=None,
         text = source_lines[ln - 1].rstrip('\n').rstrip('\r')
         marker = markers.get(ln, '')
         lines.append('{:>5}: {}{}'.format(ln, text, marker))
+    lines.append('```')
+    return '\n'.join(lines)
+
+
+def _format_numbered_selection(text, start_line, language='latex'):
+    '''选区原文逐行带源码行号（首行对应 start_line）。'''
+    lines = ['```{}'.format(_fence_language(language))]
+    for offset, line in enumerate(text.split('\n')):
+        lines.append('{:>5}: {}'.format(start_line + offset, line))
     lines.append('```')
     return '\n'.join(lines)
 
@@ -260,7 +269,7 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default',
         presets = ANNOTATION_PRESETS
 
     parts = []
-    has_listing = False
+    has_numbered_source = False
 
     shared, shared_refs = _shared_instructions(annotations, presets)
     universal_request = None
@@ -324,7 +333,7 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default',
                     'Full file content (with exact line numbers):', block])
                 covered_ranges.append((1, total))
                 total_chars += len(block)
-                has_listing = True
+                has_numbered_source = True
             else:
                 source_parts.append('(file content omitted: prompt length limit reached)')
 
@@ -351,7 +360,9 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default',
                 selection = (ann.get('text') or '').rstrip('\n')
                 if selection:
                     parts.append('Selected passage:')
-                    parts.append('```{}\n{}\n```'.format(fence, selection))
+                    parts.append(_format_numbered_selection(
+                        selection, ann['start_line'], language=group_language))
+                    has_numbered_source = True
             focus_text = (ann.get('focus_text') or '').strip()
             if focus_text:
                 # PDF 派生批注：整行/整块仅作上下文，单独强调实际高亮位置。
@@ -390,7 +401,7 @@ def build_prompt_for_annotations(annotations, cwd, interpreter='default',
         for image in (ann.get('images') or []))
     preamble = _context_preamble(
         cwd, interpreter, language, saved,
-        has_listing=has_listing, has_images=has_images)
+        has_numbered_source=has_numbered_source, has_images=has_images)
     return '\n'.join([preamble, ''] + parts)
 
 

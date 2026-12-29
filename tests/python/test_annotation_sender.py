@@ -371,7 +371,7 @@ class SendMappedTest(unittest.TestCase):
             sender.send_mapped(document, MAPPING, preset='Improve writing')
         session.send.assert_called_once()
         prompt = session.send.call_args[0][0]
-        self.assertIn('alpha beta\nsecond line', prompt)
+        self.assertIn('    1: alpha beta\n    2: second line', prompt)
         self.assertIn('Specifically highlighted:', prompt)
         self.assertEqual(model.removed, [])
 
