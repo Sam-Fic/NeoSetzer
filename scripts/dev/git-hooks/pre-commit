@@ -90,7 +90,7 @@ fi
 scan_out=''
 scan_failed=0
 if command -v python3 >/dev/null 2>&1 && [[ -f scripts/dev/scan_personal_info.py ]]; then
-    scan_out="$(python3 scripts/dev/scan_personal_info.py --staged 2>&1)" || scan_failed=1
+    scan_out="$(python3 scripts/dev/scan_personal_info.py --staged --only-published 2>&1)" || scan_failed=1
 fi
 
 if (( scan_failed )) && [[ -n "$scan_out" ]]; then

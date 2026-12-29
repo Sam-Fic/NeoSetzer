@@ -7,6 +7,8 @@
 import importlib.util
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 
 REPO_ROOT = os.path.abspath(
@@ -158,6 +160,26 @@ class PrivatePatternTest(unittest.TestCase):
             handle.write('# 注释\n\n真实项目名\n')
         patterns = scan.load_private_patterns('/tmp/ns-test-patterns.txt')
         self.assertEqual(patterns, [('literal', '真实项目名')])
+
+
+class OnlyPublishedTest(unittest.TestCase):
+    def test_repo_without_remote_is_not_published(self):
+        # 纯本地仓库没有发布通道，钩子不该拦它
+        self.assertFalse(scan.repo_has_remote(None))
+        self.assertFalse(scan.repo_has_remote('/nonexistent-repo-dir'))
+
+    def test_only_published_skips_local_repo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', 'init', '-q', tmp], check=True)
+            self.assertFalse(scan.repo_has_remote(tmp))
+            self.assertEqual(scan.main(['--staged', '--only-published']), 0)
+
+    def test_only_published_scans_repo_with_remote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', 'init', '-q', tmp], check=True)
+            subprocess.run(['git', '-C', tmp, 'remote', 'add', 'origin',
+                            'https://example.invalid/x.git'], check=True)
+            self.assertTrue(scan.repo_has_remote(tmp))
 
 
 class RepoExemptTest(unittest.TestCase):

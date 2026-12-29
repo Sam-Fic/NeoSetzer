@@ -520,6 +520,24 @@ def iter_history_lines(repo):
 # ------------------------------------------------------------------- 入口
 
 
+def repo_has_remote(repo):
+    """仓库是否配置了远程。
+
+    纯本地仓库（没绑 remote）没有发布通道，拦提交纯属白添摩擦——
+    真要发布时再加 remote，那时起保护自动生效。
+    """
+    if not repo or not os.path.isdir(repo):
+        return False
+    try:
+        proc = subprocess.run(['git', 'remote'], cwd=repo, capture_output=True,
+                              text=True, errors='replace')
+    except OSError:
+        return False
+    if proc.returncode != 0:
+        return False
+    return bool(proc.stdout.strip())
+
+
 def repo_is_exempt(repo):
     """整仓豁免：仓库根有 .scan-exempt 文件时，私密词表规则不再生效。
 
@@ -616,10 +634,16 @@ def main(argv=None):
     group.add_argument('--history', action='store_true',
                        help='扫描全部历史提交的新增行')
     parser.add_argument('--patterns', help='私密词表路径（多个用逗号分隔）')
+    parser.add_argument('--only-published', action='store_true',
+                        help='仓库没配 remote 就跳过（钩子用：没发布通道就不拦）')
     parser.add_argument('--quiet', action='store_true', help='只影响退出码')
     args = parser.parse_args(argv)
 
     repo = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+
+    if args.staged and args.only_published and not repo_has_remote(repo):
+        print('scan-personal-info：仓库未配置 remote，没有发布通道，跳过')
+        return 0
 
     if args.staged:
         sources = iter_staged_lines(repo)

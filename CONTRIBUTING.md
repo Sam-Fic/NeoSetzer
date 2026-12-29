@@ -139,6 +139,10 @@ scan-personal-info --path ~/notes             # 任意文件或目录
 **词表文件本身绝不能提交进仓库**，否则等于把要防的内容直接公开。误报可加进
 `scripts/dev/scan-allowlist.txt`（路径 glob，豁免身份类规则）。
 
+钩子调用时带 `--only-published`：**仓库没配 remote 就直接跳过**。纯本地仓库没有
+发布通道，拦提交只是白添摩擦；等真的加了 remote 要发布时，保护自动生效。
+需要手工检查一个本地仓库时，去掉这个参数即可。
+
 ### CI
 
 所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试、翻译文件校验和个人信息扫描。PR 在 CI 通过后方可合入。
