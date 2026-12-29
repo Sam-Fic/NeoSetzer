@@ -735,15 +735,25 @@ class CollabDiscussWindow(Adw.Window):
 
         meta_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         author = (m.get('author') or '?')
+        is_mine = bool(my_name and author.strip().lower() == my_name)
         meta = Gtk.Label(xalign=0)
         meta.set_label('{author}{agent_tag} · {time}'.format(
             author=author, agent_tag=' (agent)' if m.get('agent') else '',
             time=_format_time(m.get('ts'))))
         meta.add_css_class('caption')
         meta.add_css_class('dimmed')
-        if my_name and author.strip().lower() == my_name:
+        if is_mine:
             meta.add_css_class('accent')
+        meta.set_hexpand(True)
         meta_box.append(meta)
+        if is_mine:
+            recall_btn = Gtk.Button(label=_('Recall'))
+            recall_btn.add_css_class('flat')
+            recall_btn.add_css_class('caption')
+            recall_btn.set_valign(Gtk.Align.CENTER)
+            recall_btn.set_tooltip_text(_('Recall this message for everyone'))
+            recall_btn.connect('clicked', lambda *_args, mid=m.get('id'): self._recall_chat(mid))
+            meta_box.append(recall_btn)
         inner.append(meta_box)
 
         body = Gtk.Label(label=m.get('text') or '', xalign=0)
@@ -772,6 +782,11 @@ class CollabDiscussWindow(Adw.Window):
 
     def _on_chat_activate(self, entry):
         self._send_chat_from_entry()
+
+    def _recall_chat(self, message_id):
+        session = self._current_session()
+        if session is not None and hasattr(session, 'recall_chat_message'):
+            session.recall_chat_message(message_id)
 
     def _on_chat_send_clicked(self, button):
         self._send_chat_from_entry()

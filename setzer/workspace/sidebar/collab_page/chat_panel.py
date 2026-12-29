@@ -267,15 +267,29 @@ class CollabChatView(Gtk.Box):
         row.append(inner)
 
         author = m.get('author') or '?'
+        is_mine = bool(my_name and author.strip().lower() == my_name)
+        meta_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         meta = Gtk.Label(xalign=0)
         stamp = time.strftime('%H:%M', time.localtime((m.get('ts') or 0) / 1000.0)) if m.get('ts') else ''
         meta.set_label('{author}{agent_tag} · {time}'.format(
             author=author, agent_tag=' (agent)' if m.get('agent') else '', time=stamp))
         meta.add_css_class('caption')
         meta.add_css_class('dimmed')
-        if my_name and author.strip().lower() == my_name:
+        if is_mine:
             meta.add_css_class('accent')
-        inner.append(meta)
+        meta.set_hexpand(True)
+        meta_box.append(meta)
+        if is_mine:
+            # 只在自己的消息上给撤回入口；服务端按登录身份二次校验归属。
+            recall_btn = Gtk.Button(label=_('Recall'))
+            recall_btn.add_css_class('flat')
+            recall_btn.add_css_class('caption')
+            recall_btn.set_valign(Gtk.Align.CENTER)
+            recall_btn.set_tooltip_text(_('Recall this message for everyone'))
+            a11y.label_widget(recall_btn, _('Recall this message for everyone'))
+            recall_btn.connect('clicked', lambda *_a, mid=m.get('id'): self._recall_chat(mid))
+            meta_box.append(recall_btn)
+        inner.append(meta_box)
 
         text = m.get('text') or ''
         mentioned_me = bool(my_name and (f'@{my_name}' in text.lower() or '@all' in text.lower()))
@@ -474,6 +488,11 @@ class CollabChatView(Gtk.Box):
 
     def _on_chat_send_clicked(self, *_a):
         self._send_chat()
+
+    def _recall_chat(self, message_id):
+        session = self._current_session()
+        if session is not None and hasattr(session, 'recall_chat_message'):
+            session.recall_chat_message(message_id)
 
     def _send_chat(self):
         session = self._current_session()

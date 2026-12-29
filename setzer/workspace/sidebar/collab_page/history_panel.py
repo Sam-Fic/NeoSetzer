@@ -144,6 +144,9 @@ class CollabHistoryView(Gtk.Box):
         # make_list_scroller 已设 10px Python margin，不再叠加 .git-card-list 的 10px CSS margin
         # （CSS margin 与 Python margin 相加会变成 20px，导致列表比上方工具栏左右各缩进 10px）。
         scroller, self.list = make_list_scroller()
+        # 空 boxed-list 高度为 0 但仍画卡片投影（外层滚动容器裁掉上半后留下一条
+        # 顶部横阴影），由 _render_timeline 按是否有条目同步可见性，这里先隐藏。
+        self.list.set_visible(False)
         self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.list.connect('row-activated', self._on_row_activated)
         list_box.append(scroller)
@@ -396,13 +399,14 @@ class CollabHistoryView(Gtk.Box):
 
     def _render_timeline(self):
         clear_box(self.list)
+        self.list.set_visible(bool(self._items))
         for item in self._items:
             row = Gtk.ListBoxRow()
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
             for setter in (box.set_margin_top, box.set_margin_bottom):
                 setter(UIZoomManager.scale_px(6))
-            box.set_margin_start(UIZoomManager.scale_px(6))
-            box.set_margin_end(UIZoomManager.scale_px(6))
+            box.set_margin_start(UIZoomManager.scale_px(12))   # --setzer-spacing-md（对齐 Adw.ActionRow 12px 内边距）
+            box.set_margin_end(UIZoomManager.scale_px(12))     # --setzer-spacing-md
             if item['kind'] == 'label':
                 label = item['label']
                 msg = label.get('message') or ''

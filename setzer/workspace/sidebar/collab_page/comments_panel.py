@@ -15,7 +15,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
@@ -64,6 +64,7 @@ class CommentThreadCard(Gtk.ListBoxRow):
         self._on_select = on_select
         self._sig = None
         self._updating_select = False
+        self._editing = False
 
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.select_check = Gtk.CheckButton()
@@ -99,6 +100,16 @@ class CommentThreadCard(Gtk.ListBoxRow):
         self.messages_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         inner.append(self.messages_box)
         self._msg_ctx = ContextMenuHelper('collab-msg', [('copy', _('Copy Text')), ('edit', _('Edit')), ('delete', _('Delete'))])
+        # 右键菜单挂在整个卡片内容区：消息文字块只覆盖文字本身，行距、卡片
+        # 内边距和标题/摘录区都是死区。改为统一在卡片上命中，按纵坐标解析
+        # 命中的消息（空白处取最近的一条），输入框/按钮保留各自原生右键。
+        self._outer = outer
+        self._msg_slots = []
+        self._msg_gesture = Gtk.GestureClick()
+        self._msg_gesture.set_button(Gdk.BUTTON_SECONDARY)
+        self._msg_gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._msg_gesture.connect('pressed', self._on_msg_right_press)
+        outer.add_controller(self._msg_gesture)
 
         reply_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.reply_entry = Gtk.Entry()
@@ -156,11 +167,16 @@ class CommentThreadCard(Gtk.ListBoxRow):
         if sig == self._sig:
             return
         self._sig = sig
+        if self._editing:
+            # 会话刷新重绘了消息区，编辑框已随之移除，恢复正常整行激活。
+            self._editing = False
+            self.set_activatable(True)
         while True:
             child = self.messages_box.get_first_child()
             if child is None:
                 break
             self.messages_box.remove(child)
+        self._msg_slots = []
         for index, m in enumerate(msgs):
             m_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(4))
             meta = Gtk.Label(xalign=0)
@@ -179,21 +195,75 @@ class CommentThreadCard(Gtk.ListBoxRow):
             m_box.append(body)
             self._editing_box = None
             self.messages_box.append(m_box)
-            # 每条消息右键弹出原生菜单（Edit / Delete），避免一屏堆叠多个小按钮
-            self._msg_ctx.attach(
-                m_box,
-                lambda w, msg=m, is_first=(index == 0): {
-                    'copy': lambda: copy_text(self, msg.get('text') or ''),
-                    'edit': lambda: self._start_edit(msg),
-                    'delete': lambda: self._confirm_delete(msg, is_first),
-                },
-                sections_provider=lambda w, is_first=(index == 0): [
-                    [('copy', _('Copy Text'))],
-                    [('edit', _('Edit'))],
-                    [('delete', _('Delete the whole thread') if is_first else _('Delete this reply'))],
-                ])
+            self._msg_slots.append((m_box, m, index == 0))
+
+    def _picked_interactive(self, x, y):
+        """右键落在输入框/文本视图/按钮等原生交互控件上时，不抢它的右键菜单。"""
+        node = self._outer.pick(x, y, Gtk.PickFlags.DEFAULT)
+        while node is not None and node is not self._outer:
+            if isinstance(node, (Gtk.Editable, Gtk.TextView, Gtk.Button, Gtk.CheckButton)):
+                return True
+            node = node.get_parent()
+        return False
+
+    def _message_at(self, y):
+        """按卡片坐标系里的纵坐标找目标消息；空白处取纵向最近的一条。"""
+        if not self._msg_slots:
+            return None
+        best = None
+        best_distance = None
+        for box, msg, is_first in self._msg_slots:
+            ok, bounds = box.compute_bounds(self._outer)
+            if not ok:
+                continue
+            top = bounds.origin.y
+            bottom = top + bounds.size.height
+            if top <= y <= bottom:
+                return msg, is_first
+            distance = top - y if y < top else y - bottom
+            if best_distance is None or distance < best_distance:
+                best_distance = distance
+                best = (msg, is_first)
+        return best if best is not None else self._msg_slots[0][1:]
+
+    def _on_msg_right_press(self, gesture, n_press, x, y):
+        if n_press != 1:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            return
+        if self._picked_interactive(x, y):
+            return
+        target = self._message_at(y)
+        if target is None:
+            return
+        msg, is_first = target
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self._msg_ctx.popup_at(
+            self._outer, x, y,
+            {
+                'copy': lambda: copy_text(self, msg.get('text') or ''),
+                'edit': lambda: self._start_edit(msg),
+                'delete': lambda: self._confirm_delete(msg, is_first),
+            },
+            [[('copy', _('Copy Text'))],
+             [('edit', _('Edit'))],
+             [('delete', _('Delete the whole thread') if is_first else _('Delete this reply'))]])
+
+    def activate_jump(self):
+        """整行激活跳转；正在编辑或焦点还在卡片内的输入/按钮上时不抢焦点。"""
+        if self._editing:
+            return
+        root = self.get_root()
+        focus = root.get_focus() if isinstance(root, Gtk.Window) else None
+        if focus is not None and focus is not self and focus.is_ancestor(self):
+            return
+        self._on_jump(self._thread)
 
     def _start_edit(self, message):
+        self._editing = True
+        # 编辑期间整卡暂不可激活：否则点输入框会被 GtkListBox 当成整行点击，
+        # 触发跳转并把焦点抢回编辑器。
+        self.set_activatable(False)
+        self._msg_slots = []
         for child in list(self.messages_box):
             self.messages_box.remove(child)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
@@ -223,6 +293,8 @@ class CommentThreadCard(Gtk.ListBoxRow):
         view.grab_focus()
 
     def _force_render(self):
+        self._editing = False
+        self.set_activatable(True)
         self._sig = None
         self.update_from(self._thread)
 
@@ -498,6 +570,10 @@ class CollabCommentsView(Gtk.Box):
         if label is None:
             return
         has_cards = self.cards_box.get_first_child() is not None
+        # libadwaita 给 list.boxed-list 画卡片投影；空列表高度为 0 时投影仍在，
+        # 被外层 ScrolledWindow 裁掉上半后就是列表顶部一条横向阴影。空列表时
+        # 连列表本体一起隐藏（滚动容器保持可见，继续撑开高度并把提示推到底部）。
+        self.cards_box.set_visible(has_cards)
         label.set_visible(not has_cards and not self.composer_box.get_visible())
 
     def _on_thread_selected(self, thread_id, selected):
@@ -508,6 +584,9 @@ class CollabCommentsView(Gtk.Box):
         self._update_prompt_button()
 
     def _on_card_activated(self, _listbox, row):
+        if hasattr(row, 'activate_jump'):
+            row.activate_jump()
+            return
         callback = getattr(row, '_on_jump', None)
         if callable(callback):
             callback(row._thread)

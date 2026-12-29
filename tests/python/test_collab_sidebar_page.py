@@ -284,11 +284,14 @@ class TestCollabSidebarPage(unittest.TestCase):
             self.assertTrue(session.edit_comment_message('t1', 'm1', 'new text'))
             self.assertTrue(session.delete_comment_message('t1', 'm1'))
             self.assertTrue(session.send_chat_message('@all ping', ref={'file': 'a.tex', 'line': 3}, mentions=['all']))
+            self.assertTrue(session.recall_chat_message('c9'))
         self.assertEqual(posted[0][0][3], '/api/comments')
         self.assertEqual(posted[0][1]['body']['op'], 'edit')
         self.assertEqual(posted[1][1]['body']['op'], 'delete')
         self.assertEqual(posted[2][1]['body']['mentions'], ['all'])
         self.assertEqual(posted[2][1]['body']['ref'], {'file': 'a.tex', 'line': 3})
+        self.assertEqual(posted[3][0][3], '/api/chat')
+        self.assertEqual(posted[3][1]['body'], {'op': 'delete', 'id': 'c9'})
 
     def test_comments_view_subscribes_late_bound_session_and_refreshes_on_resolve(self):
         import tempfile
@@ -764,6 +767,89 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         card.update_from(dict(thread, resolved=False))
         self.assertEqual(card.reply_entry.get_placeholder_text(), _('Reply'))
 
+    def test_comment_card_editing_and_reply_input_do_not_trigger_jump(self):
+        """编辑输入框/回复框获得焦点时，整行激活不得抢焦点触发跳转。"""
+        from setzer.workspace.sidebar.collab_page.comments_panel import CommentThreadCard
+        events = []
+        thread = {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 3,
+                  'quote': 'quoted text', 'resolved': False,
+                  'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'first', 'ts': 0}]}
+        card = CommentThreadCard(
+            thread, lambda t: events.append(('jump', t.get('id'))), lambda *_: None,
+            lambda *_: True, lambda *_: True, lambda *_: None, lambda *_: None)
+        win = Gtk.Window()
+        win.set_default_size(360, 600)
+        win.set_child(card)
+        win.present()
+        try:
+            _pump(80)
+            card._start_edit(thread['messages'][0])
+            _pump(80)
+            self.assertFalse(card.get_activatable())
+            card.activate_jump()
+            self.assertEqual(events, [])
+            card._force_render()
+            _pump(80)
+            self.assertTrue(card.get_activatable())
+            # 回复框持有焦点时整行激活被让给输入框
+            with mock.patch.object(win, 'get_focus', return_value=card.reply_entry):
+                card.activate_jump()
+            self.assertEqual(events, [])
+            # 焦点回到卡片本身时正常跳转
+            with mock.patch.object(win, 'get_focus', return_value=card):
+                card.activate_jump()
+            self.assertEqual(events, [('jump', 't1')])
+        finally:
+            win.close()
+
+    def test_comment_card_right_click_covers_whole_card_and_targets_message(self):
+        """右键热区覆盖整张卡片：标题/摘录/行距都能弹菜单，按纵坐标命中消息。"""
+        from setzer.workspace.sidebar.collab_page.comments_panel import CommentThreadCard
+        thread = {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 3,
+                  'quote': 'quoted text', 'resolved': False,
+                  'messages': [
+                      {'id': 'm1', 'author': 'Alice', 'text': 'first', 'ts': 0},
+                      {'id': 'm2', 'author': 'Bob', 'text': 'second', 'ts': 0},
+                  ]}
+        card = CommentThreadCard(
+            thread, lambda *_: None, lambda *_: None, lambda *_: True, lambda *_: True,
+            lambda *_: None, lambda *_: None)
+        win = Gtk.Window()
+        win.set_default_size(360, 600)
+        win.set_child(card)
+        win.present()
+        try:
+            _pump(120)
+            popped = []
+
+            def fake_popup_at(widget, x, y, callbacks, sections=None):
+                popped.append((x, y, sorted(callbacks), sections))
+
+            card._msg_ctx.popup_at = fake_popup_at
+
+            class _Gesture:
+                def set_state(self, state):
+                    self.state = state
+
+            gesture = _Gesture()
+            # 卡片左上角（内边距/标题区）也能右键，回退到第一条消息
+            card._on_msg_right_press(gesture, 1, 2, 2)
+            self.assertEqual(len(popped), 1)
+            self.assertEqual(popped[0][3][-1][0][1], 'Delete the whole thread')
+            # 第二条消息所在纵向位置命中第二条消息
+            _ok, bounds = card._msg_slots[1][0].compute_bounds(card._outer)
+            card._on_msg_right_press(gesture, 1, 20, bounds.origin.y + 1)
+            self.assertEqual(len(popped), 2)
+            self.assertEqual(popped[1][3][-1][0][1], 'Delete this reply')
+            # 回复输入框上的右键不被抢走（交给 Entry 自己的粘贴菜单）
+            _ok, entry_bounds = card.reply_entry.compute_bounds(card._outer)
+            card._on_msg_right_press(
+                gesture, 1, entry_bounds.origin.x + 2,
+                entry_bounds.origin.y + entry_bounds.size.height / 2)
+            self.assertEqual(len(popped), 2)
+        finally:
+            win.close()
+
     def test_dropdown_menus_use_hamburger_component_not_context_menu(self):
         from setzer.workspace.sidebar.collab_page.panel_helpers import make_menu_button, build_action_menu
         btn = make_menu_button('Test Menu')
@@ -888,6 +974,11 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
                 bar_bounds.origin.x + bar_bounds.size.width, delta=0.5,
                 msg='listbox right edge must align with 10px toolbar edge')
             self.assertAlmostEqual(lb_bounds.origin.x, 10.0, delta=0.5)
+            # 行内文字左右对齐 Adw.ActionRow 的 12px 内边距（加行自身 2px = 14px），
+            # 与同页评论/AI 批注卡片同档。
+            row_box = hv.list.get_row_at_index(0).get_child()
+            self.assertEqual(row_box.get_margin_start(), 12)
+            self.assertEqual(row_box.get_margin_end(), 12)
         finally:
             win.close()
 
@@ -1043,6 +1134,67 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             self.assertEqual(entry.get_text(), 'hi @')
             self.assertEqual(entry.get_selection_bounds(), (), msg='提及按钮后不应全选内容')
             self.assertEqual(entry.get_position(), len('hi @'))
+        finally:
+            win.close()
+
+    def test_own_chat_message_offers_recall_and_other_does_not(self):
+        """只在自己的聊天消息上显示撤回按钮，点击调用 recall_chat_message。"""
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        recalled = []
+
+        class _Session:
+            state = 'active'
+            _stopping = False
+            base_url = 'https://collab.example.test'
+            user_name = 'me'
+            peers = [{'name': 'alice'}]
+
+            def __init__(self):
+                self.chat_messages = [
+                    {'id': 'c1', 'author': 'Alice', 'text': 'hello', 'ts': 1000},
+                    {'id': 'c2', 'author': 'Me', 'text': 'mine', 'ts': 2000},
+                ]
+
+            def connect_listener(self, *_a):
+                pass
+
+            def disconnect_listener(self, *_a):
+                pass
+
+            def mark_chat_read(self):
+                pass
+
+            def recall_chat_message(self, message_id):
+                recalled.append(message_id)
+                return True
+
+        def find_recall(widget):
+            child = widget.get_first_child()
+            while child is not None:
+                if isinstance(child, Gtk.Button) and isinstance(child.get_child(), Gtk.Label) \
+                        and child.get_child().get_text() == 'Recall':
+                    return child
+                found = find_recall(child)
+                if found is not None:
+                    return found
+                child = child.get_next_sibling()
+            return None
+
+        session = _Session()
+        view = CollabChatView(SimpleNamespace(_collab_session=session))
+        win = Gtk.Window()
+        win.set_size_request(360, 500)
+        win.set_child(view)
+        win.present()
+        try:
+            view.refresh()
+            _pump(50)
+            self.assertIsNone(find_recall(view._chat_rows['c1']))
+            own_btn = find_recall(view._chat_rows['c2'])
+            self.assertIsNotNone(own_btn)
+            own_btn.emit('clicked')
+            self.assertEqual(recalled, ['c2'])
         finally:
             win.close()
 

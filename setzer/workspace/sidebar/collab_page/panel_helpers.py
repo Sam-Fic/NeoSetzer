@@ -384,8 +384,20 @@ class ContextMenuHelper:
         callbacks = provider(widget)
         if not callbacks:
             return
-        if sections_provider is not None:
-            self.set_menu_sections(sections_provider(widget))
+        sections = sections_provider(widget) if sections_provider is not None else None
+        self.popup_at(widget, x, y, callbacks, sections)
+
+    def popup_at(self, widget, x, y, callbacks, sections=None):
+        """在 ``widget`` 里的 (x, y) 处弹出右键菜单（坐标使用 widget 自身坐标系）。
+
+        供需要按点击位置解析目标的调用方直接使用：先自行决定菜单目标与是否
+        拦截，再走同一套动作注册 / popover 生命周期。``sections`` 为 None 时
+        沿用上次或 ``actions_spec`` 的菜单段。
+        """
+        if not callbacks:
+            return
+        if sections is not None:
+            self.set_menu_sections(sections)
         self._target = widget
         self._callbacks = callbacks
         if not getattr(self, '_sections', None):
