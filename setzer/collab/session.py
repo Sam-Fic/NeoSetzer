@@ -196,6 +196,10 @@ class CollabSession(object):
         self.bindings = {}           # rel_path -> _DocBinding
         self._filename_watchers = []  # [(document, callback)] 监听另存为/首次保存
         self.peers = []              # 远端 awareness 列表（不含自己，跨所有共享项目）
+        # 断线期间展示的是掉线前的成员快照：服务端重连后要等一次 sync 才重推
+        # awareness，若此时清空列表，用户会看到成员"凭空消失"再"凭空回来"。
+        self.peers_stale = False     # 当前 peers 是否为掉线前的快照（可能已过期）
+        self._stale_peers = []       # 最近一次在线时收到的非空 peers
         self._primary_peers = []
         self._primary_presence_active = False
         self.open_comment_count = 0
@@ -264,8 +268,13 @@ class CollabSession(object):
                 pass
 
     def _set_state(self, state, detail=''):
+        previous = self.state
         self.state = state
         self.state_detail = detail
+        if previous == 'active' and state != 'active' and self.peers:
+            self._stale_peers = [dict(peer) for peer in self.peers
+                                 if isinstance(peer, dict)]
+            self.peers_stale = True
         self._notify_listeners()
 
     # ---------- 生命周期 ----------
@@ -615,6 +624,8 @@ class CollabSession(object):
             GLib.Source.remove(self._bridge_pump_timeout)
             self._bridge_pump_timeout = None
         self.peers = []
+        self.peers_stale = False
+        self._stale_peers = []
         self._primary_peers = []
         self._primary_presence_active = False
         for channel in self._extra_channels.values():
@@ -726,6 +737,10 @@ class CollabSession(object):
             status = msg.get('status')
             if status == 'closed':
                 self._handle_extra_bridge_exit(channel, msg.get('detail') or 'closed')
+            elif status == 'disconnected' and channel.synced:
+                # 该项目 ws 掉线：重连后要等一次 sync 才重推 awareness。
+                channel.synced = False
+                self._refresh_visible_peers()
             return False
         if mtype == 'synced':
             channel.synced = True
@@ -780,6 +795,15 @@ class CollabSession(object):
                 except Exception:
                     pass
 
+    def _presence_synced(self):
+        """所有活着的连接都完成了 sync：此刻收到的空 awareness 才是真实状态。"""
+        if self.state != 'active':
+            return False
+        for channel in self._extra_channels.values():
+            if channel.bridge is not None and not channel.synced:
+                return False
+        return True
+
     def _refresh_visible_peers(self):
         peers = []
         for raw in self._primary_peers:
@@ -793,9 +817,22 @@ class CollabSession(object):
                     peer = dict(raw)
                     peer['_project_id'] = channel.project_id
                     peers.append(peer)
-        self.peers = peers
+        if peers:
+            self.peers = peers
+            self.peers_stale = False
+            self._stale_peers = [dict(peer) for peer in peers]
+        elif self._stale_peers and not self._presence_synced():
+            # 断线时 sidecar 会清掉远端 awareness：保留掉线前的列表并标记为
+            # 可能过期，重连收到新快照后再恢复；从未连上过则仍显示等待提示。
+            self.peers = [dict(peer) for peer in self._stale_peers]
+            self.peers_stale = True
+        else:
+            self.peers = []
+            self.peers_stale = False
+            self._stale_peers = []
         try:
-            self.cursor_overlays.update(self._managed_doc_map(), self.peers)
+            # 断线快照只用于成员列表展示，不给编辑器画过期的远端光标。
+            self.cursor_overlays.update(self._managed_doc_map(), peers)
         except Exception:
             traceback.print_exc()
         self._notify_listeners()
@@ -1118,6 +1155,8 @@ class CollabSession(object):
             self._unbind_document(binding, keep_dirty=False)
         self.bindings = {}
         self.peers = []
+        self.peers_stale = False
+        self._stale_peers = []
         self._primary_peers = []
         for channel in self._extra_channels.values():
             channel.peers = []

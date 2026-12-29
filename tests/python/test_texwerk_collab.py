@@ -1638,6 +1638,109 @@ class TestGtkCollabIntegration(unittest.TestCase):
             controller._sync_session_subscription()
 
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_member_list_keeps_stale_snapshot_while_reconnecting(self):
+        import tempfile
+        from setzer.collab.session import CollabSession
+        from setzer.collab.ui import CollabHeaderController
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write('x')
+            doc = self._make_document(path, 'x')
+            ws = self._make_workspace(root, doc)
+            Gtk = self.Gtk
+
+            class FakeHeaderView:
+                def __init__(self):
+                    self.share_button = Gtk.Button()
+
+            controller = CollabHeaderController(ws, FakeHeaderView())
+            dummy = _DummySession(ws)
+            dummy.state = 'active'
+            dummy.share_url = 'http://192.168.31.107:43210/?project=p1'
+            dummy.root_dir = root
+            dummy.peers = [{'clientId': 7, 'name': 'Alice', 'device': 'dev-a'}]
+            dummy.peers_stale = False
+            ws._collab_session = dummy
+            controller._sync_session_subscription()
+            controller._build_content(('ready', 'active'))
+            controller._update_dynamic_labels()
+            self.assertTrue(controller._members_group.get_visible())
+            self.assertFalse(controller._members_label.get_visible())
+            self.assertNotIn('dimmed', controller._members_list.get_css_classes())
+
+            def list_rows():
+                out = []
+                row = controller._members_list.get_first_child()
+                while row is not None:
+                    out.append(row)
+                    row = row.get_next_sibling()
+                return out
+
+            rows_before = list_rows()
+            self.assertEqual(len(rows_before), 1)
+
+            # 掉线：保留旧成员列表并压暗 + 过期提示，而不是清空成 Waiting。
+            dummy.state = 'connecting'
+            dummy.peers_stale = True
+            controller._update_dynamic_labels()
+            self.assertTrue(controller._members_group.get_visible())
+            self.assertIn('dimmed', controller._members_list.get_css_classes())
+            self.assertTrue(controller._members_label.get_visible())
+            self.assertEqual(
+                controller._members_label.get_label(),
+                'Collaborator list may be out of date')
+            self.assertIn('dimmed', controller._members_label.get_css_classes())
+            self.assertEqual(len(list_rows()), 1)
+            self.assertEqual(list_rows()[0].get_title(), 'Alice')
+
+            # 重连并收到新 awareness：恢复正常显示、去掉过期标记。
+            dummy.state = 'active'
+            dummy.peers_stale = False
+            controller._update_dynamic_labels()
+            self.assertTrue(controller._members_group.get_visible())
+            self.assertNotIn('dimmed', controller._members_list.get_css_classes())
+            self.assertFalse(controller._members_label.get_visible())
+
+            # 在线状态下成员确实离开：回到 Waiting，不保留过期标记。
+            dummy.peers = []
+            controller._update_dynamic_labels()
+            self.assertFalse(controller._members_group.get_visible())
+            self.assertTrue(controller._members_label.get_visible())
+            self.assertEqual(
+                controller._members_label.get_label(),
+                'Waiting for collaborators to open the link…')
+
+            # 会话侧：断线时保留最后一次在线快照，synced 后空快照才真的清空。
+            session = CollabSession(ws, os.path.join(root, 'proj'), project_id='proj')
+            session.state = 'active'
+            session._handle_bridge_message(
+                {'type': 'awareness', 'peers': [{'clientId': 1, 'name': 'Alice'}]})
+            self.assertEqual([p['name'] for p in session.peers], ['Alice'])
+            self.assertFalse(session.peers_stale)
+
+            session._handle_bridge_message({'type': 'status', 'status': 'disconnected'})
+            self.assertTrue(session.peers_stale)
+            # sidecar 掉线时会清掉远端 awareness 并发来空列表。
+            session._handle_bridge_message({'type': 'awareness', 'peers': []})
+            self.assertTrue(session.peers_stale)
+            self.assertEqual([p['name'] for p in session.peers], ['Alice'])
+
+            # 重连完成 sync 后服务端重推整份 awareness：此时空列表才是真实状态。
+            session.state = 'active'
+            session._handle_bridge_message({'type': 'awareness', 'peers': []})
+            self.assertFalse(session.peers_stale)
+            self.assertEqual(session.peers, [])
+
+            # 从未连上过（没有快照）时，空 awareness 不得伪造成员。
+            session._handle_bridge_message({'type': 'status', 'status': 'disconnected'})
+            self.assertFalse(session.peers_stale)
+            self.assertEqual(session.peers, [])
+
+            ws._collab_session = None
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_collab_collaborator_roles_ui_and_session_api(self):
         import tempfile
         import time

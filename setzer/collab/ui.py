@@ -677,10 +677,19 @@ class CollabHeaderController(object):
                 self._qr_box.set_visible(False)
         if self._members_label is not None and session is not None:
             members = self._session_members(session)
-            self._members_label.set_label(_('Waiting for collaborators to open the link…'))
-            self._members_label.set_visible(not members)
+            stale = bool(getattr(session, 'peers_stale', False))
+            if stale:
+                # 断线但曾经连上过：保留旧成员列表并标注可能过期，重连收到
+                # 新 awareness 后恢复；从未连上过则仍显示等待提示。
+                self._members_label.set_label(
+                    _('Collaborator list may be out of date'))
+                self._members_label.add_css_class('dimmed')
+            else:
+                self._members_label.set_label(_('Waiting for collaborators to open the link…'))
+                self._members_label.remove_css_class('dimmed')
+            self._members_label.set_visible(stale or not members)
             if self._members_list is not None:
-                self._update_member_avatars(members, session)
+                self._update_member_avatars(members, session, stale=stale)
 
         if self._comments_label is not None and session is not None:
             count = session.open_comment_count
@@ -925,11 +934,17 @@ class CollabHeaderController(object):
         finally:
             self._syncing_member_role = False
 
-    def _update_member_avatars(self, members, session):
+    def _update_member_avatars(self, members, session, stale=False):
         listbox = self._members_list
         group = self._members_group
         if listbox is None or group is None:
             return
+        # 过期快照：整组压暗（.dimmed 为 libadwaita 官方 dim 层级），提示文案另在
+        # _update_dynamic_labels 中给出。
+        if stale:
+            listbox.add_css_class('dimmed')
+        else:
+            listbox.remove_css_class('dimmed')
         roles_supported = bool(getattr(session, 'host_roles_supported', False))
         key = (roles_supported, tuple((m['key'], m['name'], m['device'] or '') for m in members))
         if key == self._members_key:
