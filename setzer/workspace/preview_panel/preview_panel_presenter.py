@@ -1953,7 +1953,7 @@ class PreviewPanelPresenter(object):
         page_number = max(1, min(page_number, total))
         content = preview.view.content
         # per-page：用 get_page_top 取第 N 页顶部（已含 vertical_padding）。
-        y = preview.layout.get_page_top(page_number - 1)
+        y = preview.layout.get_page_scroll_top(page_number - 1)
         if y is None:
             return
         preview.scroll_to_position(content.scrolling_offset_x, y)

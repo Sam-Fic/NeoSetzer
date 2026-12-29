@@ -105,6 +105,7 @@ class FakeWidget:
         self.adjustment_x = FakeAdjustment(x)
         self.adjustment_y = FakeAdjustment(y)
         self.content = FakeContent()
+        self.scroll_policy = None
         self._scroll_anim = None
         self._scroll_anim_id = None
         self._scroll_anim_watchdog_id = None

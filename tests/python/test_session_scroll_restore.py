@@ -449,6 +449,7 @@ class _FakePreview:
         self.zoom_manager = _FakeZoomManager()
         self.layout = None
         self.poppler_document = None
+        self.single_page = False
 
     def set_pdf_filename(self, filename):
         self.pdf_filename = filename

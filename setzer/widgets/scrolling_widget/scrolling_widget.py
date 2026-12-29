@@ -55,6 +55,10 @@ class ScrollingWidget(Observable):
         self.width, self.height = 0, 0
         self.cursor_x, self.cursor_y = None, None
         self.scrolling_multiplier = 2.5
+        # Optional rules that limit where scrolling may stop (see
+        # SinglePageScrolling in the PDF preview).
+        self.scroll_policy = None
+        self._applying_scroll_policy = False
         # 跟踪当前减速动画的 tick 回调 ID,以便在 widget 销毁或发起新的
         # 滚动时取消它,避免回调访问已释放的对象或在后台反复触发。
         # 改用 add_tick_callback + FrameClock 驱动(对齐显示器刷新率),
@@ -195,6 +199,11 @@ class ScrollingWidget(Observable):
           走同一条路径。
         '''
         target = [max(position[0], 0), max(position[1], 0)]
+        if self.scroll_policy is not None:
+            if self.scroll_policy.is_other_page(target[1]):
+                self.scroll_to_position(target)
+                return
+            target[1] = self.scroll_policy.filter_position(target[1])
         self.cancel_scroll_animation()
         self.cancel_deceleration()
         start = [self.adjustment_x.get_value(), self.adjustment_y.get_value()]
@@ -316,8 +325,11 @@ class ScrollingWidget(Observable):
         return True
 
     def scroll_now(self, position):
+        y = position[1]
+        if self.scroll_policy is not None:
+            y = self.scroll_policy.filter_position(y)
         self.adjustment_x.set_value(position[0])
-        self.adjustment_y.set_value(position[1])
+        self.adjustment_y.set_value(y)
 
     def on_scroll(self, controller, dx, dy):
         if abs(dx) > 0 and abs(dy / dx) >= 1: dx = 0
@@ -331,6 +343,7 @@ class ScrollingWidget(Observable):
             # 用户一动手就接管视野：中止进行中的平滑滚动动画，否则两套位移
             # 叠加，用户会觉得"页面自己在动还跟着我动"。
             self.cancel_scroll_animation()
+            notches = dy if unit == Gdk.ScrollUnit.WHEEL else None
             if unit == Gdk.ScrollUnit.WHEEL:
                 dx *= self.adjustment_x.get_page_size() ** (2/3)
                 dy *= self.adjustment_y.get_page_size() ** (2/3)
@@ -341,6 +354,8 @@ class ScrollingWidget(Observable):
             # 用户主动滚动时取消正在进行的惯性减速,避免两套位移叠加。
             self.cancel_deceleration()
             self.adjustment_x.set_value(self.adjustment_x.get_value() + dx)
+            if self.scroll_policy is not None:
+                dy = self.scroll_policy.filter_scroll(dy, notches)
             self.adjustment_y.set_value(self.adjustment_y.get_value() + dy)
             # 已手动处理滚动,消费事件避免 ScrolledWindow 再次平移。
             return True
@@ -361,6 +376,8 @@ class ScrollingWidget(Observable):
         # 取消任何正在进行的减速动画,避免多个 tick 回调同时驱动滚动
         # (用户在减速期间再次滑动时会出现这种情况)。
         self.cancel_deceleration()
+        if self.scroll_policy is not None and self.scroll_policy.is_paused():
+            return
         # 用 FrameClock 帧时间驱动,而非 wall-clock。记录起始帧时间用于
         # 计算真实经过的帧数,使惯性速度与显示器刷新率无关(60/120/144Hz 一致)。
         self._decel_data = {
@@ -405,6 +422,8 @@ class ScrollingWidget(Observable):
         decay = 2.71828 ** (-4 * dt)
         dy = data['vel_y'] * dt
         position = data['position'] + dy
+        if self.scroll_policy is not None:
+            position = self.scroll_policy.filter_kinetic(position)
         velocity = data['vel_y'] * decay
 
         if abs(velocity) < 0.1:
@@ -423,6 +442,18 @@ class ScrollingWidget(Observable):
         self.content.queue_draw()
 
     def on_adjustment_changed(self, adjustment):
+        if self._applying_scroll_policy:
+            return
+        if self.scroll_policy is not None:
+            # Dragging the scrollbar sets the adjustment directly.
+            value = self.adjustment_y.get_value()
+            allowed = self.scroll_policy.filter_position(value)
+            if abs(allowed - value) >= 1:
+                self._applying_scroll_policy = True
+                try:
+                    self.adjustment_y.set_value(allowed)
+                finally:
+                    self._applying_scroll_policy = False
         self.scrolling_offset_y = self.adjustment_y.get_value()
         self.scrolling_offset_x = self.adjustment_x.get_value()
         self.add_change_code('scrolling_offset_changed')

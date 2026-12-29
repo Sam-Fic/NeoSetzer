@@ -1207,7 +1207,7 @@ class PageSpinActivateTest(unittest.TestCase):
                 return self.committed
 
         preview = mock.Mock()
-        preview.layout.get_page_top.side_effect = lambda index: (index + 1) * 1000
+        preview.layout.get_page_scroll_top.side_effect = lambda index: (index + 1) * 1000
         preview.poppler_document.get_n_pages.return_value = 9
         preview.view.content.scrolling_offset_x = 5
         presenter = types.SimpleNamespace(

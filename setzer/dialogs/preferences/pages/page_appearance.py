@@ -231,6 +231,11 @@ class PageGeneral(object):
         self.view.option_recolor_pdf.connect(
             'notify::active', self.on_recolor_pdf_toggled)
 
+        self.view.option_pdf_single_page.set_active(
+            bool(self.settings.get_value('preferences', 'pdf_single_page')))
+        self.view.option_pdf_single_page.connect(
+            'notify::active', self.on_pdf_single_page_toggled)
+
         self.view.option_pdf_block_selection.set_active(
             bool(self.settings.get_value('preferences', 'pdf_block_selection')))
         self.view.option_pdf_block_selection.connect(
@@ -353,6 +358,8 @@ class PageGeneral(object):
             self.view.theme_combo.set_selected(theme_index)
             self.view.option_recolor_pdf.set_active(
                 bool(self.settings.get_value('preferences', 'recolor_pdf')))
+            self.view.option_pdf_single_page.set_active(
+                bool(self.settings.get_value('preferences', 'pdf_single_page')))
             self.view.option_show_recent_documents.set_active(
                 bool(self.settings.get_value('preferences', 'show_recent_documents')))
             # 工具可能在两次打开之间被安装/删除，副标题里的 installed 状态需要重算。
@@ -480,6 +487,11 @@ class PageGeneral(object):
         if self._refreshing:
             return
         self.settings.set_value('preferences', 'recolor_pdf', switch.get_active())
+
+    def on_pdf_single_page_toggled(self, switch, pspec=None):
+        if self._refreshing:
+            return
+        self.settings.set_value('preferences', 'pdf_single_page', switch.get_active())
 
     def on_preview_zoom_changed(self, combo_row, pspec):
         value = self.view.preview_zoom_values[combo_row.get_selected()]
@@ -684,6 +696,7 @@ class PageGeneral(object):
                 self.main_window.preview_split.set_sidebar_width_fraction(preview_default)
                 self.main_window.sidebar_split.set_sidebar_width_fraction(sidebar_default)
             self.view.option_recolor_pdf.set_active(defaults['recolor_pdf'])
+            self.view.option_pdf_single_page.set_active(defaults['pdf_single_page'])
             self.view.option_pdf_block_selection.set_active(
                 bool(defaults.get('pdf_block_selection', True)))
             self.view.option_preview_zoom.set_selected(
@@ -1576,6 +1589,12 @@ class PageGeneralView(Adw.PreferencesPage):
         # 副标题与标题同一句话，纯复述，删（HIG：不为开关写复述性副标题）。
         self.option_recolor_pdf.set_title(_('Match PDF Colors to Theme'))
         group_preview.add(self.option_recolor_pdf)
+
+        self.option_pdf_single_page = Adw.SwitchRow()
+        self.option_pdf_single_page.set_title(_('Single Page View'))
+        self.option_pdf_single_page.set_subtitle(
+            _('Show one PDF page at a time instead of scrolling through all pages'))
+        group_preview.add(self.option_pdf_single_page)
 
         # 单击 PDF 预览里的元素（图片 / 公式 / 浮动体）显示块选框。
         self.option_pdf_block_selection = Adw.SwitchRow()

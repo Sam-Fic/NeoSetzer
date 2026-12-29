@@ -192,6 +192,7 @@ class ContextMenu(Observable):
         view_section = Gio.Menu()
         view_section.append_item(_action_item(_('Rotate Clockwise'), 'win.preview-rotate-cw'))
         view_section.append_item(_action_item(_('Rotate Counterclockwise'), 'win.preview-rotate-ccw'))
+        view_section.append_item(_action_item(_('Single Page View'), 'win.preview-single-page'))
         view_section.append_item(_action_item(_('Match Theme Colors'), 'win.preview-recolor'))
         view_section.append_item(_action_item(
             _('Open in External PDF Viewer'), 'win.preview-open-external-viewer'))
@@ -299,6 +300,7 @@ class ContextMenu(Observable):
         # Sync recolor action state so checkmark is current.
         recolor_action = self.preview.document.settings.get_value('preferences', 'recolor_pdf')
         self._sync_recolor_state(recolor_action)
+        self._sync_toggle_state('preview-single-page', self.preview.single_page)
         # halign=START 已让菜单左上角对齐光标，动态宽度不影响锚点。
         rect = Gdk.Rectangle()
         rect.x = int(self.popup_view_x)
@@ -345,12 +347,15 @@ class ContextMenu(Observable):
 
     def _sync_recolor_state(self, recolor_pdf):
         '''Sync the preview-recolor action state to match current recolor setting.'''
+        self._sync_toggle_state('preview-recolor', recolor_pdf)
+
+    def _sync_toggle_state(self, action_name, active):
         main_window = ServiceLocator.get_main_window()
         if main_window is None:
             return
-        action = main_window.lookup_action('preview-recolor')
+        action = main_window.lookup_action(action_name)
         if action is not None:
-            action.set_state(GLib.Variant.new_boolean(recolor_pdf))
+            action.set_state(GLib.Variant.new_boolean(active))
 
     # --- Search in PDF --------------------------------------------------------
 

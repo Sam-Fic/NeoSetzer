@@ -321,6 +321,7 @@ foreach t : [
   ['test_text_view_geometry', 'test_text_view_geometry.py'],
   ['test_comment_prompts', 'test_comment_prompts.py'],
   ['test_texwerk_collab', 'test_texwerk_collab.py'],
+  ['test_single_page_view', 'test_single_page_view.py'],
   ['test_tikz_preview_controller', 'test_tikz_preview_controller.py'],
   ['test_tikz_preview_empty_state', 'test_tikz_preview_empty_state.py'],
   ['test_tikz_region_finder', 'test_tikz_region_finder.py'],

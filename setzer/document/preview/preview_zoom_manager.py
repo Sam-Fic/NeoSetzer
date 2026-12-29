@@ -172,7 +172,7 @@ class PreviewZoomManager(Observable):
         elif self._restore_page_pending is not None:
             page = self._restore_page_pending
             self._restore_page_pending = None
-            page_top = self.preview.layout.get_page_top(max(0, int(page) - 1))
+            page_top = self.preview.layout.get_page_scroll_top(max(0, int(page) - 1))
             if page_top is not None:
                 content = self.view.content
                 # 同上：页码跳转也依赖画布高度，先抬高上界避免被钳到 0。
@@ -302,8 +302,10 @@ class PreviewZoomManager(Observable):
         prev_pages = max(0, layout.get_page_by_offset(self.view.content.scrolling_offset_y) - 1)
         y = (1 - factor) * prev_pages * layout.page_gap + factor * self.view.content.scrolling_offset_y
 
+        offset_y = self.view.content.scrolling_offset_y
         self.set_zoom_level(zoom_level)
         if not restoring:
+            y = self.preview.get_zoomed_offset(layout, offset_y, 0, y)
             self.preview.scroll_to_position(x, y)
 
     def set_zoom_level(self, level):
@@ -314,7 +316,9 @@ class PreviewZoomManager(Observable):
 
         self.zoom_level = level
 
+        previous_layout = self.preview.layout
         self.preview.layout = self.preview.layouter.create_layout()
+        self.preview.keep_single_page(previous_layout)
         self.preview.add_change_code('layout_changed')
         # 仅在非递归调用时更新动态缩放级别——update_dynamic_zoom_levels
         # 内部可能调用 set_zoom_fit_to_width_auto_offset → set_zoom_level，
@@ -337,10 +341,12 @@ class PreviewZoomManager(Observable):
         视口算出的水平边距与画布宽度，页面会横向偏移甚至被裁掉。'''
         if self.preview.layout is None:
             return
+        previous_layout = self.preview.layout
         layout = self.preview.layouter.create_layout()
         if layout is None:
             return
         self.preview.layout = layout
+        self.preview.keep_single_page(previous_layout)
         self.preview.add_change_code('layout_changed')
 
 
