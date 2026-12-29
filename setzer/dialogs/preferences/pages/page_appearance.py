@@ -333,6 +333,10 @@ class PageGeneral(object):
             'notify::active', self.on_switch_toggled, 'collab_enabled')
         self.view.option_collab_enabled.connect(
             'notify::active', self.on_collab_enabled_toggled)
+        self.view.option_collab_auto_start.set_active(
+            bool(self.settings.get_value('preferences', 'collab_auto_start')))
+        self.view.option_collab_auto_start.connect(
+            'notify::active', self.on_switch_toggled, 'collab_auto_start')
         self.on_collab_enabled_toggled(self.view.option_collab_enabled, None)
         self.view.texwerk_browse_button.connect(
             'clicked', self.on_texwerk_browse_clicked)
@@ -703,6 +707,8 @@ class PageGeneral(object):
                 self.view.preview_zoom_values.index(defaults['preview_zoom']))
             self.view.option_collab_enabled.set_active(
                 bool(defaults.get('collab_enabled', False)))
+            self.view.option_collab_auto_start.set_active(
+                bool(defaults.get('collab_auto_start', False)))
             self.view.option_texwerk_directory.set_text(defaults['texwerk_directory'])
             self.view.option_texwerk_user_name.set_text(defaults['texwerk_user_name'])
             scope = defaults.get('texwerk_share_scope', 'lan')
@@ -847,6 +853,7 @@ class PageGeneral(object):
         # 总开关关闭时所有子项置灰并写明原因（与 AI Agent 总开关同一范式）。
         reason = None if enabled else _('Live collaboration is turned off')
         for widget in (self.view.option_texwerk_directory,
+                       self.view.option_collab_auto_start,
                        self.view.texwerk_install_row,
                        self.view.option_texwerk_user_name,
                        self.view.option_texwerk_share_scope,
@@ -1748,6 +1755,12 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_collab_enabled.set_subtitle(
             _('Show Collaboration in the sidebar, Share Project in the menu and the header share button. Off hides every entry and stops active sharing.'))
         group_texwerk.add(self.option_collab_enabled)
+
+        self.option_collab_auto_start = Adw.SwitchRow()
+        self.option_collab_auto_start.set_title(_('Start Live Collaboration on Launch'))
+        self.option_collab_auto_start.set_subtitle(
+            _('Automatically start sharing the restored project on launch, just like pressing Start Sharing.'))
+        group_texwerk.add(self.option_collab_auto_start)
 
         self.option_texwerk_directory = Adw.EntryRow()
         self.option_texwerk_directory.set_title(_('TeXWerk Checkout Folder'))

@@ -415,6 +415,11 @@ class Settings(Observable):
         # 关闭时标题栏分享按钮、侧栏 Collaboration 面板、汉堡菜单 Share Project、
         # 命令面板条目等全部入口隐藏，并停止正在运行的协作会话。
         self.defaults['preferences']['collab_enabled'] = False
+        # 启动时自动开始共享（默认关闭）：应用启动并恢复会话后，若当前文档
+        # 属于已保存项目，自动按 Start Sharing 的流程拉起协作会话（相当于
+        # 帮用户点一次 Start Sharing）。只在启动恢复后尝试一次；用户手动
+        # 停止共享或后续切换文档不会重新拉起。总开关 collab_enabled 关闭时无效。
+        self.defaults['preferences']['collab_auto_start'] = False
         # PhiTeX 专用：用常驻 `phitex watch` 构建（每文档一个进程），而不是
         # 每次起一个新 `phitex build`。增量依赖图活在进程内存里，关掉它就等于
         # 每轮都冷启动——实测 62 页文档改一行 6–14 ms 变成 1.25 s。

@@ -99,6 +99,8 @@ class WorkspaceController(object):
             self.main_window.hide_loading_spinner()
         # 文档已恢复并激活：按上次退出时的布局恢复预览（分离/全屏/演示）。
         self.workspace.restore_preview_state()
+        # 偏好 collab_auto_start：启动恢复完成后自动开始共享当前项目（只尝试一次）。
+        self.workspace.auto_start_collab_session()
         GLib.idle_add(self._restore_document_states)
         return False
 

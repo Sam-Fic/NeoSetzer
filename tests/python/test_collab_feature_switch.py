@@ -223,5 +223,77 @@ class ActionsAndMenuSourceTest(unittest.TestCase):
         self.assertIn("'hidden-when'", source)
 
 
+class CollabAutoStartTest(unittest.TestCase):
+    '''collab_auto_start：启动时自动开始共享。'''
+
+    def _load(self):
+        return _load_method(WORKSPACE_SRC, 'Workspace', 'auto_start_collab_session',
+                            {'is_collab_enabled': is_collab_enabled, 'os': os})
+
+    def _make(self, enabled=True, auto_start=True, doc=None):
+        settings = SimpleNamespace(get_value=lambda section, key: {
+            'collab_enabled': enabled,
+            'collab_auto_start': auto_start,
+        }.get(key))
+        started = mock.Mock(return_value='session')
+        controller = mock.Mock()
+        workspace = SimpleNamespace(
+            settings=settings,
+            _collab_session=None,
+            get_active_document=lambda: doc,
+            start_collab_session=started,
+            headerbar=SimpleNamespace(collab_controller=controller))
+        return workspace, started, controller
+
+    def test_default_is_off(self):
+        from setzer.settings.settings import Settings
+        s = Settings.__new__(Settings)
+        s.defaults = {}
+        s.set_defaults()
+        self.assertIs(s.defaults['preferences']['collab_auto_start'], False)
+
+    def test_requires_master_switch(self):
+        workspace, started, controller = self._make(
+            enabled=False, doc=SimpleNamespace(get_filename=lambda: '/tmp/a.tex'))
+        self.assertIsNone(self._load()(workspace))
+        started.assert_not_called()
+        controller.update_visibility.assert_not_called()
+
+    def test_requires_preference(self):
+        workspace, started, _ = self._make(
+            auto_start=False, doc=SimpleNamespace(get_filename=lambda: '/tmp/a.tex'))
+        self.assertIsNone(self._load()(workspace))
+        started.assert_not_called()
+
+    def test_skips_unsaved_document(self):
+        workspace, started, _ = self._make(doc=None)
+        self.assertIsNone(self._load()(workspace))
+        started.assert_not_called()
+
+    def test_starts_once_and_refreshes_header(self):
+        workspace, started, controller = self._make(
+            doc=SimpleNamespace(get_filename=lambda: '/tmp/a.tex'))
+        fn = self._load()
+        self.assertEqual(fn(workspace), 'session')
+        started.assert_called_once_with('/tmp')
+        controller.update_visibility.assert_called_once_with()
+        # 第二次调用（例如文档切换）不再重复拉起。
+        self.assertIsNone(fn(workspace))
+        started.assert_called_once_with('/tmp')
+
+    def test_controller_and_page_wire_the_setting(self):
+        controller_src = os.path.join(REPO, 'setzer', 'workspace',
+                                      'workspace_controller.py')
+        with open(controller_src, encoding='utf-8') as handle:
+            self.assertIn('self.workspace.auto_start_collab_session()',
+                          handle.read())
+        page_src = os.path.join(REPO, 'setzer', 'dialogs', 'preferences',
+                                'pages', 'page_appearance.py')
+        with open(page_src, encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertIn('option_collab_auto_start', source)
+        self.assertIn("'collab_auto_start'", source)
+
+
 if __name__ == '__main__':
     unittest.main()

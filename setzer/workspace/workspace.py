@@ -3357,6 +3357,36 @@ class Workspace(Observable):
         session.start()
         return session
 
+    def auto_start_collab_session(self):
+        '''启动时按偏好 collab_auto_start 自动共享恢复出来的项目。
+
+        每次应用启动只尝试一次（_auto_start_collab_attempted）：用户之后手动
+        停止共享或切换文档，都不会再次自动拉起。总开关关闭、偏好关闭、或
+        恢复结果里没有可分享的已保存项目（欢迎屏 / 未保存文档）时跳过。
+        '''
+        if getattr(self, '_auto_start_collab_attempted', False):
+            return None
+        self._auto_start_collab_attempted = True
+        if not is_collab_enabled(getattr(self, 'settings', None)):
+            return None
+        if not self.settings.get_value('preferences', 'collab_auto_start'):
+            return None
+        if (self._collab_session is not None
+                and self._collab_session.state not in ('stopped', 'error')):
+            return self._collab_session
+        from setzer.collab.session import project_directory_for_document
+        root_dir = project_directory_for_document(self, self.get_active_document())
+        if not root_dir or not os.path.isdir(root_dir):
+            return None
+        session = self.start_collab_session(root_dir)
+        # 新会话创建后让标题栏分享按钮与协作者胶囊立刻订阅并显示进行中状态。
+        controller = getattr(getattr(self, 'headerbar', None),
+                             'collab_controller', None)
+        update = getattr(controller, 'update_visibility', None)
+        if callable(update):
+            update()
+        return session
+
     def stop_collab_session(self):
         '''停止当前协作会话并同步解绑全部文档（子进程收尾在后台进行）。
 
