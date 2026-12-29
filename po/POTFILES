@@ -262,6 +262,8 @@
 ./setzer/document/preview/preview_viewgtk.py
 ./setzer/document/preview/preview_zoom_manager.py
 ./setzer/document/preview/single_page_scrolling.py
+./setzer/document/same_word_highlight/__init__.py
+./setzer/document/same_word_highlight/same_word_highlight.py
 ./setzer/document/search/__init__.py
 ./setzer/document/search/search_history_popup.py
 ./setzer/document/search/search.py

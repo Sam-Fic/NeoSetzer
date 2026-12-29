@@ -542,6 +542,7 @@ class Settings(Observable):
         self.defaults['preferences']['highlight_current_line'] = True
         self.defaults['preferences']['highlight_matching_brackets'] = True
         self.defaults['preferences']['highlight_matching_begin_end'] = True
+        self.defaults['preferences']['highlight_same_word'] = True
         # 拼写检查（pyenchant 后端，缺库时偏好页置灰、功能整体停用）。
         # 仅检查 LaTeX 文档；数学/命令/verbatim 等语法区域自动跳过。
         # spellchecking_language 是 enchant/hunspell 词典 tag，系统无该
