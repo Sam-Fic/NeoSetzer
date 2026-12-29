@@ -712,17 +712,22 @@ class DiffWindow(Adw.Window):
 
         _open_windows.add(self)
 
-    def set_files(self, files, heading=None):
+    def set_files(self, files, heading=None, selected_index=0):
         """可选多文件切换：``files`` 为 ``[(path, old_text, new_text), ...]``。
 
         多于 1 个文件时在标题栏右侧放文件下拉框，切换时原地重载并排 diff
         内容并同步标题；``heading`` 非空时作为标题前缀保留上下文。
-        单文件或空列表不显示下拉框（Git 页默认行为不变）。
+        ``selected_index`` 指定下拉框初始选中项（默认 0，Git 页行为不变）；
+        调用方需用同一项的内容构造窗口正文。
+        单文件或空列表不显示下拉框。
         """
         self._file_entries = list(files or [])
         self._diff_heading = heading
-        if heading and self._file_entries:
-            first_path = self._file_entries[0][0]
+        if not self._file_entries:
+            return
+        index = selected_index if 0 <= selected_index < len(self._file_entries) else 0
+        if heading:
+            first_path = self._file_entries[index][0]
             title = '{} — {}'.format(heading, os.path.basename(first_path))
             self.set_title(title)
             self.window_title.set_title(title)
@@ -734,6 +739,8 @@ class DiffWindow(Adw.Window):
             store.append(path)
         self._file_dropdown = Gtk.DropDown(model=store)
         self._file_dropdown.set_tooltip_text(_('Select changed file'))
+        # 先定好选中项再接线：窗口正文已由调用方按该文件构造，无需重载。
+        self._file_dropdown.set_selected(index)
         self.headerbar.pack_end(self._file_dropdown)
         self._file_dropdown.connect('notify::selected', self._on_file_selected)
 

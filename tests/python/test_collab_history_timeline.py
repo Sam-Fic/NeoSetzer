@@ -19,8 +19,9 @@ if not getattr(builtins, '_', None):
     builtins._ = lambda s: s
 
 from setzer.collab.history_timeline import (
-    align_diff_rows, build_timeline, chat_mention_names, format_time_range,
-    group_file_versions, label_virtual_group, large_files_from_error, mention_suggestions)
+    align_diff_rows, build_timeline, chat_mention_names, default_file_index,
+    format_time_range, group_file_versions, label_virtual_group,
+    large_files_from_error, mention_suggestions)
 
 
 def entry(eid, ts, path='main.tex', authors=('alice',), op='edit', blob='h1'):
@@ -120,6 +121,30 @@ class HistoryDetailLogicTest(unittest.TestCase):
         err = TexwerkError('http_409', status=409, payload={'largeFiles': ['big.pdf']})
         self.assertEqual(large_files_from_error(err), ['big.pdf'])
         self.assertEqual(large_files_from_error(ValueError('x')), [])
+
+
+class DefaultDiffFileTest(unittest.TestCase):
+    """标签详情窗口默认打开的源文件：main.tex > 第一个 .tex > 0。"""
+
+    def test_main_tex_wins_over_build_artifact_listed_first(self):
+        files = ['/home/user/example/main.aux', '/home/user/example/main.tex',
+                 '/home/user/example/main.pdf']
+        self.assertEqual(default_file_index(files), 1)
+
+    def test_main_tex_wins_over_an_earlier_other_tex_file(self):
+        files = ['/home/user/example/appendix.tex', '/home/user/example/main.aux',
+                 '/home/user/example/main.tex']
+        self.assertEqual(default_file_index(files), 2)
+
+    def test_first_tex_file_when_main_tex_absent(self):
+        files = ['/home/user/example/main.aux', '/home/user/example/appendix.tex',
+                 '/home/user/example/chapter.tex']
+        self.assertEqual(default_file_index(files), 1)
+
+    def test_falls_back_to_first_entry_without_tex(self):
+        self.assertEqual(default_file_index(['main.aux', 'main.pdf']), 0)
+        self.assertEqual(default_file_index([]), 0)
+        self.assertEqual(default_file_index(None), 0)
 
 
 class ChatMentionLogicTest(unittest.TestCase):

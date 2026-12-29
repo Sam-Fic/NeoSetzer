@@ -12,6 +12,8 @@
 - 时间线按新到旧排列（labels 在最前兜底）。
 """
 
+import os
+
 GROUP_GAP_MS = 10 * 60_000
 
 
@@ -150,6 +152,23 @@ def label_virtual_group(entries, labels, label):
         'authors': list(dict.fromkeys(
             a for item in range_entries for a in (item.get('authors') or []))),
     }
+
+
+def default_file_index(files):
+    """Diff 窗口默认打开的文件下标：``main.tex`` > 第一个 ``.tex`` > 0。
+
+    分组里的 ``files`` 按 entry 首现顺序排列，构建产物（``.aux`` 等）常常
+    先出现；默认打开第一个文件会落到 ``main.aux``，所以这里单独挑出用户
+    真正想看的源文件。列表为空时回退到 0。
+    """
+    paths = [str(path or '') for path in (files or [])]
+    for index, path in enumerate(paths):
+        if os.path.basename(path).lower() == 'main.tex':
+            return index
+    for index, path in enumerate(paths):
+        if path.lower().endswith('.tex'):
+            return index
+    return 0
 
 
 def format_time(ts_ms):

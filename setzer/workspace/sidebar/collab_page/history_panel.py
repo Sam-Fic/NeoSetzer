@@ -21,8 +21,9 @@ from gi.repository import Adw, GLib, Gtk, Pango
 from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.collab.history_timeline import (
-    align_diff_rows, build_timeline, format_time, format_time_range,
-    group_file_versions, label_virtual_group, large_files_from_error)
+    align_diff_rows, build_timeline, default_file_index, format_time,
+    format_time_range, group_file_versions, label_virtual_group,
+    large_files_from_error)
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import escape_markup
@@ -509,10 +510,10 @@ class CollabHistoryView(Gtk.Box):
                 return
             from setzer.workspace.sidebar.git.diff_dialog import DiffWindow
             parent = _parent_window(self)
-            first_path = result[0][0] if result else (files[0] or '')
-            old_text, new_text = (result[0][1], result[0][2]) if result else ('', '')
+            default_index = default_file_index([path for path, _old, _new in result])
+            first_path, old_text, new_text = result[default_index] if result else (files[0] or '', '', '')
             win = DiffWindow(first_path, old_text, new_text, parent)
-            win.set_files(result, heading=heading)
+            win.set_files(result, heading=heading, selected_index=default_index)
             self._active_diff_window = win
             win.connect('close-request', self._on_diff_window_closed)
             win.present()
