@@ -445,8 +445,12 @@ class ScrollingWidget(Observable):
         # 显式 queue_draw,无需在此冗余重绘。
 
     def on_primary_button_press(self, controller, n_press, x, y):
-        if n_press != 1: return
         modifiers = Gtk.accelerator_get_default_mod_mask()
+        if n_press == 2:
+            # 双击的第二下单独派发；第一下已按普通单击走过 press/release。
+            self.add_change_code('primary_button_double_press', (x, y, controller.get_current_event_state() & modifiers))
+            return
+        if n_press != 1: return
         # ``x``/``y`` are already in canvas/document coordinates because the
         # drawing area is canvas-sized inside the ScrolledWindow.
         self.add_change_code('primary_button_press', (x, y, controller.get_current_event_state() & modifiers))

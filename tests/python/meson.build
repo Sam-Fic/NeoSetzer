@@ -213,6 +213,7 @@ foreach t : [
   ['test_preview_context_menu', 'test_preview_context_menu.py'],
   ['test_preview_dest_scroll', 'test_preview_dest_scroll.py'],
   ['test_preview_diff_mode', 'test_preview_diff_mode.py'],
+  ['test_preview_double_click_sync', 'test_preview_double_click_sync.py'],
   ['test_preview_geometry_anchor', 'test_preview_geometry_anchor.py'],
   ['test_viewer_protocol', 'test_viewer_protocol.py'],
   ['test_viewer_socket_origins', 'test_viewer_socket_origins.py'],
