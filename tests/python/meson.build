@@ -136,6 +136,7 @@ foreach t : [
   ['test_folder_project', 'test_folder_project.py'],
   ['test_frequent_build_ui_feedback', 'test_frequent_build_ui_feedback.py'],
   ['test_forward_sync_origins', 'test_forward_sync_origins.py'],
+  ['test_collab_discuss_toast', 'test_collab_discuss_toast.py'],
   ['test_collab_history_timeline', 'test_collab_history_timeline.py'],
   ['test_collab_save_fallback', 'test_collab_save_fallback.py'],
   ['test_collab_ai_publish', 'test_collab_ai_publish.py'],

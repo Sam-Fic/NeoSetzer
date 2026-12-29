@@ -1555,8 +1555,8 @@ class CollabSession(object):
         prev_msg_keys = set()
         for t in self.comment_threads:
             prev_msg_keys.update((t.get('id'), m.get('id')) for m in t.get('messages') or [])
-        had_threads = bool(self.comment_threads) or self._chat_initial_loaded
         was_chat_loaded = self._chat_initial_loaded
+        synced = self.state == 'active'
 
         threads = msg.get('comments') if isinstance(msg.get('comments'), list) else []
         chat = msg.get('chat') if isinstance(msg.get('chat'), list) else []
@@ -1572,15 +1572,20 @@ class CollabSession(object):
             relay_agent_chat_mentions(self, prev_chat_ids)
 
         if not self._chat_initial_loaded:
-            self._chat_initial_loaded = True
-            last = self.chat_messages[-1] if self.chat_messages else None
-            self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
-            self.unread_chat_count = 0
-            self.unread_mention_count = 0
+            # 同步完成前的快照不可信（hello 后立即 request_discuss 拿到的还是未同步的
+            # Y.Doc，内容为空或停在上次连接），不能拿它当"已读过"基线，否则随后
+            # 带全部历史评论的同步快照会把老评论当成新消息弹 toast。等进入 active
+            # （sidecar 收到 sync step2）后的第一个快照再建立基线。
+            if synced:
+                self._chat_initial_loaded = True
+                last = self.chat_messages[-1] if self.chat_messages else None
+                self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
+                self.unread_chat_count = 0
+                self.unread_mention_count = 0
         else:
             self._recompute_chat_unread()
 
-        if self.state == 'active' and had_threads:
+        if synced and was_chat_loaded:
             self._notify_discuss_toasts(threads, prev_chat_ids, prev_msg_keys)
         self._sync_comment_highlights()
         self._notify_listeners()
@@ -1806,6 +1811,13 @@ class CollabSession(object):
         if mentions:
             body['mentions'] = list(mentions)
         return self._post_discuss('/api/chat', body, _('Failed to send chat message'))
+
+    def recall_chat_message(self, message_id):
+        if not message_id:
+            return False
+        return self._post_discuss(
+            '/api/chat', {'op': 'delete', 'id': message_id},
+            _('Failed to recall message'))
 
     # ---------- 评论提示词预设（项目共享，Y.Doc commentPrompts 映射） ----------
 

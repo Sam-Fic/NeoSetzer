@@ -239,6 +239,21 @@ class AiPublishDropTest(unittest.TestCase):
             self.assertEqual(scheduled, [400])
         self.assertEqual(sync._republished_missing, {'k1'})
 
+    def test_reconnect_does_not_rearm_drop_warning(self):
+        model = FakeAnnotationModel([_annotation(key='k1')])
+        doc = FakeDocument('/home/user/other/main.tex', model)
+        sync, _session = self._make_sync({'/home/user/other/main.tex': None}, [doc])
+        self._flush(sync)
+        self.toast_show.assert_called_once()
+
+        # 同一会话掉线重连（再次进入 active）不是新事件，不再弹同一批丢弃提示。
+        sync.schedule_publish = lambda delay_ms=100: None
+        sync.on_session_active()
+        self.assertTrue(sync._drop_warned)
+        with contextlib.redirect_stderr(io.StringIO()):
+            sync.flush_publish()
+        self.toast_show.assert_called_once()
+
 
 class SidecarDropReportWiringTest(unittest.TestCase):
     '''sidecar 丢弃必须回传主机，主机必须路由到 AiAnnotationSync。'''

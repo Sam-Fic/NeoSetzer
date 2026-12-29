@@ -70,7 +70,8 @@ class AiAnnotationSync(object):
     def on_session_active(self):
         '''首次（或重连后）进入 active：拉取网页侧现状并安排发布本机批注。'''
         self._active = True
-        self._drop_warned = False
+        # 不在重连时重置 _drop_warned：断线重连不是新的用户事件，同一批
+        # 「未同步」批注不该每次重连都再弹一次 toast；新会话是新实例，仍会提示一次。
         self._republished_missing = set()
         self._ensure_settings_signal()
         bridge = self._bridge()

@@ -864,7 +864,8 @@ function handleCommand(msg) {
       break;
     case 'request_discuss':
       if (discussTimer) { clearTimeout(discussTimer); discussTimer = null; }
-      emitDiscussSnapshot();
+      // 同步完成前 Y.Doc 里的评论/聊天还不可信；收到 sync step2 时会自动推一次完整快照。
+      if (synced) emitDiscussSnapshot();
       break;
     case 'request_ai_annotations':
       if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
