@@ -24,10 +24,11 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
-    from gi.repository import Adw, Gio, GLib, Gtk
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
     Gtk.init()
     Adw.init()
-    gtk_ready = Gtk.get_major_version() >= 4
+    # Without a display Gtk.init() does not raise.
+    gtk_ready = Gdk.Display.get_default() is not None
 except Exception:
     gtk_ready = False
 

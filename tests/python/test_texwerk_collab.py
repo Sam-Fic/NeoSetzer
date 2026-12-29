@@ -2027,7 +2027,10 @@ class TestGtkCollabIntegration(unittest.TestCase):
             def stop(self, block=False):
                 self.state = 'stopping'
 
-        host = types.SimpleNamespace(_collab_session=FakeSession())
+        host = types.SimpleNamespace(
+            _collab_session=FakeSession(),
+            # Collaboration is off by default.
+            settings=types.SimpleNamespace(get_value=lambda section, item: True))
         host_type = type(host)
         start_fn = Workspace.start_collab_session.__get__(host, host_type)
         stop_fn = Workspace.stop_collab_session.__get__(host, host_type)

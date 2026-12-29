@@ -80,7 +80,6 @@ class CollabPage(Gtk.Box):
         # 关闭横向均一宽度：隐藏子页不应把可见子页/整个左栏的最小宽度撑大。
         self.stack.set_hhomogeneous(False)
         self.stack.set_vexpand(True)
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.append(self.stack)
 
         self.history_view = CollabHistoryView(workspace)
