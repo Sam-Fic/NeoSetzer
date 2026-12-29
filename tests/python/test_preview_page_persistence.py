@@ -114,6 +114,8 @@ class FakeLayout(object):
     def get_page_top(self, index):
         return self.page_top + index * 100
 
+    get_page_scroll_top = get_page_top
+
 
 class FakePopplerDocument(object):
 
@@ -135,6 +137,10 @@ class FakePreview(object):
         self.set_filenames = []
         self.load_calls = 0
         self.scroll_calls = []
+        self.single_page = False
+
+    def get_zoomed_offset(self, previous_layout, offset, focus_y, default):
+        return default
 
     def set_pdf_filename(self, filename):
         self.pdf_filename = filename
@@ -270,6 +276,20 @@ class LatexPageStateTest(unittest.TestCase):
             self.assertEqual(manager._restore_pending,
                              (1.0, 120.0, 'manual'))
             self.assertIsNone(manager._restore_page_pending)
+
+    def test_single_page_view_restores_the_page(self):
+        # Offsets of that view depend on the window height.
+        for now, before in ((True, True), (True, False), (False, True)):
+            with tempfile.NamedTemporaryFile(suffix='.pdf') as handle:
+                preview = FakePreview(handle.name)
+                preview.single_page = now
+                preview.poppler_document = FakePopplerDocument()
+                state = self._state(
+                    handle.name, pdf_date=os.stat(handle.name).st_mtime)
+                state['preview_single_page'] = before
+                self.restore(FakeDocument(preview), state)
+                self.assertIsNone(preview.zoom_manager._restore_pending)
+                self.assertEqual(preview.zoom_manager._restore_page_pending, 7)
 
     def test_rebuilt_pdf_falls_back_to_page(self):
         with tempfile.NamedTemporaryFile(suffix='.pdf') as handle:

@@ -486,6 +486,8 @@ class Settings(Observable):
         # 只跑一次，之后显式选回英文的用户不会被反复掰回「跟随系统」。
         self.defaults['preferences']['language_system_migration_done'] = True
         self.defaults['preferences']['recolor_pdf'] = False
+        # Show one PDF page at a time instead of one continuous scroll.
+        self.defaults['preferences']['pdf_single_page'] = False
         # PDF 预览单击元素（图片 / 公式 / 浮动体）显示块选框。默认开启保持
         # 既有行为；关闭后单击不再触发块吸附高亮（拖动选字仍照常）。块吸附
         # 仍同时受 AI 总开关约束（唯一消费方是 AI 批注）。

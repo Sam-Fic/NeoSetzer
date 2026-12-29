@@ -184,7 +184,7 @@ class PreviewPresenter(object):
         layout = self.preview.layout
         if layout is None:
             return
-        page_top = layout.get_page_top(page_number_1based - 1)
+        page_top = layout.get_page_scroll_top(page_number_1based - 1)
         if page_top is None:
             return
         content = self.view.content
@@ -647,7 +647,6 @@ class PreviewPresenter(object):
         layout = self.preview.layout
         # 兼容旧 draw 路径：page_height / page_width 仍取单值（旧 draw_page_
         # background_and_outline 用）；新 per-page 循环用 page_heights / page_y_starts。
-        page_gap = layout.page_gap
         # ``width``/``height`` are the full canvas size now; the visible
         # viewport size is read from the ScrolledWindow adjustments.
         visible_width = self.view.content.adjustment_x.get_page_size()
@@ -717,8 +716,12 @@ class PreviewPresenter(object):
                 self.draw_block_selection(ctx, page_number, block_color)
                 self.draw_area_selection(ctx, page_number, area_color)
 
-            # per-page advance：每页实际高 + gap（而非统一 page_step）。
-            ctx.transform(cairo.Matrix(1, 0, 0, 1, 0, page_heights[page_number] + page_gap))
+            # Pages are not evenly spaced in the single page view, so advance
+            # by the distance between page tops.
+            if page_number < last_page:
+                ctx.transform(cairo.Matrix(
+                    1, 0, 0, 1, 0, layout.get_page_top(page_number + 1)
+                    - layout.get_page_top(page_number)))
 
         # 放大镜诊断双标记（SETZER_MAGNIFIER_DEBUG=1），画在页面纹理之后
         # （此前误画在背景层、被不透明页面盖住导致「点没显示」）：

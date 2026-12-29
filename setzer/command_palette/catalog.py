@@ -184,6 +184,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('preview-source', _('Show Source from PDF'), _('Preview'), 'preview-show-source', ('synctex', 'pdf', 'source')),
     CommandDescriptor('preview-zoom-in', _('Zoom In PDF'), _('Preview'), 'preview-zoom-in', ('pdf', 'increase')),
     CommandDescriptor('preview-zoom-out', _('Zoom Out PDF'), _('Preview'), 'preview-zoom-out', ('pdf', 'decrease')),
+    CommandDescriptor('preview-single-page', _('Single Page View'), _('Preview'), 'preview-single-page', ('pdf', 'page', 'continuous', 'scroll')),
     CommandDescriptor('toggle-snippet-preview', _('TikZ Preview'), _('Preview'), 'toggle-preview-snippet-mode', ('tikz', 'picture', 'snippet', 'preview')),
     CommandDescriptor('toggle-diff-view', _('Diff View'), _('Preview'), 'toggle-diff-view', ('diff', 'changes', 'compare', 'baseline', 'review'), 'diff_view'),
     CommandDescriptor('toggle-preview-presentation', _('Fullscreen PDF Preview'), _('Preview'), 'toggle-preview-presentation', ('fullscreen', 'pdf', 'preview', 'read', 'presentation'), 'preview_presentation'),

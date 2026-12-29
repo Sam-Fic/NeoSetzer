@@ -493,7 +493,13 @@ class DocumentSettings():
         #
         # PDF 已被重建（mtime 不匹配）时退一步按页码恢复：页码比绝对偏移更能
         # 承受页数/纸张变化，也覆盖“启动时自动构建先改了 PDF”的场景。
-        if pdf_date is not None and abs(pdf_st.st_mtime - pdf_date) <= 1:
+        #
+        # Offsets of the single page view depend on the window height, and are
+        # wrong if the view was switched since: restore the page there as well.
+        single_page = bool(getattr(preview, 'single_page', False)
+                           or document_data.get('preview_single_page'))
+        if (pdf_date is not None and abs(pdf_st.st_mtime - pdf_date) <= 1
+                and not (single_page and preview_page is not None)):
             manager._restore_page_pending = None
             manager._restore_pending = (xoffset, yoffset, manager.zoom_mode)
             # 若布局此刻已就绪（如内存中已有该文档），先用 update_dynamic_zoom_levels
@@ -707,12 +713,14 @@ class DocumentSettings():
             document_data['yoffset'] = doc_preview.view.content.scrolling_offset_y
             document_data['zoom_level'] = doc_preview.zoom_manager.zoom_level
             document_data['zoom_mode'] = doc_preview.zoom_manager.zoom_mode
+            document_data['preview_single_page'] = doc_preview.single_page
             page = DocumentSettings._latex_preview_page(doc_preview)
             if page is not None:
                 document_data['preview_page'] = page
         elif pending_data is not None and 'pdf_filename' in pending_data:
             for key in ('pdf_filename', 'pdf_date', 'xoffset', 'yoffset',
-                        'zoom_level', 'zoom_mode', 'preview_page'):
+                        'zoom_level', 'zoom_mode', 'preview_page',
+                        'preview_single_page'):
                 if key in pending_data:
                     document_data[key] = pending_data[key]
         else:

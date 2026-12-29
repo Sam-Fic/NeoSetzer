@@ -292,6 +292,12 @@ class Actions(object):
         self.main_window.add_action(recolor_action)
         self.actions['preview-recolor'] = recolor_action
 
+        single_page_action = Gio.SimpleAction.new_stateful(
+            'preview-single-page', None, GLib.Variant.new_boolean(False))
+        single_page_action.connect('activate', self.preview_toggle_single_page)
+        self.main_window.add_action(single_page_action)
+        self.actions['preview-single-page'] = single_page_action
+
         # 预览栏两档（整篇 PDF / TikZ 片段图）。state 由 PreviewPanelPresenter
         # 依实际模式同步，命令面板据此显示条目；刻意不绑默认快捷键。
         snippet_mode_action = Gio.SimpleAction.new_stateful(
@@ -680,7 +686,10 @@ class Actions(object):
         if preview is not None:
             self.actions['preview-recolor'].set_state(
                 GLib.Variant.new_boolean(preview.recolor_pdf))
+            self.actions['preview-single-page'].set_state(
+                GLib.Variant.new_boolean(preview.single_page))
         self.actions['preview-recolor'].set_enabled(pdf_actions_enabled)
+        self.actions['preview-single-page'].set_enabled(pdf_actions_enabled)
         self.actions['preview-zoom-in'].set_enabled(pdf_actions_enabled)
         self.actions['preview-zoom-out'].set_enabled(pdf_actions_enabled)
         self.actions['preview-print'].set_enabled(pdf_actions_enabled)
@@ -3734,6 +3743,12 @@ Start writing here.
             return
         preview.toggle_recolor()
         action.set_state(GLib.Variant.new_boolean(preview.recolor_pdf))
+
+    def preview_toggle_single_page(self, action, parameter=None):
+        # The previews follow the setting (Preview.on_settings_changed).
+        single_page = not self.settings.get_value('preferences', 'pdf_single_page')
+        self.settings.set_value('preferences', 'pdf_single_page', single_page)
+        action.set_state(GLib.Variant.new_boolean(single_page))
 
     def preview_open_link(self, action, parameter=None):
         preview = self._get_preview()
