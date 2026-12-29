@@ -138,11 +138,20 @@ class TestAgentInstallPrompts(_GettextMixin):
             self.assertIn(name, prompt)
             self.assertIn(url, prompt)
             self.assertIn('`{}`'.format(executable), prompt)
-            self.assertIn('current user', prompt)
+            self.assertIn('system-wide or for the current user', prompt)
             self.assertIn('verify that it runs', prompt)
-            self.assertIn('single action still required', prompt)
+            self.assertIn('give the user the exact command to run', prompt)
+            self.assertNotIn('no sudo', prompt)
         self.assertIn('Do not compile PhiTeX into NeoSetzer', install_prompts.phitex())
         self.assertNotIn('Do not compile PhiTeX', install_prompts.typst())
+
+    def test_texwerk_prompt_allows_system_install_and_hands_off_commands(self):
+        prompt = install_prompts.texwerk()
+        self.assertIn(install_prompts.TEXWERK_URL, prompt)
+        self.assertIn('system-wide or per-user', prompt)
+        self.assertIn('give the user the exact command to run', prompt)
+        self.assertNotIn('without sudo', prompt)
+        self.assertIn('user-owned directory', prompt)
 
 
 class TestOtherHints(_GettextMixin):

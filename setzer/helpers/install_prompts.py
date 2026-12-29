@@ -13,15 +13,16 @@
 
 
 def _install_prompt(tool, url, executable, extra=''):
-    '''统一安装契约：自主识别系统，完成用户级安装、PATH 与可用性验证。'''
+    '''统一安装契约：自主识别系统，用户级或系统级安装均可；自己跑不了的
+    步骤把命令交给用户执行。'''
     return _(
         'Install {tool} from {url} for NeoSetzer. Detect the operating system, '
-        'prefer an official package or release, and install for the current user '
-        'only: no sudo and no system-wide directories. Make `{executable}` '
-        'available on this user\'s PATH, verify that it runs, and report the '
-        'installed version and any manual PATH step. If blocked, give the exact '
-        'blocker and the single action still required. Do not modify NeoSetzer '
-        'itself.{extra}').format(
+        'prefer an official package or release, and install it where it fits '
+        '(system-wide or for the current user). Make `{executable}` available on '
+        'PATH, verify that it runs, and report the installed version. If a step '
+        'needs privileges you do not have or interactive confirmation (for '
+        'example sudo or an administrator prompt), give the user the exact '
+        'command to run. Do not modify NeoSetzer itself.{extra}').format(
             tool=tool, url=url, executable=executable,
             extra=(' ' + extra) if extra else '')
 
@@ -58,8 +59,9 @@ def texwerk():
         'NeoSetzer collaboration (this fork lets NeoSetzer own compilation '
         'with PhiTeX while browsers collaborate through TeXWerk). '
         'Detect the operating system and verify Node.js 22.18 or newer (and '
-        'bubblewrap on Linux) is available, installing them for the current '
-        'user only without sudo when missing. Clone the repository into a '
+        'bubblewrap on Linux) is available, installing them when missing '
+        '(system-wide or per-user; if a step needs privileges you do not have, '
+        'give the user the exact command to run). Clone the repository into a '
         'user-owned directory that will not be deleted (not a temporary '
         'folder), run its npm dependencies install and build so that '
         '`dist/client/index.html` exists, and verify `src/server/main.ts`, '
