@@ -886,6 +886,75 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         finally:
             win.close()
 
+    def test_chat_mention_completion_keeps_caret_without_selecting_all(self):
+        """@ 补全后不得整段选中，光标停在补全末尾，继续输入是追加而非替换。
+
+        Gtk.Entry 覆写的 grab_focus vfunc 会全选内容，补全路径必须用
+        grab_focus_without_selecting() 再收拢光标（Tab / 点击建议行 / 提及按钮）。
+        """
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        class _Session:
+            state = 'active'
+            _stopping = False
+            base_url = 'https://collab.example.test'
+            user_name = 'me'
+            chat_messages = []
+            peers = [{'name': 'alice'}]
+
+            def connect_listener(self, *_a):
+                pass
+
+            def disconnect_listener(self, *_a):
+                pass
+
+            def mark_chat_read(self):
+                pass
+
+            def get_active_selection_anchor(self):
+                return None
+
+            def send_chat_message(self, text, ref=None, mentions=None):
+                return True
+
+        view = CollabChatView(SimpleNamespace(_collab_session=None))
+        session = _Session()
+        win = Gtk.Window()
+        win.set_default_size(360, 500)
+        win.set_child(view)
+        view.session = session
+        view.stack.set_visible_child_name('active')
+        win.present()
+        try:
+            _pump(80)
+            from gi.repository import Gdk
+            entry = view.chat_entry
+            for accept in ('tab', 'click'):
+                entry.set_text('@al')
+                entry.set_position(3)
+                view._update_suggestions()
+                self.assertTrue(view.suggest_box.get_visible())
+                if accept == 'tab':
+                    self.assertTrue(view._on_chat_key_pressed(None, Gdk.KEY_Tab, 0, 0))
+                else:
+                    view._on_suggest_activated()
+                self.assertEqual(entry.get_text(), '@alice ')
+                # 全选区间为 (0, 5)；无选区时 get_selection_bounds() 为空元组
+                self.assertEqual(entry.get_selection_bounds(), (),
+                                 msg='accept=%s: 补全后不应全选内容' % accept)
+                self.assertEqual(entry.get_position(), len('@alice '),
+                                 msg='accept=%s: 光标应在补全末尾' % accept)
+
+            # 提及按钮插入 '@' 后同样只留下光标，不选中已有文本
+            entry.set_text('hi')
+            entry.set_position(2)
+            view._on_mention_button()
+            self.assertEqual(entry.get_text(), 'hi @')
+            self.assertEqual(entry.get_selection_bounds(), (), msg='提及按钮后不应全选内容')
+            self.assertEqual(entry.get_position(), len('hi @'))
+        finally:
+            win.close()
+
     def test_chat_input_above_list_and_newest_on_top(self):
         """Chat 输入区固定在消息列表上方，消息最新在最上，新消息置顶不移动旧行（§5.8）。"""
         from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView

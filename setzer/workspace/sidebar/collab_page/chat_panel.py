@@ -358,8 +358,17 @@ class CollabChatView(Gtk.Box):
         return text, caret
 
     def _set_entry_text_and_cursor(self, text, cursor_offset):
+        """替换输入框文本并把光标放到 cursor_offset，返回钳制后的光标位置。
+
+        Gtk.Entry 覆写的 grab_focus vfunc 会全选内容（gtkentry.c 里即
+        gtk_editable_select_region(0, -1)），补全后若用 grab_focus() 聚焦，
+        选区会把整段文本选中，接着输入就整段替换。调用方应改用
+        grab_focus_without_selecting() 再用这里返回的位置收拢光标。
+        """
         self.chat_entry.set_text(text)
-        self.chat_entry.set_position(max(0, min(cursor_offset, len(text))))
+        pos = max(0, min(cursor_offset, len(text)))
+        self.chat_entry.set_position(pos)
+        return pos
 
     def _on_input_changed(self, *_a):
         self._update_suggestions()
@@ -404,9 +413,10 @@ class CollabChatView(Gtk.Box):
         start = self._mention_start if self._mention_start is not None else max(0, caret - 1)
         replacement = '@' + name + ' '
         new_text = text[:start] + replacement + text[caret:]
-        self._set_entry_text_and_cursor(new_text, start + len(replacement))
+        pos = self._set_entry_text_and_cursor(new_text, start + len(replacement))
         self.suggest_box.set_visible(False)
-        self.chat_entry.grab_focus()
+        self.chat_entry.grab_focus_without_selecting()
+        self.chat_entry.select_region(pos, pos)
         return True
 
     def _on_suggest_activated(self, *_a):
@@ -417,9 +427,10 @@ class CollabChatView(Gtk.Box):
         prefix = '' if (caret == 0 or text[caret - 1].isspace()) else ' '
         insert = prefix + '@'
         new_text = text[:caret] + insert + text[caret:]
-        self._set_entry_text_and_cursor(new_text, caret + len(insert))
+        pos = self._set_entry_text_and_cursor(new_text, caret + len(insert))
         self._update_suggestions()
-        self.chat_entry.grab_focus()
+        self.chat_entry.grab_focus_without_selecting()
+        self.chat_entry.select_region(pos, pos)
 
     def _on_chat_key_pressed(self, controller, keyval, keycode, state):
         if keyval == Gdk.KEY_Escape and self.suggest_box.get_visible():
