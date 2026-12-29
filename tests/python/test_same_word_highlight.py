@@ -17,6 +17,13 @@ import setzer.document.same_word_highlight.same_word_highlight as same_word
 TEXT = 'orbit data, orbital orbit\nOrbit my_orbit \\ref{orbit}'
 
 
+def blue(name):
+    # Older PyGObject versions ignore the arguments of Gdk.RGBA().
+    color = Gdk.RGBA()
+    color.red, color.green, color.blue, color.alpha = 0, 0, 1, 1
+    return color
+
+
 class FakeSettings:
 
     def __init__(self):
@@ -37,8 +44,7 @@ class SameWordHighlightTest(unittest.TestCase):
 
     def setUp(self):
         patcher = patch.object(
-            same_word.ColorManager, 'get_ui_color_copy',
-            lambda name: Gdk.RGBA(red=0, green=0, blue=1, alpha=1))
+            same_word.ColorManager, 'get_ui_color_copy', blue)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.buffer = GtkSource.Buffer()
