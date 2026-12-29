@@ -69,6 +69,10 @@ def _hue_distance(first, second):
     return min(difference, 1 - difference)
 
 
+def _luma(rgb):
+    return 0.3 * rgb[0] + 0.6 * rgb[1] + 0.1 * rgb[2]
+
+
 class PreviewRecolorTest(unittest.TestCase):
 
     def _assert_close(self, actual, expected, delta=2):
@@ -100,6 +104,20 @@ class PreviewRecolorTest(unittest.TestCase):
     def test_brightness_is_flipped(self):
         self.assertGreater(sum(_recolor((0, 0, 128))), 3 * 128)
         self.assertLess(sum(_recolor((255, 255, 200))), 3 * 128)
+
+    def test_blue_text_can_be_read_on_a_dark_page(self):
+        for rgb in ((0, 0, 255), (20, 0, 255)):
+            with self.subTest(rgb):
+                result = _recolor(rgb)
+                self.assertGreater(_luma(result), 90)
+                self.assertEqual(max(result), result[2])
+        # A light page needs no change.
+        self.assertLess(_luma(_recolor((0, 0, 255), LIGHT)), 80)
+
+    def test_white_text_can_be_read_on_a_highlight(self):
+        for rgb in ((255, 255, 0), (255, 255, 200), (200, 255, 200)):
+            with self.subTest(rgb):
+                self.assertLess(_luma(_recolor(rgb)), 128)
 
     def test_nearly_gray_matches_gray(self):
         # 抗锯齿边缘会从灰阶过渡到彩色，两条路径不能有可见跳变。
