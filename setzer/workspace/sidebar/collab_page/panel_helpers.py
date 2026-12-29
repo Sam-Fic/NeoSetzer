@@ -6,7 +6,11 @@
 """Collaboration 侧栏各子面板共享的小工具（HTTP、项目列表、文件保存与弹窗）。"""
 
 import json
+import logging
+import os
+import tempfile
 import threading
+import time
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -17,6 +21,8 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.collab.server import api_request
 from setzer.helpers import a11y, toast
+
+logger = logging.getLogger(__name__)
 
 
 def base_url_of(session):
@@ -113,13 +119,17 @@ def copy_text(widget, text):
     display.get_clipboard().set(text)
 
 
-def show_toast(widget, message):
+def show_toast(widget, message, timeout=None):
+    """在所属窗口弹 toast；``timeout`` 为 0 表示停留到用户手动关掉（关键错误用）。"""
     root = widget.get_root() if widget is not None else None
     main_window = root if isinstance(root, Gtk.Window) else None
     if main_window is not None and hasattr(main_window, 'toast_overlay'):
-        main_window.toast_overlay.add_toast(Adw.Toast.new(str(message)))
+        adw_toast = Adw.Toast.new(str(message))
+        if timeout is not None:
+            adw_toast.set_timeout(timeout)
+        main_window.toast_overlay.add_toast(adw_toast)
     else:
-        toast.show(str(message), timeout=4)
+        toast.show(str(message), timeout=4 if timeout is None else timeout)
 
 
 def make_icon_button(icon_name, tooltip, suggested=False):
@@ -477,27 +487,269 @@ def read_blob_text(session, blob_hash, pid=None, cache=None):
     return text
 
 
-def save_bytes_to_file(parent, filename, data_bytes, on_done=None):
-    """弹出文件保存对话框写入字节（zip / pdf 下载用）。"""
-    dialog = Gtk.FileDialog()
-    dialog.set_initial_name(filename)
+# portal 出问题时 Gtk.FileDialog 既可能不回调、也可能把 portal 的错误当成
+# 「用户取消」（gtkfilechoosernativeportal.c 把 Response 2 映射成 DELETE_EVENT，
+# gtkfiledialog.c 再把它变成 DISMISSED），进程里没有可靠的失败信号，所以超时或
+# DISMISSED 之后再现场查一次 portal 的健康状态，只有真的坏了才兜底。
+_PORTAL_RESPONSE_TIMEOUT_MS = 3000
+_PORTAL_PROBE_TIMEOUT_MS = 1000
+_NATIVE_DIALOG_POLL_MS = 200
+_FILE_CHOOSER_MIN_PORTAL_VERSION = 3
 
-    def on_save(dlg, result):
+
+def _is_user_cancel(exc):
+    """GTK 把 Cancel / Delete 都映射成 DISMISSED，仅此无法区分真取消和 portal 故障。"""
+    return isinstance(exc, GLib.Error) and exc.code == Gtk.DialogError.DISMISSED
+
+
+def _portal_filechooser_available():
+    """现场查一次 session bus 上的 FileChooser 接口是否真能用。
+
+    GDK 自己也用同一个 version 属性决定走不走 portal（gdk_display_should_use_portal
+    + check_portal_interface），所以 portal 没导出这个接口时这里必然失败。
+    """
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        if bus is None:
+            return False
+        reply = bus.call_sync(
+            'org.freedesktop.portal.Desktop',
+            '/org/freedesktop/portal/desktop',
+            'org.freedesktop.DBus.Properties',
+            'Get',
+            GLib.Variant('(ss)', ('org.freedesktop.portal.FileChooser', 'version')),
+            GLib.VariantType('(v)'),
+            Gio.DBusCallFlags.NONE,
+            _PORTAL_PROBE_TIMEOUT_MS,
+            None)
+        version = reply.unpack()[0]
+        return int(version) >= _FILE_CHOOSER_MIN_PORTAL_VERSION
+    except Exception as exc:  # noqa: BLE001 - 探活失败即视为 portal 不可用
+        logger.debug('portal FileChooser probe failed: %s', exc)
+        return False
+
+
+def show_save_error(parent, error):
+    """保存失败是可能丢内容的错误，用不自动消失的 toast。"""
+    show_toast(parent, _('Save failed: {error}').format(error=error), timeout=0)
+
+
+def _write_file_to_path(parent, path, data_bytes, on_done=None):
+    try:
+        with open(path, 'wb') as handle:
+            handle.write(data_bytes)
+    except OSError as exc:
+        show_save_error(parent, exc)
+        return False
+    show_toast(parent, _('Saved to {path}').format(path=path))
+    if on_done is not None:
+        on_done(path)
+    return True
+
+
+def _write_gfile(parent, gfile, data_bytes, on_done=None):
+    """非本地 GFile（远程后端）走 Gio 写入，path 为 None 时不至于静默丢掉。"""
+    try:
+        ok, _etag = gfile.replace_contents(
+            data_bytes, None, False, Gio.FileCreateFlags.REPLACE_DESTINATION, None)
+    except GLib.Error as exc:
+        show_save_error(parent, exc.message)
+        return False
+    if not ok:
+        show_save_error(parent, gfile.get_uri())
+        return False
+    show_toast(parent, _('Saved to {path}').format(path=gfile.get_uri()))
+    if on_done is not None:
+        on_done(gfile.get_uri())
+    return True
+
+
+def _show_gtk_save_dialog(parent, filename, data_bytes, on_done=None):
+    """GTK 进程内保存对话框（不经 portal）。构造/显示失败时抛给调用方兜底。"""
+    dialog = Gtk.FileChooserDialog(
+        title=_('Save File'), transient_for=parent, modal=True,
+        action=Gtk.FileChooserAction.SAVE)
+    dialog.set_current_name(filename)
+    dialog.add_button(_('_Cancel'), Gtk.ResponseType.CANCEL)
+    dialog.add_button(_('Save'), Gtk.ResponseType.ACCEPT)
+
+    def on_response(chooser, response):
         try:
-            gfile = dlg.save_finish(result)
-            path = gfile.get_path()
-            if not path:
+            if response != Gtk.ResponseType.ACCEPT:
                 return
+            gfile = chooser.get_file()
+            path = gfile.get_path() if gfile is not None else None
+            if path:
+                _write_file_to_path(parent, path, data_bytes, on_done)
+            elif gfile is not None:
+                _write_gfile(parent, gfile, data_bytes, on_done)
+            else:
+                _save_to_downloads(parent, filename, data_bytes, on_done)
+        finally:
+            chooser.destroy()
+
+    dialog.connect('response', on_response)
+    dialog.present()
+
+
+def _download_directory():
+    try:
+        path = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or ''
+    except Exception:  # noqa: BLE001 - 没有 XDG 用户目录配置时回落
+        path = ''
+    if not path:
+        path = os.path.join(GLib.get_home_dir() or tempfile.gettempdir(), 'Downloads')
+    return path
+
+
+def _unique_path(directory, filename):
+    base, ext = os.path.splitext(filename)
+    path = os.path.join(directory, filename)
+    n = 2
+    while os.path.exists(path) and n <= 99:
+        path = os.path.join(directory, '{0}-{1}{2}'.format(base, n, ext))
+        n += 1
+    if os.path.exists(path):
+        path = os.path.join(directory, '{0}-{1}{2}'.format(int(time.time()), base, ext))
+    return path
+
+
+def _save_to_downloads(parent, filename, data_bytes, on_done=None):
+    """最后一层兜底：不弹对话框，直接写到下载目录，并用 toast 告知路径。"""
+    name = filename or 'download.zip'
+    candidates = [_download_directory(), GLib.get_home_dir() or '',
+                  tempfile.gettempdir()]
+    for directory in candidates:
+        if not directory:
+            continue
+        try:
+            os.makedirs(directory, exist_ok=True)
+            path = _unique_path(directory, name)
             with open(path, 'wb') as handle:
                 handle.write(data_bytes)
-            show_toast(parent, _('Saved to {path}').format(path=path))
-            if on_done is not None:
-                on_done(path)
-        except Exception as exc:  # noqa: BLE001
-            if not isinstance(exc, GLib.Error) or exc.code != Gtk.DialogError.DISMISSED:
-                show_toast(parent, _('Save failed: {error}').format(error=exc))
+        except OSError as exc:
+            logger.info('Could not save into %s: %s', directory, exc)
+            continue
+        show_toast(parent, _('Saved to {path}').format(path=path))
+        if on_done is not None:
+            on_done(path)
+        return True
+    show_save_error(parent, _('no writable directory'))
+    return False
 
-    dialog.save(parent, None, on_save)
+
+def _native_dialog_open():
+    """进程里是否已经有 GTK 自带的文件对话框在显示。
+
+    GDK 判定不走 portal 时，Gtk.FileDialog 会自己在进程内建一个
+    Gtk.FileChooserDialog（gtk_file_chooser_native_new 的非 portal 分支），
+    这个对话框在顶层窗口里看得到；走 portal 时对话框在 portal 进程里，看不到。
+    """
+    model = Gtk.Window.get_toplevels()
+    for index in range(model.get_n_items()):
+        if isinstance(model.get_item(index), Gtk.FileChooserDialog):
+            return True
+    return False
+
+
+def _save_without_portal(parent, filename, data_bytes, on_done=None):
+    """portal 路不通时的逐级兜底：GTK 自带对话框 → 直接写下载目录。"""
+    try:
+        _show_gtk_save_dialog(parent, filename, data_bytes, on_done)
+        return
+    except Exception as exc:  # noqa: BLE001 - 构造失败就继续往下一层
+        logger.info('GTK save dialog unusable (%s), saving to Downloads', exc)
+    _save_to_downloads(parent, filename, data_bytes, on_done)
+
+
+def save_bytes_to_file(parent, filename, data_bytes, on_done=None):
+    """把字节交给用户挑位置保存（zip / pdf 下载用）。
+
+    优先用 Gtk.FileDialog（走 XDG portal）；portal 后端缺失时它会抛异常、
+    在回调里给 error、把错误伪装成取消，或者干脆不回调，所以这些都兜底——
+    先退到 GTK 自带的保存对话框，再不行直接写下载目录并提示路径，
+    任何一步失败都弹不自动消失的错误 toast，绝不静默失败。
+    """
+    state = {'settled': False, 'timeout_id': 0, 'poll_id': 0,
+             'native_in_use': False}
+
+    def stop_timers():
+        for key in ('timeout_id', 'poll_id'):
+            if state[key]:
+                GLib.source_remove(state[key])
+                state[key] = 0
+
+    def settle():
+        """这一轮只处理一次：迟到的 portal 回调/超时信号一律忽略。"""
+        if state['settled']:
+            return False
+        state['settled'] = True
+        stop_timers()
+        return True
+
+    def run_fallback(reason):
+        logger.info('File chooser unavailable (%s), falling back', reason)
+        _save_without_portal(parent, filename, data_bytes, on_done)
+
+    def fall_back(reason):
+        if settle():
+            run_fallback(reason)
+
+    def dialog_healthy():
+        """有对话框在手就不算失败：要么进程内有，要么 portal 真的可用。"""
+        return state['native_in_use'] or _portal_filechooser_available()
+
+    def on_poll():
+        """Gtk.FileDialog 可能在之后才建出进程内对话框，持续看一看。"""
+        if state['settled']:
+            state['poll_id'] = 0
+            return GLib.SOURCE_REMOVE
+        if _native_dialog_open():
+            state['native_in_use'] = True
+        return GLib.SOURCE_CONTINUE
+
+    def on_timeout():
+        state['timeout_id'] = 0
+        if dialog_healthy():
+            # 对话框还在等人选目录，不能再开一个出来。
+            return GLib.SOURCE_REMOVE
+        fall_back('the file chooser did not respond')
+        return GLib.SOURCE_REMOVE
+
+    def on_save(dialog, result):
+        if not settle():
+            return
+        try:
+            gfile = dialog.save_finish(result)
+        except Exception as exc:  # noqa: BLE001
+            if _is_user_cancel(exc):
+                # GTK 把「用户取消」和「portal 报错」都变成 DISMISSED，
+                # 只有确认对话框真的存在过才能当取消处理。
+                if dialog_healthy():
+                    return
+                run_fallback('portal file chooser reported an error')
+                return
+            run_fallback(str(exc) or 'file chooser failed')
+            return
+        if gfile is None:
+            run_fallback('no file was selected')
+            return
+        path = gfile.get_path()
+        if path:
+            _write_file_to_path(parent, path, data_bytes, on_done)
+        else:
+            _write_gfile(parent, gfile, data_bytes, on_done)
+
+    try:
+        dialog = Gtk.FileDialog()
+        dialog.set_initial_name(filename)
+        dialog.save(parent, None, on_save)
+    except Exception as exc:  # noqa: BLE001 - 调用处也可能直接抛
+        fall_back(str(exc) or 'file chooser could not be opened')
+        return
+    if not state['settled']:
+        state['timeout_id'] = GLib.timeout_add(_PORTAL_RESPONSE_TIMEOUT_MS, on_timeout)
+        state['poll_id'] = GLib.timeout_add(_NATIVE_DIALOG_POLL_MS, on_poll)
 
 
 def download_endpoint_bytes(session, path, method='GET', body=None):

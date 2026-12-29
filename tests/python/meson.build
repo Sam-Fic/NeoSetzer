@@ -137,6 +137,7 @@ foreach t : [
   ['test_frequent_build_ui_feedback', 'test_frequent_build_ui_feedback.py'],
   ['test_forward_sync_origins', 'test_forward_sync_origins.py'],
   ['test_collab_history_timeline', 'test_collab_history_timeline.py'],
+  ['test_collab_save_fallback', 'test_collab_save_fallback.py'],
   ['test_collab_sidebar_page', 'test_collab_sidebar_page.py'],
   ['test_collab_feature_switch', 'test_collab_feature_switch.py'],
   ['test_git_ai_commit', 'test_git_ai_commit.py'],
