@@ -102,7 +102,7 @@ class CommentThreadCard(Gtk.ListBoxRow):
 
         reply_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.reply_entry = Gtk.Entry()
-        self.reply_entry.set_placeholder_text(_('Reply (reopens resolved thread)…'))
+        # 占位符按线程状态在 update_from() 里设置（每张卡片各自一个输入框）。
         self.reply_entry.set_hexpand(True)
         self.reply_entry.connect('activate', lambda *_a: self._submit_reply())
         reply_row.append(self.reply_entry)
@@ -141,6 +141,8 @@ class CommentThreadCard(Gtk.ListBoxRow):
         self._loc_label.set_label(label)
         self._loc_label.set_tooltip_text(label)
         resolved = bool(thread.get('resolved'))
+        self.reply_entry.set_placeholder_text(
+            _('Reply (reopens resolved thread)…') if resolved else _('Reply'))
         resolve_tip = _('Reopen') if resolved else _('Resolve')
         self.resolve_btn.set_icon_name('circle-check-symbolic' if resolved else 'circle-symbolic')
         self.resolve_btn.set_tooltip_text(resolve_tip)

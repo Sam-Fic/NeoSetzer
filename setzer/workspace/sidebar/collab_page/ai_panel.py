@@ -6,8 +6,8 @@
 """Collaboration 侧栏 AI 子面板：对应 TeXWerk Web UI 的 AI 批注页签。
 
 外观与兄弟页 AI Agent 批注列表（setzer/workspace/sidebar/ai_page）保持一致：
-- `.sidebar-subview-tools` 内的全宽等宽 Adw.ToggleGroup 文字过滤档（Pending / All）；
-- 自适应宽度的 suggested-action 纯文字 Send All 主按钮；
+- `.sidebar-subview-tools` 内的紧凑 Adw.ToggleGroup 文字过滤档（Pending / All）；
+- 34×34 suggested-action 图标 Send All 主按钮；
 - `boxed-list` + `compact-rows` 列表，行内 `ai-annotation-badge` 编号徽标 + 文件名/行号
   + 右侧两个 34×34 flat 图标按钮（跳转、发送），编辑/删除放右键原生菜单。
 """
@@ -49,13 +49,16 @@ class CollabAiPanel(Gtk.Box):
         self._rebuild_idle = None
 
         # 顶部过滤与批量发送合并为一行：左侧紧凑胶囊组（Pending / All，非全宽），
-        # 右侧 Send All 按内容自适应宽度并靠右对齐；左右 10px 边距与内容对齐 edge 档。
+        # 右侧 Send All 图标按钮靠右对齐；左右 10px 边距与内容对齐 edge 档。
+        # 档位必须非等宽：等宽会把「All」撑到与「Pending」同宽，整行自然宽度
+        # 多出 ~27px，侧栏拖到自身最小宽度时「Pending」会被 ellipsize 成
+        # 「Pendi…」（非等宽 + 图标按钮后整行自然宽仍小于侧栏最小宽度）。
         tools = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))  # --setzer-spacing-sm
         tools.add_css_class('sidebar-subview-tools')
         self.filter_group = Adw.ToggleGroup()
         self.filter_group.add_css_class('round')
         self.filter_group.set_hexpand(False)
-        self.filter_group.set_homogeneous(True)
+        self.filter_group.set_homogeneous(False)
         self.filter_group.set_valign(Gtk.Align.CENTER)
         self.filter_group.add(Adw.Toggle(name='pending', label=_('Pending')))
         self.filter_group.add(Adw.Toggle(name='all', label=_('All')))
@@ -69,11 +72,11 @@ class CollabAiPanel(Gtk.Box):
         spacer.set_hexpand(True)
         tools.append(spacer)
 
-        # 行内主操作按钮：suggested-action + 纯文字（无图标），宽度随内容自适应。
-        self.send_all_btn = Gtk.Button(label=_('Send All'))
-        self.send_all_btn.add_css_class('suggested-action')
-        self.send_all_btn.set_tooltip_text(_('Send All Pending Annotations'))
-        a11y.label_widget(self.send_all_btn, _('Send All Pending Annotations'))
+        # 行内主操作按钮：34×34 suggested-action 图标按钮（与 AI 页头「发送
+        # 单条」同款图标）。窄栏里放不下「Send All」文字按钮，文字被挤掉后
+        # 行宽才容得下完整的 Pending / All 档位；语义靠 tooltip 与无障碍名承载。
+        self.send_all_btn = make_icon_button(
+            'mail-send-symbolic', _('Send All Pending Annotations'), suggested=True)
         self.send_all_btn.connect('clicked', self._on_send_all)
         tools.append(self.send_all_btn)
         self.append(tools)

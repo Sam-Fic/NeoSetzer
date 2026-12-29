@@ -384,6 +384,56 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         finally:
             win.close()
 
+    def test_ai_tool_row_never_ellipsizes_pending_at_sidebar_minimum_width(self):
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            view.set_visible_child_name('collaboration')
+            page.show_tab('ai')
+            _pump(200)
+            ai = page.ai_view
+            tools = ai.get_first_child()
+            # 侧栏可以拖到自身最小宽度（= 当前页工具栏最小宽）；该宽度下 AI 工具行
+            # 必须整行放得下，否则等宽档位 + 文字主按钮会把「Pending」挤成「Pendi…」。
+            sidebar_min = view.measure_minimum_width()
+            natural = tools.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+            self.assertLessEqual(
+                natural, sidebar_min,
+                'AI tool row natural width %dpx exceeds sidebar minimum %dpx'
+                % (natural, sidebar_min))
+            # 宽度来源：档位非等宽、主操作是 34×34 纯图标按钮（文字放不进整行）
+            self.assertFalse(ai.filter_group.get_homogeneous())
+            self.assertIsNone(ai.send_all_btn.get_label())
+            self.assertEqual(ai.send_all_btn.get_icon_name(), 'mail-send-symbolic')
+            self.assertTrue(ai.send_all_btn.get_tooltip_text())
+            self.assertEqual((ai.send_all_btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
+                              ai.send_all_btn.measure(Gtk.Orientation.VERTICAL, -1)[0]), (34, 34))
+
+            win.set_default_size(sidebar_min, 900)
+            _pump(200)
+            pending = None
+            child = ai.filter_group.get_first_child()
+            while child is not None and pending is None:
+                pending = self._find_label(child, 'Pending')
+                child = child.get_next_sibling()
+            self.assertIsNotNone(pending, '未找到 Pending 档位标签')
+            self.assertGreaterEqual(
+                pending.get_width(), pending.measure(Gtk.Orientation.HORIZONTAL, -1)[1],
+                '侧栏最小宽度下 Pending 被 ellipsize 了')
+        finally:
+            win.close()
+
+    @staticmethod
+    def _find_label(root, text):
+        if isinstance(root, Gtk.Label) and root.get_label() == text:
+            return root
+        child = root.get_first_child()
+        while child is not None:
+            found = TestCollabSidebarUiGuidelines._find_label(child, text)
+            if found is not None:
+                return found
+            child = child.get_next_sibling()
+        return None
+
     def test_standalone_icon_buttons_are_34x34_square_and_labelled(self):
         import time
         win, view, page = self._build_page_and_sidebar()
@@ -604,6 +654,24 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             self.assertEqual(events, [('jump', 't1')])
         finally:
             box_win.close()
+
+    def test_comment_card_reply_placeholder_follows_thread_state(self):
+        from setzer.workspace.sidebar.collab_page.comments_panel import CommentThreadCard
+        thread = {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 3,
+                  'resolved': False, 'messages': []}
+        card = CommentThreadCard(
+            thread, lambda *_: None, lambda *_: None, lambda *_: True, lambda *_: True,
+            lambda *_: None, lambda *_: None)
+        # 每张卡片各有自己的回复框：占位符跟着该线程的 resolved 状态走，
+        # open 线程是普通回复提示（复用发送按钮同一条已译文案），resolved 线程
+        # 才提示「会重开该线程」。
+        self.assertEqual(card.reply_entry.get_placeholder_text(), _('Reply'))
+        card.update_from(dict(thread, resolved=True))
+        self.assertEqual(card.reply_entry.get_placeholder_text(),
+                         _('Reply (reopens resolved thread)…'))
+        # 重新打开线程后回到普通提示
+        card.update_from(dict(thread, resolved=False))
+        self.assertEqual(card.reply_entry.get_placeholder_text(), _('Reply'))
 
     def test_dropdown_menus_use_hamburger_component_not_context_menu(self):
         from setzer.workspace.sidebar.collab_page.panel_helpers import make_menu_button, build_action_menu
