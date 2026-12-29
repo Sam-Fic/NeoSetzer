@@ -305,6 +305,8 @@ class DiffChangeDialog(Adw.Dialog):
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card.add_css_class('card')
+        # 裁剪图横向铺满卡片，overflow HIDDEN 把 Gtk.Picture 的直角贴图裁进圆角。
+        card.set_overflow(Gtk.Overflow.HIDDEN)
         # 2px：卡片相对上方 caption 标题的光学缩进，表达层级归属（§2.2）。
         card.set_margin_start(UIZoomManager.scale_px(2))
         placeholder = Adw.Spinner()

@@ -440,6 +440,10 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 - 圆角、间距、按钮尺寸使用组件默认值，不手写固定数值；同一界面内等价区块的间距保持一致。
 - 自绘输入类控件的圆角**统一对齐原生 `Gtk.Entry`（9px）**，不再随相邻卡片取 12px（见 §4.1）；原生组件的主题默认圆角不显式覆盖。
+- **圆角卡片内的内容不得露出直角**：带圆角背景的容器（`.card`、`boxed-list`、`.editor-card`、`.preview-card`、`.diff-card`、`.agent-terminal-card`）只负责画圆角底，子控件自己画的不透明底色/图像（`Gtk.TextView` / `GtkSourceView`、`ScrolledWindow` / `Viewport`、`Gtk.Picture`、WebView、`DrawingArea` 等）默认是直角，会盖住或溢出父级圆角，使四角看起来是方的。必须二选一处理：
+  - 由容器裁剪：`container.set_overflow(Gtk.Overflow.HIDDEN)`，把子级绘制整体裁进圆角（先例 `.editor-card` / `.preview-card` / `.diff-card` / `.agent-terminal-card`）；`Gtk.Picture` 挂圆角必须同时设 `overflow = HIDDEN`，图像不会自动贴圆角（先例 `.ai-annotation-thumb` / `.ai-annotation-preview`）。
+  - 由外层承载外观、子件透明：不能裁或需要保留子件自身圆角/焦点环时，把底色与 `border-radius` 画在外层容器上，内层视图及 `viewport` / `> text` 背景设透明、`border: none`、`box-shadow: none`（先例 `create_text_input_card()` 的 `.setzer-text-input-scroll`、`.git-commit-message`、`.git-output-card`）。
+  - 禁止把裸 `Gtk.TextView` / `Gtk.Picture` 直接塞进带圆角的容器而在两者上都不做上述处理；多行文本输入/只读预览一律走 §4.1 的 `create_text_input_card()`。此条只约束单个卡片容器，包裹 boxed-list 的滚动容器**不要**加 overflow 裁剪投影（见 §5.5、[dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2）。
 - 纯说明文字不要包在卡片/带底框的容器里，避免制造可交互的错觉。
 - 文本密集区不引入带边框的普通按钮；轻量入口用 flat 按钮 + `dimmed`。
 - 按钮尺寸与交互反馈遵循 Adwaita 默认规范，不手工硬编码尺寸或关闭原生点击动画。

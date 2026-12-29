@@ -123,6 +123,9 @@ class InsertImageView(DialogView):
         self.preview.set_size_request(UIZoomManager.scale_px(240), UIZoomManager.scale_px(160))
         self.preview.set_content_fit(Gtk.ContentFit.CONTAIN)
         self.preview.add_css_class('card')
+        # 圆角只画在 Picture 的 CSS 盒上；贴图本身不会自动贴圆角，
+        # 需要 overflow HIDDEN 把图像裁到圆角内（同 ai-annotation-thumb）。
+        self.preview.set_overflow(Gtk.Overflow.HIDDEN)
         self.preview.set_margin_top(UIZoomManager.scale_px(6))
         self.preview.set_visible(False)
         preview_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
