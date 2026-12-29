@@ -730,6 +730,11 @@ class Preview(Observable):
         self.block_selection = None
         self.view.drawing_area.queue_draw()
 
+    def cancel_block_snap(self):
+        '''作废在途的块吸附解析并清掉块选择高亮（双击跳转源码时调用）。'''
+        self._block_request_id += 1
+        self.clear_block_selection()
+
     def page_point_from_doc_offsets(self, doc_x, doc_y):
         '''画布坐标 → (page 0-based, x, y 未旋转 PDF points)；页隙/越界 None。'''
         if self.layout is None or self.poppler_document is None:

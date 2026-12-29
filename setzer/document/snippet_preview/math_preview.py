@@ -29,7 +29,9 @@
 from setzer.helpers.observable import Observable
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.snippet_preview.math_region_finder import find_region_at
+from setzer.document.snippet_preview.root_context import resolve_root_context
 from setzer.document.snippet_preview.snippet_wrapper import build_snippet_document
+from setzer.document.snippet_preview.tikz_preview import _OpenDocumentTexts
 
 # 本前端在引擎里的取消作用域标识。
 TAG = 'math'
@@ -83,8 +85,14 @@ class MathPreview(Observable):
             return None
         if region.end - region.start > _MAX_REGION_CHARS:
             return None
-        wrapped = build_snippet_document(region.raw, self._get_document_text())
-        return self.engine.request(wrapped, callback=callback, tag=TAG,
+        # Compile in the folder of the root document, like the TikZ preview:
+        # the preamble may load files from there, such as \input{macros}.
+        context = resolve_root_context(
+            self.document.get_filename(), self._get_document_text(),
+            open_sources=_OpenDocumentTexts())
+        wrapped = build_snippet_document(region.raw, context.text)
+        return self.engine.request(wrapped, cwd=context.build_dir,
+                                   callback=callback, tag=TAG,
                                    density=HOVER_RENDER_DENSITY)
 
     # ---------- 信号 ----------
