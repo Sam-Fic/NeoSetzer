@@ -699,6 +699,8 @@ class CollabSession(object):
             self._ai_sync.on_annotations_snapshot(msg)
         elif mtype == 'ai_command':
             self._ai_sync.on_command(msg)
+        elif mtype == 'ai_publish_skipped':
+            self._ai_sync.on_publish_skipped(msg)
         elif mtype == 'files_changed':
             for added in msg.get('added') or []:
                 for document in self.workspace.open_documents:

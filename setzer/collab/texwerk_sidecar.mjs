@@ -518,6 +518,9 @@ function publishAiFromHost(msg) {
   const items = Array.isArray(msg.items) ? msg.items : [];
   const presets = Array.isArray(msg.presets) ? msg.presets : [];
   const aiEnabled = msg.aiEnabled !== false;
+  // 写不进 Y.Map 的项：不改「丢弃」行为（不在共享工程里的文件确实不该同步），
+  // 但必须留痕并回传给主机，否则主机以为已经发布、网页端其实看不到。
+  const skipped = [];
   doc.transact(() => {
     if (JSON.stringify(aiMetaMap.get('presets') ?? null) !== JSON.stringify(presets)) {
       aiMetaMap.set('presets', presets);
@@ -527,14 +530,23 @@ function publishAiFromHost(msg) {
     }
     if (!aiMetaMap.has('hostTs')) aiMetaMap.set('hostTs', Date.now());
     for (const item of items) {
-      if (!item || !item.id || !item.path) continue;
+      if (!item || !item.id || !item.path) {
+        skipped.push({ id: String(item?.id ?? ''), path: String(item?.path ?? ''), reason: 'malformed' });
+        continue;
+      }
       const key = String(item.id);
       const ytext = textsMap.get(String(item.path));
-      if (!ytext) continue;
+      if (!ytext) {
+        skipped.push({ id: key, path: String(item.path), reason: 'not-attached' });
+        continue;
+      }
       const text = ytext.toString();
       const fromCp = Math.max(0, Math.min(Number(item.from ?? 0), cpLength(text)));
       const toCp = Math.max(fromCp, Math.min(Number(item.to ?? 0), cpLength(text)));
-      if (toCp <= fromCp) continue;
+      if (toCp <= fromCp) {
+        skipped.push({ id: key, path: String(item.path), reason: 'collapsed', from: fromCp, to: toCp });
+        continue;
+      }
       const u16From = cpToU16(text, fromCp);
       const u16To = cpToU16(text, toCp);
       const prev = aiAnnotationsMap.get(key) || {};
@@ -566,6 +578,11 @@ function publishAiFromHost(msg) {
       }
     }
   }, LOCAL_ORIGIN);
+  if (skipped.length) {
+    const detail = skipped.map((s) => s.id + '@' + s.path + ':' + s.reason).join(', ');
+    process.stderr.write('ai publish skipped ' + skipped.length + ' annotation(s): ' + detail + '\n');
+    emit({ type: 'ai_publish_skipped', items: skipped });
+  }
 }
 
 textsMap.observe((ev) => {

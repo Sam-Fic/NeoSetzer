@@ -21,6 +21,7 @@
 '''
 
 import os
+import sys
 import time
 import traceback
 from uuid import uuid4
@@ -61,12 +62,16 @@ class AiAnnotationSync(object):
         self._settings_connected = False
         self._active = False
         self._model_connections = {}   # binding -> (model, callback)
+        self._drop_warned = False      # 本轮「未同步」提示是否已经弹过
+        self._republished_missing = set()  # 已补发过的「本机有、Y.Map 无」键集
 
     # ------------------------------------------------------------------ 生命周期
 
     def on_session_active(self):
         '''首次（或重连后）进入 active：拉取网页侧现状并安排发布本机批注。'''
         self._active = True
+        self._drop_warned = False
+        self._republished_missing = set()
         self._ensure_settings_signal()
         bridge = self._bridge()
         if bridge is not None:
@@ -92,6 +97,8 @@ class AiAnnotationSync(object):
         self._seen_keys.clear()
         self._last_incoming.clear()
         self._handled_cmds.clear()
+        self._republished_missing.clear()
+        self._drop_warned = False
         self.detach_all_models()
         if self._settings_connected:
             try:
@@ -249,18 +256,35 @@ class AiAnnotationSync(object):
             return
         items = []
         current_keys = set()
+        dropped = {}        # 丢弃原因 -> 条数
+        drop_details = []   # 供 stderr 定位到具体批注（只打前几条）
         now = _now_ms()
+
+        def drop(reason, annotation=None, filename=None):
+            dropped[reason] = dropped.get(reason, 0) + 1
+            if len(drop_details) < 20:
+                drop_details.append('{} #{}: {}'.format(
+                    os.path.basename(filename) if filename else '<unsaved>',
+                    annotation.get('id') if annotation else '-', reason))
+
         for document in self._open_documents():
-            rel = self.session.rel_path_for_filename(document.get_filename())
-            if not rel:
-                continue
+            filename = document.get_filename()
             model = getattr(document, 'ai_annotations', None)
             if model is None:
                 continue
-            for a in list(model.get_all()):
+            local_annotations = list(model.get_all())
+            rel = self.session.rel_path_for_filename(filename)
+            if not rel:
+                # 不在共享工程内的文件本就不该同步；但必须留痕，否则用户会
+                # 以为批注已经发布到网页端。
+                for a in local_annotations:
+                    drop('not-in-project', a, filename)
+                continue
+            for a in local_annotations:
                 try:
                     iters = model.get_iters(a)
                     if iters is None or iters[0].equal(iters[1]):
+                        drop('empty-range', a, filename)
                         continue
                     key = a.get('collab_key')
                     if not key or key in current_keys:
@@ -291,7 +315,8 @@ class AiAnnotationSync(object):
                     })
                     current_keys.add(key)
                 except Exception:
-                    continue
+                    drop('error', a, filename)
+                    traceback.print_exc()
         remove = sorted(self._published_keys - current_keys)
         self._removed_pending.update(remove)
         self._removed_pending.difference_update(current_keys)
@@ -306,6 +331,75 @@ class AiAnnotationSync(object):
             })
         except Exception:
             traceback.print_exc()
+        if dropped:
+            self._report_publish_drops(dropped, drop_details)
+        else:
+            # 这轮没有任何丢弃：下次真的丢时再提示一次。
+            self._drop_warned = False
+
+    _PROJECT_DROP_REASONS = ('not-in-project', 'not-attached')
+
+    def _report_publish_drops(self, reasons, details=()):
+        '''本机批注没能写入 Y.Map：stderr 留痕，并在一次「丢弃潮」里只提示一次。
+
+        「丢弃」本身不改：不在共享工程内的文件、失效区间确实不该同步，
+        但静默会让用户以为批注已经发布到网页端。
+        '''
+        if not reasons:
+            return
+        total = sum(reasons.values())
+        summary = ', '.join('{}={}'.format(reason, count)
+                            for reason, count in sorted(reasons.items()))
+        sys.stderr.write(
+            '[collab ai] publish skipped {} annotation(s): {}\n'.format(total, summary))
+        for line in details:
+            sys.stderr.write('[collab ai]   {}\n'.format(line))
+        if self._drop_warned:
+            return
+        self._drop_warned = True
+        if all(reason in self._PROJECT_DROP_REASONS for reason in reasons):
+            message = _(
+                '{count} AI annotation(s) are in files that are not shared with '
+                'collaborators, so they stay local.').format(count=total)
+        else:
+            message = _(
+                '{count} AI annotation(s) could not be synced to the web page: '
+                'the commented text is empty or no longer exists.').format(count=total)
+        try:
+            toast.show(message, timeout=6)
+        except Exception:
+            pass
+
+    def on_publish_skipped(self, msg):
+        '''sidecar 收到了 publish_ai 却写不进 Y.Map（文件不在 Y.Doc 里 / 区间塌陷）。'''
+        entries = [e for e in (msg.get('items') or []) if isinstance(e, dict)]
+        if not entries:
+            return
+        reasons = {}
+        details = []
+        for entry in entries:
+            reason = str(entry.get('reason') or 'unknown')
+            reasons[reason] = reasons.get(reason, 0) + 1
+            details.append('{} #{}: {}'.format(
+                entry.get('path') or '?', entry.get('id') or '-', reason))
+        self._report_publish_drops(reasons, details)
+
+    def _reconcile_missing_keys(self):
+        '''本机有、Y.Map 快照里没有的键：补发一次（重连或发布被丢后自愈）。
+
+        只在键集变化时补发；补发内容与上次相同，sidecar 不会重写 Y.Map，
+        也就不会再触发快照，publish <-> snapshot 不会来回打转。
+        '''
+        if not self._active:
+            return
+        missing = set(self._local_by_key()) - self._seen_keys - self._removed_pending
+        if not missing:
+            self._republished_missing = set()
+            return
+        if missing == self._republished_missing:
+            return
+        self._republished_missing = set(missing)
+        self.schedule_publish(400)
 
     # ------------------------------------------------------------------ 远端 -> 本地
 
@@ -343,6 +437,7 @@ class AiAnnotationSync(object):
             self._schedule_retries()
         except Exception:
             traceback.print_exc()
+        self._reconcile_missing_keys()
 
     def _reconcile_existing(self, local, entry):
         document, model, a = local
