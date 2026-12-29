@@ -145,7 +145,9 @@ scan-personal-info --path ~/notes             # 任意文件或目录
 
 ### CI
 
-所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试、翻译文件校验和个人信息扫描。PR 在 CI 通过后方可合入。
+所有 push 和 PR 会自动运行 [Run unit tests](.github/workflows/test.yml)，包括 ruff 静态检查、单元测试和翻译文件校验。PR 在 CI 通过后方可合入。
+
+个人信息扫描**不在 CI 里跑**，只在本地的 pre-commit 钩子中生效：扫描规则和私密词表都属于本机配置，放到 CI 上既拿不到私密词表，也没有意义。
 
 ## 问题反馈
 

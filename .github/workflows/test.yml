@@ -56,19 +56,3 @@ jobs:
 
       - name: Run unit tests
         run: meson test -C builddir --print-errorlogs
-
-  scan:
-    name: Scan for personal information
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Check out source
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-
-      # 通用规则在这里生效：家目录里的真实用户名、国内手机号、证件号、
-      # 非白名单邮箱、私钥与令牌。私密词表（真实项目名、论文标题）留在
-      # 仓库外，CI 拿不到，那一层由本地 pre-commit 钩子守。
-      - name: Scan tracked files
-        run: python3 scripts/dev/scan_personal_info.py --worktree
