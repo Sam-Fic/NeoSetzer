@@ -621,6 +621,34 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             raw = server_mod.api_request('http://127.0.0.1:9', 'p1', 'GET', '/api/history/blob', raw=True)
             self.assertEqual(raw, b'\x00\x01')
 
+    def test_format_api_error_unwraps_json_error_and_newlines(self):
+        from setzer.collab.server import TexwerkError
+        from setzer.workspace.sidebar.collab_page.panel_helpers import format_api_error
+
+        detail = '{"error":"The remote needs a key.\\n\\nfatal: \'origin\' does not appear to be a git repository"}'
+        err = TexwerkError('http_400:' + detail, status=400,
+                           payload={'error': "The remote needs a key.\n\nfatal: 'origin' does not appear to be a git repository"})
+        text = format_api_error(err)
+        self.assertEqual(text, "The remote needs a key.\n\nfatal: 'origin' does not appear to be a git repository")
+        self.assertNotIn('{"error"', text)
+        self.assertNotIn('\\n', text)
+
+        # payload 缺失（如响应体被截断）时仍尝试从 http_NNN:{...} 中解出 error
+        truncated = TexwerkError('http_400:' + detail, status=400, payload=None)
+        self.assertEqual(format_api_error(truncated), format_api_error(err))
+
+        # 非 JSON 错误原样返回
+        plain = TexwerkError('http_502:Bad Gateway', status=502, payload=None)
+        self.assertEqual(format_api_error(plain), 'http_502:Bad Gateway')
+        self.assertEqual(format_api_error('boom'), 'boom')
+
+        # Git 面板输出区仍保持窄栏自动换行
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            self.assertEqual(page.history_view.git_output.get_wrap_mode(), Gtk.WrapMode.WORD_CHAR)
+        finally:
+            win.close()
+
     def test_comment_toolbar_actions_collapsed_into_menu_button(self):
         win, view, page = self._build_page_and_sidebar()
         try:

@@ -76,6 +76,34 @@ def api_call(session, method, api_path, pid=None, body=None, query=None, raw=Fal
         raw=raw)
 
 
+def format_api_error(error):
+    """把 TexwerkError 的原始 ``http_NNN:{...}`` 整理为可读文本。
+
+    TeXWerk 的错误说明在 JSON 的 ``error`` / ``message`` 字段里，直接
+    ``str(error)`` 会把 JSON 转义和 ``\\n`` 原样堆进窄侧栏。payload 不可用时
+    再从消息里尝试解出 JSON，仍失败则回退原始文本。
+    """
+    payload = getattr(error, 'payload', None)
+    if not isinstance(payload, dict):
+        text = str(error or '')
+        brace = text.find('{')
+        if brace != -1:
+            try:
+                parsed = json.loads(text[brace:])
+            except (ValueError, TypeError):
+                parsed = None
+            if isinstance(parsed, dict):
+                payload = parsed
+        else:
+            payload = None
+    if isinstance(payload, dict):
+        for key in ('error', 'message'):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return str(error or '')
+
+
 def run_async(owner, fn, on_success, busy_label=None, error_prefix=None, serial_key='_req_serial'):
     """Run ``fn()`` in a daemon thread, deliver ``on_success(result, error)`` on GTK main loop.
 

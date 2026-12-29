@@ -28,7 +28,7 @@ from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
-    api_call, base_url_of, build_action_menu, clear_box, copy_text, history_session_usable, make_icon_button,
+    api_call, base_url_of, build_action_menu, clear_box, copy_text, format_api_error, history_session_usable, make_icon_button,
     make_list_scroller, make_menu_button, make_scrolled_box, project_label, read_blob_text,
     run_async, session_usable, set_menu_action_handler, shared_project_pairs, show_toast)
 
@@ -925,6 +925,10 @@ class CollabHistoryView(Gtk.Box):
         self.git_output.set_bottom_margin(UIZoomManager.scale_px(6))
         self._git_output_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._git_output_box.add_css_class('card')
+        self._git_output_box.add_css_class('git-output-card')
+        # TextView 自身会铺一层直角主题底色，盖住 .card 的圆角；与 text_input_card
+        # 同理：底与圆角只画在外层卡片上，子件透明并裁到圆角内。
+        self._git_output_box.set_overflow(Gtk.Overflow.HIDDEN)
         self._git_output_box.append(self.git_output)
         self._git_output_box.set_visible(False)
         box.append(self._git_output_box)
@@ -1089,7 +1093,7 @@ class CollabHistoryView(Gtk.Box):
                     lambda: self._git_write(method, path, dict(body, allowLarge=True), label, allow_large=True))
                 return
             if error is not None:
-                self.git_output.get_buffer().set_text('{label}: {err}'.format(label=label, err=error))
+                self.git_output.get_buffer().set_text('{label}: {err}'.format(label=label, err=format_api_error(error)))
             elif isinstance(result, dict):
                 text = result.get('output') or _('{label}: done.').format(label=label)
                 self.git_output.get_buffer().set_text(text)
