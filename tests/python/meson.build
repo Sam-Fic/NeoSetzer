@@ -175,6 +175,7 @@ foreach t : [
   ['test_matching_blocks_sync', 'test_matching_blocks_sync.py'],
   ['test_math_preview_cache', 'test_math_preview_cache.py'],
   ['test_math_preview_compiler', 'test_math_preview_compiler.py'],
+  ['test_math_preview_project_folder', 'test_math_preview_project_folder.py'],
   ['test_math_region_finder', 'test_math_region_finder.py'],
   ['test_matrix_generator', 'test_matrix_generator.py'],
   ['test_multicursor', 'test_multicursor.py'],
