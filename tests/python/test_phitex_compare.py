@@ -13,6 +13,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from setzer.helpers import phitex_compare
 
@@ -313,6 +314,30 @@ class GitSnapshotTest(unittest.TestCase):
     def test_not_a_repo_returns_none(self):
         self._write('main.tex', 'x')
         self.assertIsNone(phitex_compare.write_git_snapshot(self.repo))
+
+    def test_snapshot_passes_git_index_file_env_to_host_command(self):
+        # flatpak-spawn --host 不转发 Popen 的环境变量，每次 git 调用都必须
+        # 把 GIT_INDEX_FILE 交给 host_command 拼进 --env。
+        self._git('init', '-q')
+        self._write('main.tex', 'hello')
+        self._git('add', '-A')
+        self._git('commit', '-m', 'init')
+        seen_envs = []
+
+        def fake_host_command(name, args=(), env=None):
+            seen_envs.append(env)
+            return [name] + list(args)
+
+        with mock.patch.object(phitex_compare.sandbox, 'host_command',
+                               side_effect=fake_host_command):
+            sha = phitex_compare.write_git_snapshot(self.repo)
+
+        self.assertIsNotNone(sha)
+        self.assertTrue(seen_envs)
+        for env in seen_envs:
+            self.assertIsNotNone(env)
+            self.assertEqual(
+                os.path.basename(env.get('GIT_INDEX_FILE', '')), 'index')
 
     def test_overrides_replace_blobs_without_touching_worktree(self):
         self._git('init', '-q')

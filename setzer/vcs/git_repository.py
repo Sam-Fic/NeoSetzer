@@ -192,7 +192,9 @@ def run_git(args, cwd, timeout=15, cancel_event=None):
     # 没经过用户的信任确认。本地 .git/config 可以指定 core.fsmonitor 等
     # 「命令型」配置，让只读命令顺带执行任意程序；命令行 -c 优先级最高，
     # 逐项压掉这些入口。--no-pager 防止 pager 配置起外部进程。
+    # --literal-pathspecs 同样写在命令行上：flatpak-spawn --host 不转发环境变量。
     harden_args = [
+        '--literal-pathspecs',
         '-c', 'core.fsmonitor=false',
         '-c', 'log.showSignature=false',
         '--no-pager',
