@@ -74,7 +74,7 @@ class InsertImageController():
         '''
         self.document = document
         self._set_source_file(None)
-        self.view.choose_button.set_label(_('_Choose…'))
+        self.view.choose_button.set_label(_('C_hoose…'))
         self.view.filename_row.set_text('')
         self.view.label_row.set_text('fig:')
         self.view.caption_row.set_text(_('Caption'))
@@ -150,7 +150,7 @@ class InsertImageController():
         self.view.choose_row.set_sensitive(not is_clip)
         if is_clip:
             self.view.set_preview_texture(self.clipboard_texture)
-            self.view.choose_button.set_label(_('_Choose…'))
+            self.view.choose_button.set_label(_('C_hoose…'))
             if self.clipboard_texture is not None and not self.view.filename_row.get_text():
                 self.view.set_filename(self._default_name())
         else:

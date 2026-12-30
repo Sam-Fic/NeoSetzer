@@ -63,6 +63,10 @@ class CommandPaletteCatalogTest(unittest.TestCase):
             'preferences': self.fake_preferences,
         }), (self.build, self.save_build, self.preferences))
 
+    def test_new_from_file_template_title_uses_header_case(self):
+        entry = next(c for c in COMMANDS if c.identifier == 'new-from-file-template')
+        self.assertEqual(entry.title, 'New Document From Template…')
+
     def test_normalize_ignores_case_accents_and_punctuation(self):
         self.assertEqual(normalize('Préférences — PDF!'), 'preferences pdf')
 

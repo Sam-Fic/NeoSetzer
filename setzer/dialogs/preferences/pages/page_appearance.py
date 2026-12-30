@@ -1575,7 +1575,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.add(group_startup)
 
         self.option_restore_last_session = Adw.SwitchRow()
-        self.option_restore_last_session.set_title(_('Reopen Documents from Last Time'))
+        self.option_restore_last_session.set_title(_('Reopen Documents From Last Time'))
         self.option_restore_last_session.set_subtitle(
             _('Otherwise NeoSetzer starts with an empty workspace'))
         group_startup.add(self.option_restore_last_session)
@@ -1728,7 +1728,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.annotation_presets_row)
 
         self.pdf_annotation_images_row = Adw.ComboRow()
-        self.pdf_annotation_images_row.set_title(_('PDF Annotation Images'))
+        self.pdf_annotation_images_row.set_title(_('PDF annotation images'))
         self.pdf_annotation_images_row.set_subtitle(
             _('Attach a rendered image of the PDF selection to the annotation'))
         pdf_image_model = Gtk.StringList()
@@ -1787,7 +1787,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_texwerk.add(self.option_collab_auto_start)
 
         self.option_texwerk_directory = Adw.EntryRow()
-        self.option_texwerk_directory.set_title(_('TeXWerk Checkout Folder'))
+        self.option_texwerk_directory.set_title(_('TeXWerk checkout folder'))
         self.option_texwerk_directory.set_tooltip_text(
             _('Folder containing the built TeXWerk source tree'))
         group_texwerk.add(self.option_texwerk_directory)
@@ -1815,26 +1815,26 @@ class PageGeneralView(Adw.PreferencesPage):
         group_texwerk.add(self.texwerk_install_row)
 
         self.option_texwerk_user_name = Adw.EntryRow()
-        self.option_texwerk_user_name.set_title(_('Collaboration Display Name'))
+        self.option_texwerk_user_name.set_title(_('Collaboration display name'))
         self.option_texwerk_user_name.set_tooltip_text(
             _('Name shown next to your cursor in TeXWerk. Leave empty to use your account name.'))
         group_texwerk.add(self.option_texwerk_user_name)
 
         self.option_texwerk_share_scope = Adw.ComboRow()
-        self.option_texwerk_share_scope.set_title(_('Share Link Reachability'))
+        self.option_texwerk_share_scope.set_title(_('Share link reachability'))
         self.option_texwerk_share_scope.set_subtitle(
             _('Anyone with the link can edit without a password'))
         scope_model = Gtk.StringList()
         # 选项文案必须短到能在行尾完整显示：下拉框值列宽度由选中项决定，
         # 文案过长会被省略号截断（完整语义见行 tooltip）。
-        scope_model.append(_('LAN / Same Network'))
-        scope_model.append(_('Tailscale Network'))
-        scope_model.append(_('This Computer Only'))
+        scope_model.append(_('LAN / same network'))
+        scope_model.append(_('Tailscale network'))
+        scope_model.append(_('This computer only'))
         self.option_texwerk_share_scope.set_model(scope_model)
         group_texwerk.add(self.option_texwerk_share_scope)
 
         self.option_texwerk_share_port = Adw.SpinRow()
-        self.option_texwerk_share_port.set_title(_('Fixed Share Port'))
+        self.option_texwerk_share_port.set_title(_('Fixed share port'))
         self.option_texwerk_share_port.set_subtitle(
             _('0 = auto (starts at 5810); set 1024-65535 so bookmarks never break. Applies next start.'))
         port_adjustment = Gtk.Adjustment(
@@ -1845,7 +1845,7 @@ class PageGeneralView(Adw.PreferencesPage):
         group_texwerk.add(self.option_texwerk_share_port)
 
         self.option_texwerk_web_compile = Adw.ComboRow()
-        self.option_texwerk_web_compile.set_title(_('Web Compile Requests (Fork)'))
+        self.option_texwerk_web_compile.set_title(_('Web compile requests (fork)'))
         self.option_texwerk_web_compile.set_subtitle(
             _('How browser compile requests are handled'))
         wc_model = Gtk.StringList()
@@ -2010,7 +2010,7 @@ class AnnotationPresetsListGroup(Adw.PreferencesGroup):
 
     def __init__(self):
         Adw.PreferencesGroup.__init__(self)
-        self.set_title(_('Instruction library'))
+        self.set_title(_('Instruction Library'))
         self.set_description(_(
             'Presets can be edited or removed. Deleting a preset turns existing '
             'annotations using it into custom requests and keeps their comments.'))
@@ -2092,7 +2092,7 @@ class AnnotationPresetDialog(object):
         group.add(self.name_entry)
 
         self.read_only_row = Adw.SwitchRow()
-        self.read_only_row.set_title(_('Answer in chat only'))
+        self.read_only_row.set_title(_('Answer in Chat Only'))
         self.read_only_row.set_subtitle(
             _('Do not let the agent edit, create, delete or write files'))
         group.add(self.read_only_row)

@@ -602,9 +602,9 @@ class CollabHeaderController(object):
         model = Gtk.StringList()
         # 选项文案必须短到能在行尾完整显示：下拉框的当前值宽度由选中项决定，
         # 文案过长会被省略号截断（完整语义见行 tooltip）。
-        model.append(_('LAN (Same Network)'))
-        model.append(_('Tailscale Network'))
-        model.append(_('This Computer Only'))
+        model.append(_('LAN (same network)'))
+        model.append(_('Tailscale network'))
+        model.append(_('This computer only'))
         self._scope_row.set_model(model)
         scope_values = ('lan', 'tailscale', 'local')
         scope = self.settings.get_value('preferences', 'texwerk_share_scope')

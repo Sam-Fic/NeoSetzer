@@ -61,7 +61,7 @@ def get_tutorial_tips(save_and_build_shortcut, view_pdf_shortcut,
             'document-new-symbolic',
             _('Start with a document'),
             _('Use Open, or create a LaTeX or Typst document from the '
-              'welcome screen. More Options has New Document from Template…, '
+              'welcome screen. More Options has New Document From Template…, '
               'Document Wizard… and Create Example Project…'),
         ),
         (

@@ -178,7 +178,7 @@ class TestWizardAdaptiveLayout(unittest.TestCase):
         '''预设下拉必须用 tooltip 说明：只有先保存过才会有选项。
 
         向导里只有“预设”（wizard settings），没有源模板：模板已合并为
-        ~/Templates 里的 .tex 文件，入口在菜单的 “New Document from Template…”。
+        ~/Templates 里的 .tex 文件，入口在菜单的 “New Document From Template…”。
         '''
         source = method_source(
             'setzer/dialogs/document_wizard/pages/page_document_class.py',

@@ -47,6 +47,41 @@ def _ai_group_visible(settings):
     return is_ai_agent_enabled(settings)
 
 
+def fixed_shortcut_titles():
+    '''偏好页 Fixed Shortcuts 的 ActionRow 标题（Header Case）。
+
+    FIXED_SHORTCUTS 与快捷键窗口共用 sentence case 原文；这里用字面量
+    _() 映射，既满足 ActionRow 的 Header Case，也让 xgettext 能提取 msgid。
+    '''
+    return {
+        'Find next match': _('Find Next Match'),
+        'Find previous match': _('Find Previous Match'),
+        'Zoom in': _('Zoom In'),
+        'Zoom out': _('Zoom Out'),
+        'Redo': _('Redo'),
+        'Commit': _('Commit'),
+        'Toggle insert / overwrite': _('Toggle Insert / Overwrite'),
+        'Previous section': _('Previous Section'),
+        'Next section': _('Next Section'),
+    }
+
+
+def fixed_shortcut_subtitles():
+    '''偏好页 Fixed Shortcuts 的副标题，字面量 _() 供 xgettext 提取。'''
+    return {
+        'Extra alias until reassigned': _('Extra alias until reassigned'),
+        'Extra alias, the unshifted key on US layouts':
+            _('Extra alias, the unshifted key on US layouts'),
+        'Extra alias, keypad plus': _('Extra alias, keypad plus'),
+        'Extra alias, keypad minus': _('Extra alias, keypad minus'),
+        'Extra alias, always bound': _('Extra alias, always bound'),
+        'Commit message': _('Commit message'),
+        'Built into the source view': _('Built into the source view'),
+        'Only while the editor is not focused':
+            _('Only while the editor is not focused'),
+    }
+
+
 class PageShortcuts(object):
 
     # 分类与快捷键窗口（dialogs/keyboard_shortcuts）保持同一套命名与归组，
@@ -239,13 +274,15 @@ class PageShortcuts(object):
         shortcuts = self.settings.get_value('keyboard_shortcuts', None)
         if shortcuts is None:
             shortcuts = self.settings.defaults['keyboard_shortcuts']
+        titles = fixed_shortcut_titles()
+        subtitles = fixed_shortcut_subtitles()
         for accelerator, title, subtitle in FIXED_SHORTCUTS:
             if not is_fixed_shortcut_enabled(shortcuts, accelerator):
                 continue
             row = Adw.ActionRow()
-            row.set_title(_(title))
+            row.set_title(titles[title])
             if subtitle:
-                row.set_subtitle(_(subtitle))
+                row.set_subtitle(subtitles[subtitle])
             label = Gtk.Label(label=self.format_shortcut(accelerator))
             label.set_valign(Gtk.Align.CENTER)
             row.add_suffix(label)

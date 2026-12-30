@@ -628,5 +628,151 @@ class FixedShortcutsTableTest(unittest.TestCase):
                 '{} collides with a configurable default binding'.format(accelerator))
 
 
+def _literal_translation_dict(path, function_name, class_name=None,
+                              local_dict_name=None):
+    '''Extract a dict whose values must all be literal _('...') calls.'''
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    scope = tree.body
+    if class_name is not None:
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == class_name)
+        scope = cls.body
+    fn = next(node for node in scope
+              if isinstance(node, ast.FunctionDef) and node.name == function_name)
+    if local_dict_name is None:
+        dict_node = next(node for node in ast.walk(fn) if isinstance(node, ast.Dict))
+    else:
+        assign = next(
+            node for node in ast.walk(fn)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == local_dict_name
+                    for t in node.targets))
+        dict_node = assign.value
+    result = {}
+    for key_node, value_node in zip(dict_node.keys, dict_node.values):
+        key = ast.literal_eval(key_node)
+        assert isinstance(value_node, ast.Call), (key, ast.dump(value_node))
+        assert isinstance(value_node.func, ast.Name) and value_node.func.id == '_'
+        assert len(value_node.args) == 1 and isinstance(value_node.args[0], ast.Constant)
+        result[key] = value_node.args[0].value
+    return result
+
+
+def _pot_msgids():
+    import polib
+    pot = polib.pofile(str(ROOT / 'po/setzer.pot'), wrapwidth=-1)
+    return {entry.msgid for entry in pot if entry.msgid}
+
+
+class FixedShortcutLabelsContractTest(unittest.TestCase):
+    '''固定键标题/副标题的字面量提取与大小写契约（不实例化 widget）。'''
+
+    HEADER_TITLES = {
+        'Find next match': 'Find Next Match',
+        'Find previous match': 'Find Previous Match',
+        'Zoom in': 'Zoom In',
+        'Zoom out': 'Zoom Out',
+        'Redo': 'Redo',
+        'Commit': 'Commit',
+        'Toggle insert / overwrite': 'Toggle Insert / Overwrite',
+        'Previous section': 'Previous Section',
+        'Next section': 'Next Section',
+    }
+
+    def setUp(self):
+        self.fixed = load_dicts()['FIXED_SHORTCUTS']
+
+    def test_preferences_header_titles_cover_table_and_use_literals(self):
+        titles = _literal_translation_dict(
+            PREFERENCES_PAGE, 'fixed_shortcut_titles')
+        self.assertEqual(titles, self.HEADER_TITLES)
+        self.assertEqual({title for _accel, title, _sub in self.fixed},
+                         set(titles))
+
+    def test_preferences_build_group_has_no_variable_translation_call(self):
+        tree = ast.parse(PREFERENCES_PAGE.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef) and node.name == 'PageShortcuts')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == '_build_fixed_group')
+        variable_calls = [
+            ast.unparse(call) for call in ast.walk(fn)
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+            and call.func.id == '_'
+            and not (len(call.args) == 1 and isinstance(call.args[0], ast.Constant))
+        ]
+        self.assertEqual(variable_calls, [])
+        self.assertIn('row.set_title(titles[title])', ast.unparse(fn))
+        self.assertIn('row.set_subtitle(subtitles[subtitle])', ast.unparse(fn))
+
+    def test_preferences_subtitles_cover_table_and_use_literals(self):
+        subtitles = _literal_translation_dict(
+            PREFERENCES_PAGE, 'fixed_shortcut_subtitles')
+        expected = {entry[2] for entry in self.fixed if entry[2]}
+        self.assertEqual(set(subtitles), expected)
+        for key, value in subtitles.items():
+            self.assertEqual(value, key)
+
+    def test_dialog_fixed_titles_are_sentence_case_literals(self):
+        titles = _literal_translation_dict(
+            SHORTCUTS_DIALOG, 'build_shortcuts_data',
+            class_name='KeyboardShortcutsDialog', local_dict_name='fixed_titles')
+        self.assertEqual(set(titles), {title for _accel, title, _sub in self.fixed})
+        for key, value in titles.items():
+            self.assertEqual(value, key)
+
+    def test_dialog_items_use_literal_translations_only(self):
+        tree = ast.parse(SHORTCUTS_DIALOG.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'KeyboardShortcutsDialog')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == 'build_shortcuts_data')
+        non_literal = [
+            ast.unparse(call) for call in ast.walk(fn)
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+            and call.func.id == '_'
+            and not (len(call.args) == 1 and isinstance(call.args[0], ast.Constant))
+        ]
+        self.assertEqual(non_literal, [])
+
+    def test_latex_shortcut_titles_are_clean_sentence_case(self):
+        tree = ast.parse(SHORTCUTS_DIALOG.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'KeyboardShortcutsDialog')
+        fn = next(node for node in cls.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == 'build_shortcuts_data')
+        title_values = []
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Dict):
+                for key_node, value_node in zip(node.keys, node.values):
+                    if (isinstance(key_node, ast.Constant)
+                            and key_node.value == 'title'):
+                        title_values.append(value_node)
+        self.assertIn('_(\'Comment or uncomment current lines\')',
+                      [ast.unparse(v) for v in title_values])
+        self.assertIn('_(\'New line\')', [ast.unparse(v) for v in title_values])
+        for value_node in title_values:
+            if (isinstance(value_node, ast.BinOp)
+                    and isinstance(value_node.left, ast.Call)
+                    and ast.unparse(value_node.left) == "_('New line')"):
+                self.fail('New line item must not append a key hint to the title')
+
+    def test_pot_contains_fixed_shortcut_and_updated_latex_msgids(self):
+        msgids = _pot_msgids()
+        expected = (
+            set(self.HEADER_TITLES.values())
+            | {entry[1] for entry in self.fixed}
+            | {entry[2] for entry in self.fixed if entry[2]}
+            | {'Comment or uncomment current lines', 'New line'}
+        )
+        self.assertEqual(sorted(expected - msgids), [])
+        self.assertNotIn('Comment / Uncomment current line(s)', msgids)
+
+
 if __name__ == '__main__':
     unittest.main()

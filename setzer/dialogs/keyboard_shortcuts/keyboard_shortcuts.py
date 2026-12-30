@@ -170,8 +170,8 @@ class KeyboardShortcutsDialog(object):
         data.append(section)
 
         section = {'title': _('LaTeX Shortcuts'), 'items': list()}
-        section['items'].append({'title': _('Comment / Uncomment current line(s)'), 'shortcut': shortcuts.get('toggle_comment', '<ctrl>slash')})
-        section['items'].append({'title': _('New line') + ' (\\\\)', 'shortcut': shortcuts.get('new_line', '<ctrl>Return')})
+        section['items'].append({'title': _('Comment or uncomment current lines'), 'shortcut': shortcuts.get('toggle_comment', '<ctrl>slash')})
+        section['items'].append({'title': _('New line'), 'shortcut': shortcuts.get('new_line', '<ctrl>Return')})
         section['items'].append({'title': _('Bold text'), 'shortcut': shortcuts.get('bold', '<ctrl>B')})
         section['items'].append({'title': _('Italic text'), 'shortcut': shortcuts.get('italic', '<ctrl>I')})
         section['items'].append({'title': _('Underlined text'), 'shortcut': shortcuts.get('underline', '<ctrl>U')})
@@ -215,10 +215,22 @@ class KeyboardShortcutsDialog(object):
         # 固定键与默认别名单列一段，与偏好页读同一张表；已在冲突重分配中
         # 移除的别名会被过滤，两个入口看到的地图才与实际注册一致。
         section = {'title': _('Fixed Shortcuts'), 'items': list()}
+        # ShortcutsItem 标题用 sentence case；字面量 _() 供 xgettext 提取 msgid。
+        fixed_titles = {
+            'Find next match': _('Find next match'),
+            'Find previous match': _('Find previous match'),
+            'Zoom in': _('Zoom in'),
+            'Zoom out': _('Zoom out'),
+            'Redo': _('Redo'),
+            'Commit': _('Commit'),
+            'Toggle insert / overwrite': _('Toggle insert / overwrite'),
+            'Previous section': _('Previous section'),
+            'Next section': _('Next section'),
+        }
         for accelerator, title, _subtitle in FIXED_SHORTCUTS:
             if not is_fixed_shortcut_enabled(shortcuts, accelerator):
                 continue
-            section['items'].append({'title': _(title), 'shortcut': accelerator})
+            section['items'].append({'title': fixed_titles[title], 'shortcut': accelerator})
         data.append(section)
 
         return data

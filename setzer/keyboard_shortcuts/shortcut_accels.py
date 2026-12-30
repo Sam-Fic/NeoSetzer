@@ -213,7 +213,7 @@ FIXED_ACCELS = {}
 # 偏好页与快捷键窗口共用本表，让用户看到当前仍有效的固定键与别名。
 # 只收真正需要告知的条目：Ctrl+C 复制、PgUp/PgDn/Space/Home/End 翻页、Esc 关闭
 # 这类系统通用惯例不列，它们只会把页面稀释成键盘说明书。
-# 标题与副标题存英文原文，展示处用 _() 翻译（模块求值时 _ 尚未注入）。
+# 标题与副标题存英文原文，展示处用字面量 _() 映射翻译（xgettext 只提取字面量）。
 FIXED_SHORTCUTS = (
     ('F3', 'Find next match', 'Extra alias until reassigned'),
     ('<Shift>F3', 'Find previous match', 'Extra alias until reassigned'),

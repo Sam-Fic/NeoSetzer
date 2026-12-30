@@ -70,7 +70,7 @@ class DocumentWizardView(DialogView):
         self.template_actions_button = Gtk.MenuButton()
         self.template_actions_button.set_icon_name('view-more-symbolic')
         # 这里的动作只与向导自身的设置预设有关，不叫“模板”——模板是
-        # Templates 文件夹里的 .tex 文件（菜单的 “New Document from Template…”）。
+        # Templates 文件夹里的 .tex 文件（菜单的 “New Document From Template…”）。
         self.template_actions_button.set_tooltip_text(_('Preset Actions'))
         self.template_actions_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [_('Preset Actions')])
@@ -85,7 +85,7 @@ class DocumentWizardView(DialogView):
         self.next_button = Gtk.Button.new_with_mnemonic(_('_Next'))
         self.next_button.add_css_class('suggested-action')
 
-        self.create_button = Gtk.Button.new_with_mnemonic(_('_Create'))
+        self.create_button = Gtk.Button.new_with_mnemonic(_('C_reate'))
         self.create_button.add_css_class('suggested-action')
 
         self.headerbar.set_title_widget(self.title_widget)

@@ -399,7 +399,7 @@ def WelcomeScreenView():
     more_menu.append(_('Open a Folder…'), 'win.open-folder-dialog')
     more_menu.append(_('New Typst Document'), 'win.new-typst-document')
     more_menu.append(_('New BibTeX File'), 'win.new-bibtex-document')
-    more_menu.append(_('New Document from Template…'), 'win.new-from-file-template')
+    more_menu.append(_('New Document From Template…'), 'win.new-from-file-template')
     more_menu.append(_('Document Wizard…'), 'win.new-from-document-wizard')
     more_menu.append(_('Create Example Project…'), 'win.create-example-project')
     more_button.set_menu_model(more_menu)

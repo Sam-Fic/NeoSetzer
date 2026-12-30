@@ -113,7 +113,7 @@ class InsertImageView(DialogView):
         self.choose_row.set_subtitle(_('No file chosen'))
         # 图片完整路径保留头尾；选中后 tooltip 给出完整路径。
         ellipsize_row_subtitle(self.choose_row)
-        self.choose_button = Gtk.Button.new_with_mnemonic(_('_Choose…'))
+        self.choose_button = Gtk.Button.new_with_mnemonic(_('C_hoose…'))
         self.choose_button.set_valign(Gtk.Align.CENTER)
         self.choose_row.add_suffix(self.choose_button)
         src_group.add(self.choose_row)
@@ -287,7 +287,7 @@ class InsertImageView(DialogView):
         else:
             self.choose_row.set_subtitle(_('No file chosen'))
             self.choose_row.set_tooltip_text(None)
-            self.choose_button.set_label(_('_Choose…'))
+            self.choose_button.set_label(_('C_hoose…'))
         self.update_insert_sensitivity()
 
     def set_filename(self, name):

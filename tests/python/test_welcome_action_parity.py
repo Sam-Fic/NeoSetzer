@@ -198,6 +198,12 @@ class WelcomeActionParityTest(unittest.TestCase):
             'show-about-dialog',
         ])
 
+    def test_new_document_from_template_label_is_header_case(self):
+        for path in (HAMBURGER, WELCOME_VIEW, CATALOG):
+            source = read(path)
+            self.assertIn("_('New Document From Template…')", source, str(path))
+            self.assertNotIn('New Document from Template…', source, str(path))
+
     def test_recent_rows_share_pin_and_remove_actions(self):
         welcome = read(WELCOME_VIEW)
         switcher = read(SWITCHER)

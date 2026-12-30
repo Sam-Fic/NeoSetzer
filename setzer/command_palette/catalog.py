@@ -99,7 +99,7 @@ COMMANDS: tuple[CommandDescriptor, ...] = (
     CommandDescriptor('new-latex', _('New LaTeX Document'), _('File'), 'new-latex-document', ('new', 'document', 'tex'), 'new_document'),
     CommandDescriptor('new-typst', _('New Typst Document'), _('File'), 'new-typst-document', ('new', 'document', 'typst', 'typ')),
     CommandDescriptor('new-bibtex', _('New BibTeX Document'), _('File'), 'new-bibtex-document', ('new', 'bibliography', 'bib')),
-    CommandDescriptor('new-from-file-template', _('New Document from Template…'), _('File'), 'new-from-file-template', ('new', 'template', 'templates', 'file', 'copy')),
+    CommandDescriptor('new-from-file-template', _('New Document From Template…'), _('File'), 'new-from-file-template', ('new', 'template', 'templates', 'file', 'copy')),
     CommandDescriptor('new-from-document-wizard', _('Document Wizard…'), _('File'), 'new-from-document-wizard', ('new', 'wizard', 'document class', 'layout')),
     CommandDescriptor('create-example-project', _('Create Example Project…'), _('File'), 'create-example-project', ('example', 'project', 'demo', 'latex')),
     CommandDescriptor('open-recent-documents', _('Recent Documents'), _('File'), 'show-open-docs', ('recent', 'documents', 'switcher', 'history'), 'show_open_docs'),

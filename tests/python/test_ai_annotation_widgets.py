@@ -18,11 +18,13 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 builtins._ = lambda text: text
+builtins.ngettext = lambda singular, plural, n: singular if n == 1 else plural
 
 import gi
 gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.document.ai_annotations.annotation_badge import (
@@ -46,6 +48,16 @@ except Exception:
 
 if gtk_ready:
     from setzer.document.preview.preview_annotations import PreviewAnnotations
+    from setzer.collab.ui import CollabHeaderController
+    from setzer.dialogs.keyboard_shortcuts.keyboard_shortcuts import (
+        KeyboardShortcutsDialog)
+    from setzer.dialogs.preferences.pages.page_appearance import (
+        AnnotationPresetDialog, AnnotationPresetsListGroup, PageGeneralView)
+    from setzer.dialogs.preferences.pages.page_shortcuts import (
+        PageShortcuts, PageShortcutsView, fixed_shortcut_subtitles,
+        fixed_shortcut_titles)
+    from setzer.keyboard_shortcuts.shortcut_accels import FIXED_SHORTCUTS
+    from setzer.settings.settings import Settings
 
 
 class FakeBuffer:
@@ -421,6 +433,125 @@ class AnnotationPopoverPlacementTest(unittest.TestCase):
         result = position(self.make_popover(500), self.make_parent(0, 0, 800),
                           self.rect(400, 20))
         self.assertEqual(result, Gtk.PositionType.TOP)
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class PreferencesHigLabelTest(unittest.TestCase):
+    '''偏好页与快捷键弹窗的 HIG 控件类型大小写（真实 GTK 控件，不弹窗）。'''
+
+    def setUp(self):
+        settings_obj = Settings.__new__(Settings)
+        settings_obj.defaults = {}
+        settings_obj.set_defaults()
+        prefs = settings_obj.defaults['preferences']
+        shortcuts = settings_obj.defaults['keyboard_shortcuts']
+        self.settings_stub = SimpleNamespace(
+            get_value=lambda section, key: (
+                prefs.get(key) if section == 'preferences' else shortcuts.get(key)),
+            defaults=settings_obj.defaults)
+
+    @staticmethod
+    def _walk(widget):
+        yield widget
+        child = widget.get_first_child()
+        while child is not None:
+            yield from PreferencesHigLabelTest._walk(child)
+            child = child.get_next_sibling()
+
+    @staticmethod
+    def _model_strings(model):
+        return [model.get_string(i) for i in range(model.get_n_items())]
+
+    def test_general_page_labels_match_control_types(self):
+        page = PageGeneralView()
+        expected_titles = {
+            'option_restore_last_session': 'Reopen Documents From Last Time',
+            'pdf_annotation_images_row': 'PDF annotation images',
+            'option_texwerk_directory': 'TeXWerk checkout folder',
+            'option_texwerk_user_name': 'Collaboration display name',
+            'option_texwerk_share_scope': 'Share link reachability',
+            'option_texwerk_share_port': 'Fixed share port',
+            'option_texwerk_web_compile': 'Web compile requests (fork)',
+            'option_preview_zoom': 'Default zoom for new documents',
+            'option_tool': 'Active agent tool',
+            'option_terminal_cmd': 'Terminal command',
+        }
+        for attr, expected in expected_titles.items():
+            self.assertEqual(getattr(page, attr).get_title(), expected, attr)
+        self.assertEqual(
+            self._model_strings(page.option_texwerk_share_scope.get_model()),
+            ['LAN / same network', 'Tailscale network', 'This computer only'])
+
+    def test_collab_popover_scope_items_use_sentence_case(self):
+        ctrl = CollabHeaderController.__new__(CollabHeaderController)
+        ctrl.settings = self.settings_stub
+        ctrl._content = Gtk.Box()
+        ctrl._build_ready_form()
+        self.assertEqual(
+            self._model_strings(ctrl._scope_row.get_model()),
+            ['LAN (same network)', 'Tailscale network', 'This computer only'])
+
+    def test_instruction_library_and_answer_in_chat_labels(self):
+        group = AnnotationPresetsListGroup()
+        self.assertEqual(group.get_title(), 'Instruction Library')
+        dialog = AnnotationPresetDialog(None)
+        self.assertEqual(dialog.read_only_row.get_title(), 'Answer in Chat Only')
+        self.assertEqual(dialog.name_entry.get_title(), 'Preset name')
+
+    def test_fixed_shortcut_action_rows_use_header_case_and_subtitles(self):
+        page = PageShortcuts.__new__(PageShortcuts)
+        page.settings = self.settings_stub
+        page.view = PageShortcutsView()
+        page._fixed_shortcut_rows = {}
+        page._build_fixed_group()
+
+        groups = [
+            widget for widget in self._walk(page.view)
+            if isinstance(widget, Adw.PreferencesGroup)
+            and widget.get_title() == 'Fixed Shortcuts'
+        ]
+        self.assertEqual(len(groups), 1)
+        rows = [widget for widget in self._walk(groups[0])
+                if isinstance(widget, Adw.ActionRow)]
+        self.assertEqual(len(rows), len(FIXED_SHORTCUTS))
+
+        expected_titles = {
+            'Find next match': 'Find Next Match',
+            'Find previous match': 'Find Previous Match',
+            'Zoom in': 'Zoom In',
+            'Zoom out': 'Zoom Out',
+            'Redo': 'Redo',
+            'Commit': 'Commit',
+            'Toggle insert / overwrite': 'Toggle Insert / Overwrite',
+            'Previous section': 'Previous Section',
+            'Next section': 'Next Section',
+        }
+        self.assertEqual(fixed_shortcut_titles(), expected_titles)
+        self.assertEqual(
+            [(row.get_title(), row.get_subtitle()) for row in rows],
+            [(expected_titles[entry[1]], entry[2]) for entry in FIXED_SHORTCUTS])
+        self.assertEqual(
+            set(fixed_shortcut_subtitles()),
+            {entry[2] for entry in FIXED_SHORTCUTS if entry[2]})
+
+    def test_shortcuts_dialog_items_use_sentence_case(self):
+        dialog = KeyboardShortcutsDialog.__new__(KeyboardShortcutsDialog)
+        dialog.settings = self.settings_stub
+        sections = {
+            section['title']: section['items']
+            for section in dialog.build_shortcuts_data()
+        }
+        fixed_titles = [
+            item['title'] for item in sections['Fixed Shortcuts']]
+        self.assertEqual(fixed_titles, [entry[1] for entry in FIXED_SHORTCUTS])
+
+        latex_titles = [
+            item['title'] for item in sections['LaTeX Shortcuts']]
+        self.assertIn('Comment or uncomment current lines', latex_titles)
+        self.assertIn('New line', latex_titles)
+        self.assertNotIn('Comment / Uncomment current line(s)', latex_titles)
+        for title in latex_titles:
+            self.assertNotIn('(\\)', title)
 
 
 if __name__ == '__main__':

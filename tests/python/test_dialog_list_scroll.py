@@ -28,12 +28,15 @@ import builtins
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 
 builtins._ = lambda s: s
+builtins.ngettext = lambda singular, plural, n: singular if n == 1 else plural
 
 import gi
 gi.require_version('Gtk', '4.0')
@@ -55,6 +58,12 @@ if gtk_ready:
         AutosaveRecoveryDialog)
     from setzer.dialogs.bibliography_manager.bibliography_manager import (
         BibliographyManagerDialog)
+    from setzer.dialogs.document_properties.document_properties_viewgtk import (
+        DocumentPropertiesView)
+    from setzer.dialogs.document_wizard.document_wizard_viewgtk import (
+        DocumentWizardView)
+    from setzer.dialogs.insert_image.insert_image_viewgtk import InsertImageView
+    from setzer.dialogs.save_session.save_session import SaveSessionDialog
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display not available')
@@ -329,6 +338,116 @@ class DialogListScrollTest(unittest.TestCase):
             self.assertEqual(stack.get_visible_child_name(), 'title')
             self.assertEqual(dialog.search_entry.get_text(), '')
             self.assertEqual(len(dialog.entry_rows), 2)
+
+
+def _walk_widgets(widget):
+    yield widget
+    child = widget.get_first_child()
+    if child is None and isinstance(widget, Adw.Dialog):
+        child = widget.get_child()
+    while child is not None:
+        yield from _walk_widgets(child)
+        child = child.get_next_sibling()
+
+
+def _mnemonic_key(label):
+    index = 0
+    while index < len(label):
+        if label[index] == '_':
+            if index + 1 < len(label) and label[index + 1] == '_':
+                index += 2
+                continue
+            return label[index + 1].lower() if index + 1 < len(label) else None
+        index += 1
+    return None
+
+
+def _mnemonic_pairs(root):
+    '''Return [(key_char, label)] for Gtk.Buttons with underlines enabled.'''
+    pairs = []
+    for widget in _walk_widgets(root):
+        if (isinstance(widget, Gtk.Button) and widget.get_use_underline()
+                and widget.get_visible()):
+            label = widget.get_label() or ''
+            key = _mnemonic_key(label)
+            if key is not None:
+                pairs.append((key, label))
+    return pairs
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display not available')
+class DialogMnemonicConflictTest(unittest.TestCase):
+    '''同一窗口/页面状态下可见按钮的 Alt+字母 助记符不得重复。'''
+
+    def assert_unique_keys(self, pairs, expected_keys):
+        keys = [key for key, _label in pairs]
+        self.assertEqual(len(keys), len(set(keys)), pairs)
+        self.assertEqual(set(keys), set(expected_keys), pairs)
+
+    def test_document_properties_buttons(self):
+        view = DocumentPropertiesView(None)
+        pairs = _mnemonic_pairs(view)
+        self.assert_unique_keys(pairs, {'c', 'a', 'f'})
+        self.assertEqual(view.close_button.get_label(), '_Cancel')
+        self.assertEqual(view.apply_button.get_label(), '_Apply')
+        self.assertEqual(view.project_configuration_button.get_label(), 'Con_figure')
+
+    def test_insert_image_buttons_across_source_states(self):
+        view = InsertImageView(None)
+        pairs = _mnemonic_pairs(view)
+        self.assert_unique_keys(pairs, {'c', 'i', 'h'})
+        self.assertIn(('h', 'C_hoose…'), pairs)
+        self.assertIn(('i', '_Insert'), pairs)
+
+        view.set_source_file('/home/user/project/figure.png')
+        self.assertEqual(view.choose_button.get_label(), 'Change…')
+        self.assert_unique_keys(_mnemonic_pairs(view), {'c', 'i'})
+
+        view.set_source_file(None)
+        self.assert_unique_keys(_mnemonic_pairs(view), {'c', 'i', 'h'})
+
+        controller_source = (
+            os.path.join(REPO, 'setzer/dialogs/insert_image/insert_image_controller.py'))
+        with open(controller_source, encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertNotIn("'_Choose…'", source)
+        self.assertEqual(source.count("set_label(_('C_hoose…'))"), 2)
+
+    def test_document_wizard_buttons_across_pages(self):
+        view = DocumentWizardView(None)
+        self.assertEqual(view.cancel_button.get_label(), '_Cancel')
+        self.assertEqual(view.next_button.get_label(), '_Next')
+        self.assertEqual(view.create_button.get_label(), 'C_reate')
+        self.assert_unique_keys(_mnemonic_pairs(view), {'c', 'n', 'r'})
+
+        for show_next, show_create in ((True, False), (False, True)):
+            view.next_button.set_visible(show_next)
+            view.create_button.set_visible(show_create)
+            visible_pairs = _mnemonic_pairs(view)
+            self.assert_unique_keys(visible_pairs, {'c', 'n'} if show_next else {'c', 'r'})
+
+    def test_save_session_untitled_alert_responses(self):
+        recorded = []
+        original_add = Adw.AlertDialog.add_response
+
+        def record_response(alert, response_id, label):
+            original_add(alert, response_id, label)
+            recorded.append((response_id, label))
+
+        with mock.patch.object(Adw.AlertDialog, 'add_response', record_response), \
+                mock.patch.object(Adw.AlertDialog, 'choose', lambda *args, **kw: None):
+            dialog = SaveSessionDialog(None, SimpleNamespace())
+            dialog._ask_about_untitled_documents([object()])
+
+        responses = dict(recorded)
+        self.assertEqual(responses, {
+            'cancel': '_Cancel',
+            'continue': 'Continue _Without Them',
+            'save_documents': '_Save Documents First',
+        })
+        keys = [_mnemonic_key(label) for _response_id, label in recorded]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertEqual(set(keys), {'c', 'w', 's'})
 
 
 if __name__ == '__main__':

@@ -211,7 +211,7 @@ class DocumentClassPageView(PageView):
 
         # 向导设置预设（不是模板）：下拉加载已保存的命名预设。
         # 真正的“模板”是 Templates 文件夹里的 .tex 文件，入口在菜单的
-        # “New Document from Template…”——两者不可混称。
+        # “New Document From Template…”——两者不可混称。
         self.group_templates = Adw.PreferencesGroup()
         self.group_templates.set_title(_('Presets'))
         self.templates_combo = Adw.ComboRow()

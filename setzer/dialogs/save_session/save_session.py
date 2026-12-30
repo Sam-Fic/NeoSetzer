@@ -57,7 +57,7 @@ class SaveSessionDialog(object):
         # lowest-priority response first so the recommended "Save Documents
         # First" appears on top and Cancel stays last at the bottom.
         dialog.add_response('cancel', _('_Cancel'))
-        dialog.add_response('continue', _('_Continue Without Them'))
+        dialog.add_response('continue', _('Continue _Without Them'))
         dialog.add_response('save_documents', _('_Save Documents First'))
         dialog.set_response_appearance(
             'save_documents', Adw.ResponseAppearance.SUGGESTED)

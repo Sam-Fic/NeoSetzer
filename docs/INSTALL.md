@@ -231,9 +231,9 @@ npm run build
 
 ### Configure and share
 
-1. Open **Preferences → Build System → TeXWerk Live Collaboration** and set **TeXWerk Checkout Folder** to the built checkout root (or paste its absolute path). The status indicator probes the folder and Node.js immediately and reports the exact missing piece if anything is wrong.
+1. Open **Preferences → Build System → TeXWerk Live Collaboration** and set **TeXWerk checkout folder** to the built checkout root (or paste its absolute path). The status indicator probes the folder and Node.js immediately and reports the exact missing piece if anything is wrong.
    - Alternatively, open **Share Project…** from the main menu (or enable **Show Share Button in Header Bar** first): the share dialog has the same folder field plus a **Get TeXWerk** link and a button to copy an installation prompt for your AI Agent.
-2. Optionally set a **Collaboration Display Name**, the **Share Link Reachability** (`LAN (Same Network)`, `Tailscale Network (LAN fallback)`, or `This Computer Only`), and the **Web Compile Requests** policy (`Auto: NeoSetzer Compiles`, `Ask Me Before Compiling`, or `Disabled: Host NeoSetzer Only`). The compiler is always NeoSetzer on this computer.
+2. Optionally set a **Collaboration display name**, the **Share link reachability** (`LAN (same network)`, `Tailscale network (LAN fallback)`, or `This computer only`), and the **Web Compile Requests** policy (`Auto: NeoSetzer Compiles`, `Ask Me Before Compiling`, or `Disabled: Host NeoSetzer Only`). The compiler is always NeoSetzer on this computer.
 3. With a saved document open, choose **Share Project…** from the main menu and copy the share link / QR code. Open the link in a browser on a reachable device to co-edit. The server binds a single specific IPv4 address (never `0.0.0.0`) on a free port; if no LAN or Tailscale address is detected, the scope falls back to `127.0.0.1`.
 
 ### Troubleshooting

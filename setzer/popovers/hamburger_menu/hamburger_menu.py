@@ -81,7 +81,7 @@ class HamburgerMenu(object):
         # 模板只有一个入口、一套存储：~/Templates 里的 .tex 文件。
         # 向导不是“模板”——它是按文档类/纸张/语言生成新文档的表单，
         # 因此标签里不再出现 Template，避免与新模板入口抢同一个词。
-        self.new_document_section.append(_('New Document from Template…'), 'win.new-from-file-template')
+        self.new_document_section.append(_('New Document From Template…'), 'win.new-from-file-template')
         self.new_document_section.append(_('Document Wizard…'), 'win.new-from-document-wizard')
         self.new_document_section.append(_('Create Example Project…'), 'win.create-example-project')
         section_new.append_submenu(_('New Document'), self.new_document_section)

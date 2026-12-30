@@ -100,6 +100,13 @@ class FirstRunTutorialContentTest(unittest.TestCase):
         self.assertIn('Press {shortcut} or open Main Menu ▸ Command Palette '
                       'to search and run application commands', messages)
 
+    def test_tutorial_menu_label_matches_header_case_menu_item(self):
+        with patch.object(tutorial_content, '_', lambda message: message, create=True):
+            tips = get_tutorial_tips('F5', 'F7', 'Ctrl+Shift+B', 'Ctrl+.')
+        body = tips[0][2]
+        self.assertIn('New Document From Template…', body)
+        self.assertNotIn('New Document from Template…', body)
+
     def test_tutorial_does_not_reference_removed_file_menu(self):
         source_path = pathlib.Path(__file__).resolve().parents[2] / (
             'setzer/dialogs/first_run_tutorial/first_run_tutorial.py')
