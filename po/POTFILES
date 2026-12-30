@@ -236,6 +236,9 @@
 ./setzer/document/magic_comments.py
 ./setzer/document/multicursor/__init__.py
 ./setzer/document/multicursor/multicursor.py
+./setzer/document/overview_map/__init__.py
+./setzer/document/overview_map/overview_map.py
+./setzer/document/overview_map/overview_map_viewgtk.py
 ./setzer/document/parser/beamer_frames.py
 ./setzer/document/parser/__init__.py
 ./setzer/document/parser/latex_braces.py
