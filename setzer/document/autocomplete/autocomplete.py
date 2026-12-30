@@ -27,6 +27,7 @@ import setzer.document.autocomplete.autocomplete_widget as autocomplete_widget
 from setzer.app.latex_db import LaTeXDB
 from setzer.document.autocomplete.environment_templates import (
     arguments_have_content, leading_arguments, get_environment_source,
+    get_environment_snippet_body, is_generic_environment_name,
     match_environment_tail, normalize_environment_name,
     parse_environment_command)
 from setzer.app.service_locator import ServiceLocator
@@ -718,6 +719,11 @@ class Autocomplete(object):
         的 ``[•]{•}``、``\begin{enumerate}\item`` 的 ``\item``）。缓冲区里已经
         填了实参（``{cc}``、``[htbp]``）时以用户内容为准，提案参数只在仍是
         ``•``/空括号时替换。
+
+        通用 ``\begin{•}`` 的环境名未命名：改用 snippet 语法的 ``$1`` 镜像模板
+        （``get_environment_snippet_body`` + ``insert_snippet_text``），敲名字时
+        ``\end{}`` 由会话镜像同步，Tab 只走 名字 → 参数/正文 → ``\end`` 之后。
+        具体环境名的 ``\end`` 已写死，仍走 ``insert_template_text``。
         '''
         begin_offset = self.current_word_offset
         if begin_offset is None:
@@ -774,9 +780,14 @@ class Autocomplete(object):
         # insert_template_text 只按「选区」或「start_offset 到光标」取替换范围，
         # 先把光标停在区间末端，未闭合名字与手写尾部才能一起换掉。
         self.move_cursor_to_offset(region_end)
-        self.document.insert_template_text(
-            get_environment_source(end_name, arguments, body_prefix),
-            start_offset=begin_offset)
+        if is_generic_environment_name(end_name):
+            self.document.insert_snippet_text(
+                get_environment_snippet_body(end_name, arguments, body_prefix),
+                start_offset=begin_offset)
+        else:
+            self.document.insert_template_text(
+                get_environment_source(end_name, arguments, body_prefix),
+                start_offset=begin_offset)
         return True
 
     @staticmethod

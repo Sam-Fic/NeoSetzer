@@ -25,8 +25,10 @@ from setzer.document import ime_preedit
 from setzer.document.snippet_session import session_covers
 from setzer.document.smart_typing import is_escaped_position
 from setzer.document.autocomplete.environment_templates import (
-    get_environment_completion_tail, list_environment_body_prefix,
-    match_environment_tail, normalize_environment_name)
+    arguments_have_content, get_environment_completion_tail,
+    leading_arguments, list_environment_body_prefix, match_environment_tail,
+    normalize_environment_name, required_arguments_update)
+from setzer.snippets.placeholders import ParsedSnippet, PlaceholderOccurrence
 from setzer.document.update_matching_blocks.begin_end_match import (
     find_cursor_in_begin_end,
     is_in_line_comment,
@@ -251,6 +253,10 @@ class BracketCompletion(object):
         session ends (the body is edited, the cursor leaves, or undo fires),
         syncing stops, so a later hand-written ``\\end{...}`` is never mistaken
         for the partner.
+
+        Mirrored snippet sessions (``\\begin{•}``) already mirror ``\\end{}``
+        and own their tab sequence, so they are left alone. Plain autoclose
+        tails also get ``_ensure_environment_arguments`` for ``{}`` arguments.
         '''
 
         if not self.environment_autocomplete_enabled:
@@ -293,12 +299,98 @@ class BracketCompletion(object):
                 or not self._auto_tail_is_ours(close_brace_offset)):
             return
 
+        session = getattr(self.document, 'snippet_session', None)
+        has_mirrors = getattr(session, 'has_mirrors', None)
+        if has_mirrors is not None and has_mirrors():
+            return
+
         # _update_env_end_name 会修改 buffer，传进去的迭代器随即失效，所以用
         # 偏移量交接。
         self._update_env_end_name(
             source_buffer.get_iter_at_offset(after_begin_offset), name)
+        begin_start_offset = line_start_offset + backslash_offset
         self._ensure_list_item(
-            line_start_offset + backslash_offset, after_begin_offset, name)
+            begin_start_offset, after_begin_offset, name)
+        self._ensure_environment_arguments(
+            begin_start_offset, after_begin_offset, name)
+
+    def _ensure_environment_arguments(self, begin_start_offset,
+                                      after_begin_offset, environment_name):
+        r'''补齐/收敛环境名后的空 ``{}`` 必填参数并同步会话停靠点。
+
+        只在光标仍位于 ``\begin{...}`` 环境名内（``_sync_env_name_at_cursor``
+        的进入条件）时调用：参数区在光标之后，外科式替换其中的空 ``{}`` 组
+        不会移动光标，也不碰 ``\begin{name}`` 上的 completion marks。
+
+        幂等边界与 ``required_arguments_update`` 一致：实参已填、含非 ``{}``
+        组或未闭合时不改参数区；空 ``{}`` 数量与 ``_ENVIRONMENT_ARGUMENTS``
+        对齐后，用 ``SnippetSession.sync_tabstops`` 原地对齐 参数 → 正文 →
+        ``\end`` 之后的停靠序列。已在参数里的用户文字由会话 marks 追踪，
+        不会被清空或重复包裹。
+        '''
+        source_buffer = self.source_buffer
+        read_end = min(source_buffer.get_end_iter().get_offset(),
+                       after_begin_offset + 4096)
+        rest = source_buffer.get_text(
+            source_buffer.get_iter_at_offset(after_begin_offset),
+            source_buffer.get_iter_at_offset(read_end), False)
+        tail_match = match_environment_tail(rest)
+        if (tail_match is None or
+                not self._auto_tail_is_ours(after_begin_offset - 1)):
+            return
+        plan = required_arguments_update(rest, environment_name)
+        if plan is None:
+            return
+        current_len, new_args_text, inner_offsets = plan
+        if current_len == 0 and not new_args_text:
+            return
+
+        if rest[:current_len] != new_args_text:
+            cursor_offset = source_buffer.get_iter_at_mark(
+                source_buffer.get_insert()).get_offset()
+            with self.document.user_action_group():
+                if current_len:
+                    source_buffer.delete(
+                        source_buffer.get_iter_at_offset(after_begin_offset),
+                        source_buffer.get_iter_at_offset(
+                            after_begin_offset + current_len))
+                if new_args_text:
+                    source_buffer.insert(
+                        source_buffer.get_iter_at_offset(after_begin_offset),
+                        new_args_text)
+            if source_buffer.get_iter_at_mark(
+                    source_buffer.get_insert()).get_offset() != cursor_offset:
+                source_buffer.place_cursor(
+                    source_buffer.get_iter_at_offset(cursor_offset))
+
+        read_end_after = min(source_buffer.get_end_iter().get_offset(),
+                             after_begin_offset + 4096)
+        rest_after = source_buffer.get_text(
+            source_buffer.get_iter_at_offset(after_begin_offset),
+            source_buffer.get_iter_at_offset(read_end_after), False)
+        tail_after = match_environment_tail(rest_after)
+        if tail_after is None:
+            return
+        body_offset = after_begin_offset + tail_after.start(1)
+        region_end = after_begin_offset + tail_after.end()
+        region_text = source_buffer.get_text(
+            source_buffer.get_iter_at_offset(begin_start_offset),
+            source_buffer.get_iter_at_offset(region_end), False)
+        args_region_offset = after_begin_offset - begin_start_offset
+        occurrences = [
+            PlaceholderOccurrence(
+                number, args_region_offset + inner, args_region_offset + inner)
+            for number, inner in enumerate(inner_offsets, start=1)
+        ]
+        body_relative = body_offset - begin_start_offset
+        occurrences.append(PlaceholderOccurrence(
+            len(inner_offsets) + 1, body_relative, body_relative))
+        session = getattr(self.document, 'snippet_session', None)
+        sync_tabstops = getattr(session, 'sync_tabstops', None)
+        if sync_tabstops is not None:
+            sync_tabstops(
+                ParsedSnippet(region_text, tuple(occurrences)),
+                begin_start_offset)
 
     def _ensure_list_item(self, begin_start_offset, after_begin_offset,
                           environment_name):
@@ -506,7 +598,7 @@ class BracketCompletion(object):
                         self.source_buffer.place_cursor(target_iter)
                     else:
                         self.source_buffer.place_cursor(target_iter)
-                        # 环境自动补：配对的 \begin{} 后含 \end{} 内容占位符，跳过右括号后跳到占位符。
+                        # 环境自动补：跳过右括号后落到第一个空 {} 参数或正文停靠点。
                         # 限定 skip_chars == 1：环境对的闭合侧永远是单个 }，下面那套
                         # 区间计算也按「end_mark 往回一格就是 }」前提；转义形态命中的
                         # 是 \{…\} 这种外层对，拿它的环境名会读错区间。
@@ -533,9 +625,17 @@ class BracketCompletion(object):
                                 begin_name = begin_name.strip().strip('•')
                                 # 先记下偏移量：_update_env_end_name 会修改 buffer，
                                 # 跨修改复用 target_iter 会得到失效迭代器。
-                                dot_offset = target_iter.get_offset() + tail_match.start(1)
+                                # 必填 {} 仍为空时落进第一个参数内部，让 Tab 依次走参数与正文。
+                                existing_arguments = leading_arguments(rest)
+                                if (existing_arguments.startswith('{') and
+                                        not arguments_have_content(
+                                            existing_arguments)):
+                                    dot_offset = target_iter.get_offset() + 1
+                                else:
+                                    dot_offset = (target_iter.get_offset() +
+                                                  tail_match.start(1))
                                 self._update_env_end_name(target_iter, begin_name)
-                                # 正文停靠点是零宽区间：把光标放过去，输入即写入。
+                                # 目标停靠点是零宽区间：把光标放过去，输入即写入。
                                 self.source_buffer.place_cursor(
                                     self.source_buffer.get_iter_at_offset(dot_offset))
                                 self.document.scroll_cursor_onscreen()

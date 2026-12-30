@@ -52,6 +52,18 @@ class SnippetSession(object):
         self._active_number = None
         self._active_index = 0
 
+        self._install_marks(parsed, start_offset)
+
+        self._handlers = [
+            self.buffer.connect('changed', self._on_changed),
+            self.buffer.connect('notify::cursor-position', self._on_cursor_position),
+            self.buffer.connect('undo', self._on_undo_redo),
+            self.buffer.connect('redo', self._on_undo_redo),
+        ]
+        if activate:
+            self._activate(self._stop_numbers[0])
+
+    def _install_marks(self, parsed, start_offset):
         self._boundary_start = self._create_mark(start_offset, True)
         self._boundary_end = self._create_mark(start_offset + len(parsed.text), False)
 
@@ -66,14 +78,69 @@ class SnippetSession(object):
         self._stop_numbers = sorted(
             number for number in self._groups if number > 0) + [0]
 
-        self._handlers = [
-            self.buffer.connect('changed', self._on_changed),
-            self.buffer.connect('notify::cursor-position', self._on_cursor_position),
-            self.buffer.connect('undo', self._on_undo_redo),
-            self.buffer.connect('redo', self._on_undo_redo),
-        ]
-        if activate:
-            self._activate(self._stop_numbers[0])
+    def has_mirrors(self):
+        '''Whether any tabstop number is shared by multiple occurrences.'''
+        return any(len(group) > 1 for group in self._groups.values())
+
+    def sync_tabstops(self, parsed: ParsedSnippet, start_offset: int):
+        '''Rebuild tabstop marks after editing outside the cursor's region.
+
+        ``\\begin{`` autoclose adds or removes empty ``{}`` groups after the
+        environment name while the cursor is still inside the name braces. The
+        buffer text already matches ``parsed``; this swaps the marks in place
+        without touching the cursor or restarting the session. Mark creation
+        is skipped entirely when every stop is already at the expected offset.
+        '''
+        if self._completed or self._stops_match(parsed, start_offset):
+            return
+        self._flush_pending_mirror()
+        for mark in self._marks:
+            try:
+                self.buffer.delete_mark(mark)
+            except (AttributeError, TypeError):
+                pass
+        self._marks = []
+        self._groups = {}
+        self._install_marks(parsed, start_offset)
+        if (self._active_number not in self._stop_numbers or
+                self._active_index >= len(self._groups.get(
+                    self._active_number, []))):
+            self._active_number = None
+            self._active_index = 0
+
+    def _stops_match(self, parsed, start_offset):
+        boundary_start = self._mark_iter(self._boundary_start)
+        boundary_end = self._mark_iter(self._boundary_end)
+        end_offset = start_offset + len(parsed.text)
+        if (boundary_start is None or boundary_end is None or
+                boundary_start.get_offset() != start_offset or
+                boundary_end.get_offset() != end_offset):
+            return False
+
+        expected = {}
+        for occurrence in parsed.occurrences:
+            expected.setdefault(occurrence.number, []).append(
+                (start_offset + occurrence.start,
+                 start_offset + occurrence.end))
+        if 0 not in expected:
+            expected[0] = [(end_offset, end_offset)]
+
+        if set(expected) != set(self._groups):
+            return False
+        for number, positions in expected.items():
+            group = self._groups[number]
+            if len(group) != len(positions):
+                return False
+            for marks, want in zip(group, positions):
+                start_mark, end_mark = marks
+                start_offset_want, end_offset_want = want
+                start = self._mark_iter(start_mark)
+                end = self._mark_iter(end_mark)
+                if (start is None or end is None or
+                        start.get_offset() != start_offset_want or
+                        end.get_offset() != end_offset_want):
+                    return False
+        return True
 
     def _create_mark(self, offset, left_gravity):
         mark = self.buffer.create_mark(

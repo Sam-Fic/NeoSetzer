@@ -89,6 +89,14 @@ def normalize_environment_name(name: str) -> str:
     return name.strip().strip('•')
 
 
+def is_generic_environment_name(environment_name: str) -> bool:
+    r"""Whether a name is an unnamed ``•`` placeholder rather than an env name."""
+
+    if not environment_name:
+        return True
+    return not normalize_environment_name(environment_name)
+
+
 def begin_argument(command: str):
     r"""Return the raw argument of a ``\begin{...}`` proposal.
 
@@ -221,3 +229,54 @@ def get_environment_source(environment_name: str, arguments=None,
         arguments = get_environment_arguments(environment_name)
     return ('\\begin{' + environment_name + '}' + arguments +
             get_environment_completion_tail(environment_name, body_prefix))
+
+
+def get_environment_snippet_body(environment_name: str, arguments=None,
+                                 body_prefix: str = '') -> str:
+    r"""Return snippet-syntax source for the generic ``\begin{•}`` template.
+
+    Both begin and end names use ``$1`` so ``SnippetSession`` treats them as
+    one mirrored stop: typing the name in ``\begin{}`` updates ``\end{}``, and
+    the ``\end{...}`` name is never a separate tab stop. Arguments and the body
+    keep ``•`` markers, which ``parse_snippet_body`` numbers after ``$1``.
+    """
+
+    if arguments is None:
+        arguments = get_environment_arguments(environment_name)
+    return ('\\begin{$1}' + arguments +
+            get_environment_completion_tail('$1', body_prefix))
+
+
+def required_arguments_update(text_after_begin: str, environment_name: str):
+    r"""Plan idempotent ``{}`` argument sync for the typed ``\begin{`` tail.
+
+    ``text_after_begin`` starts right after ``\begin{name}``'s closing ``}``.
+    Returns ``None`` when there is no auto tail or the argument area holds user
+    content / non-brace groups / an unfinished group — those must never be
+    rewritten. Otherwise returns ``(current_len, new_args_text, inner_offsets)``
+    where ``text_after_begin[:current_len]`` should become ``new_args_text``
+    (plain ``{}`` groups, no ``•``) and ``inner_offsets`` are the offsets of each
+    empty argument's interior relative to ``text_after_begin``.
+    """
+
+    if match_environment_tail(text_after_begin) is None:
+        return None
+    existing = leading_arguments(text_after_begin)
+    groups = _SINGLE_ARGUMENT_RE.findall(existing)
+    if any(not group.startswith('{') for group in groups):
+        return None
+    if arguments_have_content(existing):
+        return None
+
+    required = get_environment_arguments(environment_name)
+    rendered_parts = []
+    inner_offsets = []
+    length = 0
+    for group in _SINGLE_ARGUMENT_RE.findall(required):
+        rendered = group.replace('•', '')
+        bullet = group.find('•')
+        if bullet >= 0:
+            inner_offsets.append(length + bullet)
+        rendered_parts.append(rendered)
+        length += len(rendered)
+    return len(existing), ''.join(rendered_parts), inner_offsets

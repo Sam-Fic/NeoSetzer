@@ -6,8 +6,11 @@ import unittest
 from setzer.document.autocomplete.environment_templates import (
     begin_argument, environment_name_from_command,
     get_environment_arguments, get_environment_completion_tail,
-    get_environment_source, match_environment_tail,
-    normalize_environment_name, parse_environment_command)
+    get_environment_source, get_environment_snippet_body,
+    is_generic_environment_name, match_environment_tail,
+    normalize_environment_name, parse_environment_command,
+    required_arguments_update)
+from setzer.snippets.placeholders import parse_snippet_body
 
 
 class EnvironmentTemplatesTest(unittest.TestCase):
@@ -220,6 +223,93 @@ class EnvironmentTailMatchTest(unittest.TestCase):
         self.assertIsNone(match_environment_tail(''))
         self.assertIsNone(match_environment_tail('\n\t\n'))
         self.assertIsNone(match_environment_tail('}\n\t\n\\end{}'))
+
+
+class GenericEnvironmentSnippetBodyTest(unittest.TestCase):
+    r'''通用 \begin{•} 的 snippet 语法模板：名字共享 $1，参数/正文顺序编号。'''
+
+    def test_generic_name_is_detected(self):
+        self.assertTrue(is_generic_environment_name('•'))
+        self.assertTrue(is_generic_environment_name(''))
+        self.assertFalse(is_generic_environment_name('figure'))
+        self.assertFalse(is_generic_environment_name('•figure•'))
+
+    def test_generic_source_parses_to_mirrored_name_and_body_stop(self):
+        parsed = parse_snippet_body(get_environment_snippet_body('•'))
+
+        self.assertEqual(parsed.text, '\\begin{}\n\t\n\\end{}')
+        self.assertEqual(
+            [(item.number, item.start, item.end)
+             for item in parsed.occurrences],
+            [(1, 7, 7), (2, 10, 10), (1, 16, 16)])
+
+    def test_bullet_arguments_are_numbered_after_the_name_mirror(self):
+        parsed = parse_snippet_body(
+            get_environment_snippet_body('•', arguments='{•}{•}'))
+
+        self.assertEqual(parsed.text, '\\begin{}{}{}\n\t\n\\end{}')
+        numbers = [item.number for item in parsed.occurrences]
+        self.assertEqual(numbers, [1, 2, 3, 4, 1])
+
+
+class RequiredArgumentsUpdateTest(unittest.TestCase):
+    r'''打字路径必填参数幂等同步的纯文本判定（输入为 \begin{name} 之后文本）。'''
+
+    def test_missing_arguments_are_planned_for_tabular(self):
+        self.assertEqual(
+            required_arguments_update('\n\t\n\\end{tabular}', 'tabular'),
+            (0, '{}', [1]))
+
+    def test_two_argument_environment_plans_two_empty_groups(self):
+        self.assertEqual(
+            required_arguments_update('\n\t\n\\end{tabularx}', 'tabularx'),
+            (0, '{}{}', [1, 3]))
+
+    def test_existing_matching_empty_groups_are_a_noop(self):
+        self.assertEqual(
+            required_arguments_update('{}\n\t\n\\end{tabular}', 'tabular'),
+            (2, '{}', [1]))
+
+    def test_partial_argument_growth_appends_only_missing_groups(self):
+        self.assertEqual(
+            required_arguments_update('{}\n\t\n\\end{tabularx}', 'tabularx'),
+            (2, '{}{}', [1, 3]))
+
+    def test_extra_empty_groups_are_removed_when_name_shrinks(self):
+        self.assertEqual(
+            required_arguments_update('{}\n\t\n\\end{tab}', 'tab'),
+            (2, '', []))
+
+    def test_half_typed_name_gets_no_arguments(self):
+        for name in ('t', 'ta', 'tab'):
+            self.assertEqual(
+                required_arguments_update(
+                    '\n\t\n\\end{' + name + '}', name),
+                (0, '', []))
+
+    def test_user_filled_arguments_are_left_alone(self):
+        self.assertIsNone(required_arguments_update(
+            '{cc}\n\t\n\\end{tabular}', 'tabular'))
+        self.assertIsNone(required_arguments_update(
+            '{0.5\\textwidth}{}\n\t\n\\end{tabularx}', 'tabularx'))
+
+    def test_unclosed_or_nested_argument_text_is_left_alone(self):
+        self.assertIsNone(required_arguments_update(
+            '{cc\n\t\n\\end{tabular}', 'tabular'))
+        self.assertIsNone(required_arguments_update(
+            '{\\textbf{cc}}\n\t\n\\end{tabular}', 'tabular'))
+
+    def test_non_brace_argument_groups_are_left_alone(self):
+        self.assertIsNone(required_arguments_update(
+            '[]\n\t\n\\end{tabular}', 'tabular'))
+
+    def test_lookup_is_case_insensitive_and_starred_supported(self):
+        self.assertEqual(
+            required_arguments_update('\n\t\n\\end{Tabular}', 'Tabular'),
+            (0, '{}', [1]))
+        self.assertEqual(
+            required_arguments_update('{}\n\t\n\\end{tabular*}', 'tabular*'),
+            (2, '{}{}', [1, 3]))
 
 
 if __name__ == '__main__':

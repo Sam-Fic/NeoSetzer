@@ -22,6 +22,7 @@ r'''手动触发补全（Ctrl+Space）在普通单词前缀上的替换行为（
 或重复字符的残文；环境提案还会因缓冲区里没有 \begin{ 结构而什么都不做。
 '''
 
+import builtins
 import contextlib
 import os
 import sys
@@ -37,20 +38,23 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('GtkSource', '5')
-    from gi.repository import Gdk, Gtk, GtkSource
+    from gi.repository import Gdk, Gtk, GtkSource, GLib
 
     from setzer.app.latex_db import LaTeXDB
     from setzer.document import snippet_session
     from setzer.document.autocomplete.autocomplete import Autocomplete
     from setzer.document.bracket_completion.bracket_completion import (
         BracketCompletion)
+    from setzer.document.snippet_expansion_controller import (
+        SnippetExpansionController)
     from setzer.document.update_matching_blocks.update_matching_blocks import (
         UpdateMatchingBlocks)
     from setzer.snippets.placeholders import (
         parse_snippet_body_with_selected_text, parse_template_body)
 except (ImportError, ValueError) as error:  # 缺 PyGObject / GTK typelib
-    Gdk = Gtk = GtkSource = LaTeXDB = Autocomplete = None
+    Gdk = Gtk = GtkSource = GLib = LaTeXDB = Autocomplete = None
     BracketCompletion = None
+    SnippetExpansionController = None
     UpdateMatchingBlocks = None
     snippet_session = parse_template_body = None
     parse_snippet_body_with_selected_text = None
@@ -1589,6 +1593,745 @@ class DataRevisionTest(unittest.TestCase):
             self.assertIn('sec:one', LaTeXDB.files[path]['labels'])
         finally:
             os.unlink(path)
+
+
+def pump_idle():
+    context = GLib.MainContext.default()
+    while context.iteration(False):
+        pass
+
+
+class _RealBufferTestBase(unittest.TestCase):
+    r'''在真实 GtkSource.Buffer 上驱动 Autocomplete / BracketCompletion / Session。'''
+
+    def make_document(self, text='', cursor_offset=None):
+        buffer = GtkSource.Buffer()
+        buffer.set_text(text)
+        if cursor_offset is None:
+            cursor_offset = len(text)
+        buffer.place_cursor(buffer.get_iter_at_offset(cursor_offset))
+        document = _FakeDocument(buffer)
+        document.controller = SimpleNamespace(
+            ime_preedit=SimpleNamespace(is_composing=False))
+        self.addCleanup(self._finish_session, document)
+        return document, buffer
+
+    @staticmethod
+    def _finish_session(document):
+        session = getattr(document, 'snippet_session', None)
+        if session is not None:
+            session.finish()
+        pump_idle()
+
+    def make_autocomplete(self, document, current_word, word_offset=0,
+                          items=None, selected=0):
+        ac = Autocomplete.__new__(Autocomplete)
+        ac.source_buffer = document.source_buffer
+        ac.document = document
+        ac.widget = SimpleNamespace(queue_draw=lambda: None)
+        ac.is_active = True
+        ac._update_suggestions_idle_id = None
+        ac._last_suggestions_key = None
+        ac.current_word_offset = word_offset
+        ac.current_word = current_word
+        ac.items = items if items is not None else [{'command': '\\begin{•}'}]
+        ac.selected_item_index = selected
+        ac.first_item_index = 0
+        ac.last_tabbed_item = None
+        return ac
+
+    def make_bracket(self, document, enabled=True):
+        bracket = BracketCompletion.__new__(BracketCompletion)
+        bracket.document = document
+        bracket.source_buffer = document.source_buffer
+        bracket.autoclose_enabled = False
+        bracket.environment_autocomplete_enabled = enabled
+        bracket.bracket_selection_enabled = False
+        bracket.completion_marks = []
+        bracket._reconsider_idle_id = None
+        return bracket
+
+    def make_key_controller(self, document):
+        document.view = SimpleNamespace(
+            source_view=SimpleNamespace(has_focus=lambda: True))
+        controller = SnippetExpansionController.__new__(
+            SnippetExpansionController)
+        controller.document = document
+        return controller
+
+    def press_tab(self, controller, shift=False):
+        if shift:
+            return controller.on_key_pressed(
+                None, Gdk.KEY_ISO_Left_Tab, 0, Gdk.ModifierType.SHIFT_MASK)
+        return controller.on_key_pressed(None, Gdk.KEY_Tab, 0, 0)
+
+    @staticmethod
+    def cursor(buffer):
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
+
+class GenericBeginMirrorTest(_RealBufferTestBase):
+    r'''接受通用 \begin{•}：环境名镜像到 \end{}，Tab 序列不停进空 \end{}。'''
+
+    def setUp(self):
+        self._had_gettext = hasattr(builtins, '_')
+        self._saved_gettext = getattr(builtins, '_', None)
+        builtins._ = lambda text: text
+        self._missing = object()
+        self._saved_db = {
+            key: getattr(LaTeXDB, key, self._missing)
+            for key in ('resources_path', 'static_proposals', 'all_commands')}
+        LaTeXDB.resources_path = os.path.join(REPO, 'data', 'resources')
+        LaTeXDB.generate_static_proposals()
+
+    def tearDown(self):
+        for key, value in self._saved_db.items():
+            if value is self._missing:
+                delattr(LaTeXDB, key)
+            else:
+                setattr(LaTeXDB, key, value)
+        if self._had_gettext:
+            builtins._ = self._saved_gettext
+        else:
+            del builtins._
+
+    def accept_generic(self, document):
+        ac = self.make_autocomplete(document, 'beg', 0)
+        self.assertTrue(ac._complete_begin_environment('•'))
+
+    def test_real_beg_manual_candidates_item0_is_generic_begin(self):
+        items = LaTeXDB.get_items('beg', None)
+
+        self.assertGreater(len(items), 0)
+        self.assertEqual(items[0]['command'], '\\begin{•}')
+
+        document, buffer = self.make_document('beg', 3)
+        ac = self.make_autocomplete(document, 'beg', 0, items=items, selected=0)
+
+        ac.submit()
+
+        self.assertEqual(buffer_text(buffer), '\\begin{}\n\t\n\\end{}')
+        self.assertEqual(self.cursor(buffer), len('\\begin{'))
+        self.assertIsNotNone(document.snippet_session)
+        self.assertEqual(document.snippet_session.progress(), (1, 2))
+        self.assertFalse(ac.is_active)
+
+    def test_name_mirrors_live_and_tab_walks_body_then_outside_end(self):
+        document, buffer = self.make_document('beg', 3)
+        self.accept_generic(document)
+        session = document.snippet_session
+        controller = self.make_key_controller(document)
+
+        typed = ''
+        for index, char in enumerate('figure', start=1):
+            typed += char
+            buffer.insert_at_cursor(char)
+            pump_idle()
+            with self.subTest(typed=typed):
+                self.assertEqual(
+                    buffer_text(buffer),
+                    '\\begin{' + typed + '}\n\t\n\\end{' + typed + '}')
+                self.assertEqual(self.cursor(buffer), 7 + index)
+
+        self.assertEqual(session.progress(), (1, 2))
+        self.assertTrue(self.press_tab(controller))
+
+        text = buffer_text(buffer)
+        body = text.index('\n\t\n') + 2
+        self.assertEqual(self.cursor(buffer), body)
+        self.assertEqual(session.progress(), (2, 2))
+        self.assertIs(document.snippet_session, session)
+
+        buffer.insert_at_cursor('hello')
+        pump_idle()
+
+        self.assertTrue(self.press_tab(controller))
+        expected = '\\begin{figure}\n\thello\n\\end{figure}'
+        self.assertEqual(buffer_text(buffer), expected)
+        self.assertEqual(self.cursor(buffer), len(expected))
+        self.assertIsNone(document.snippet_session)
+        self.assertFalse(session.next_stop())
+
+    def test_shift_tab_from_body_returns_to_name_and_remirror_on_retype(self):
+        document, buffer = self.make_document('beg', 3)
+        self.accept_generic(document)
+        controller = self.make_key_controller(document)
+
+        buffer.insert_at_cursor('figure')
+        pump_idle()
+        self.assertTrue(self.press_tab(controller))
+        self.assertTrue(self.press_tab(controller, shift=True))
+
+        bounds = buffer.get_selection_bounds()
+        self.assertEqual(len(bounds), 2)
+        self.assertEqual(
+            buffer.get_text(bounds[0], bounds[1], False), 'figure')
+        self.assertEqual(bounds[0].get_offset(), len('\\begin{'))
+
+        buffer.delete_selection(True, True)
+        buffer.insert_at_cursor('table')
+        pump_idle()
+        self.assertEqual(buffer_text(buffer), '\\begin{table}\n\t\n\\end{table}')
+
+        self.assertTrue(self.press_tab(controller))
+        text = buffer_text(buffer)
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), len(text))
+        self.assertIsNone(document.snippet_session)
+
+    def test_tab_flushes_pending_mirror_before_leaving_name(self):
+        document, buffer = self.make_document('beg', 3)
+        self.accept_generic(document)
+
+        buffer.insert_at_cursor('figure')
+
+        self.assertTrue(document.snippet_session.next_stop())
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{figure}\n\t\n\\end{figure}')
+        self.assertEqual(
+            self.cursor(buffer),
+            buffer_text(buffer).index('\n\t\n') + 2)
+
+    def test_existing_filled_arguments_kept_on_generic_accept(self):
+        document, buffer = self.make_document('\\begin{array}{cc}', 13)
+        ac = self.make_autocomplete(
+            document, '\\begin{array', 0)
+
+        self.assertTrue(ac._complete_begin_environment('•'))
+
+        text = buffer_text(buffer)
+        self.assertEqual(text, '\\begin{}{cc}\n\t\n\\end{}')
+        self.assertTrue(document.snippet_session.next_stop())
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+        self.assertTrue(document.snippet_session.next_stop())
+        self.assertEqual(self.cursor(buffer), len(text))
+        self.assertIsNone(document.snippet_session)
+
+    def test_bracket_sync_does_not_clobber_mirrored_session(self):
+        document, buffer = self.make_document('beg', 3)
+        self.accept_generic(document)
+        session = document.snippet_session
+        bracket = self.make_bracket(document, enabled=True)
+
+        buffer.insert_at_cursor('tabular')
+        pump_idle()
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{tabular}\n\t\n\\end{tabular}')
+        self.assertTrue(session.has_mirrors())
+        self.assertIs(document.snippet_session, session)
+
+        self.assertTrue(session.next_stop())
+        self.assertEqual(
+            self.cursor(buffer),
+            buffer_text(buffer).index('\n\t\n') + 2)
+
+    def test_tab_accept_path_for_generic_begin_also_mirrors(self):
+        text = '\\begin{'
+        document, buffer = self.make_document(text, len(text))
+        ac = self.make_autocomplete(document, text, 0, items=[
+            {'command': '\\begin{•}'}, {'command': '\\begin{•}'}])
+        ac.selected_item_index = 0
+
+        ac.tab()
+
+        self.assertEqual(buffer_text(buffer), '\\begin{}\n\t\n\\end{}')
+        self.assertEqual(self.cursor(buffer), len('\\begin{'))
+        self.assertIsNotNone(document.snippet_session)
+        self.assertTrue(document.snippet_session.has_mirrors())
+
+    def test_name_mirror_handles_backspace_and_star(self):
+        document, buffer = self.make_document('beg', 3)
+        self.accept_generic(document)
+        session = document.snippet_session
+
+        buffer.insert_at_cursor('figure')
+        pump_idle()
+        cursor = self.cursor(buffer)
+        buffer.delete(buffer.get_iter_at_offset(cursor - 1),
+                      buffer.get_iter_at_offset(cursor))
+        pump_idle()
+        self.assertEqual(buffer_text(buffer), '\\begin{figur}\n\t\n\\end{figur}')
+
+        buffer.insert_at_cursor('e*')
+        pump_idle()
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{figure*}\n\t\n\\end{figure*}')
+        self.assertEqual(self.cursor(buffer), len('\\begin{figure*'))
+        self.assertIs(document.snippet_session, session)
+
+        self.assertTrue(session.next_stop())
+        self.assertTrue(session.previous_stop())
+        bounds = buffer.get_selection_bounds()
+        self.assertEqual(len(bounds), 2)
+        self.assertEqual(
+            buffer.get_text(bounds[0], bounds[1], False), 'figure*')
+
+    def test_mirrored_offsets_survive_source_indentation_transform(self):
+        document, buffer = self.make_document('  beg', 5)
+
+        def indent(text, start_iter):
+            lines = text.split('\n')
+            return '\n'.join([lines[0]] + ['  ' + line for line in lines[1:]])
+
+        document.indent_text_with_whitespace_at_iter = indent
+        ac = self.make_autocomplete(document, 'beg', 2)
+
+        self.assertTrue(ac._complete_begin_environment('•'))
+
+        session = document.snippet_session
+        self.assertEqual(self.cursor(buffer), 2 + len('\\begin{'))
+        buffer.insert_at_cursor('figure')
+        pump_idle()
+        text = buffer_text(buffer)
+        self.assertEqual(text, '  \\begin{figure}\n  \t\n  \\end{figure}')
+
+        self.assertTrue(session.next_stop())
+        self.assertEqual(self.cursor(buffer), text.index('\t') + 1)
+        self.assertTrue(session.next_stop())
+        self.assertEqual(self.cursor(buffer), len(text))
+        self.assertIsNone(document.snippet_session)
+
+    def test_concrete_environment_keeps_literal_name_and_body_stop_only(self):
+        document, buffer = self.make_document('\\begin{fig', 10)
+        ac = self.make_autocomplete(document, '\\begin{fig', 0)
+
+        self.assertTrue(ac._complete_begin_environment('figure'))
+
+        session = document.snippet_session
+        text = buffer_text(buffer)
+        self.assertEqual(text, '\\begin{figure}\n\t\n\\end{figure}')
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+        self.assertFalse(session.has_mirrors())
+        self.assertEqual(session.progress(), (1, 1))
+        self.assertTrue(session.next_stop())
+        self.assertEqual(self.cursor(buffer), len(text))
+        self.assertIsNone(document.snippet_session)
+
+
+class EnvironmentRequiredArgumentsOnOpenTest(_RealBufferTestBase):
+    r'''打字 \begin{ 路径：必填参数 {} 幂等补齐、防重复、光标稳定与 Tab 顺序。'''
+
+    def open_begin(self, enabled=True):
+        document, buffer = self.make_document('\\begin')
+        bracket = self.make_bracket(document, enabled=enabled)
+        bracket.complete_environment_on_open()
+        return bracket, document, buffer
+
+    def type_name(self, bracket, name, sync_each=True):
+        buffer = bracket.source_buffer
+        for char in name:
+            buffer.insert_at_cursor(char)
+            if sync_each:
+                bracket._sync_env_name_at_cursor()
+        bracket._sync_env_name_at_cursor()
+
+    def test_partial_names_never_insert_argument_braces(self):
+        bracket, document, buffer = self.open_begin()
+
+        self.type_name(bracket, 'ta')
+
+        self.assertEqual(buffer_text(buffer), '\\begin{ta}\n\t\n\\end{ta}')
+        self.assertEqual(self.cursor(buffer), len('\\begin{ta'))
+
+    def test_tabular_argument_stop_and_full_tab_sequence(self):
+        bracket, document, buffer = self.open_begin()
+        controller = self.make_key_controller(document)
+
+        self.type_name(bracket, 'tabula')
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{tabula}\n\t\n\\end{tabula}')
+
+        self.type_name(bracket, 'r')
+
+        expected = rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}')
+        self.assertEqual(buffer_text(buffer), expected)
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabular'))
+        session = document.snippet_session
+        self.assertIsNotNone(session)
+        self.assertIsNone(session.progress())
+
+        bracket._sync_env_name_at_cursor()
+        bracket._sync_env_name_at_cursor()
+        self.assertEqual(buffer_text(buffer), expected)
+        self.assertIs(document.snippet_session, session)
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabular'))
+
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), expected.index('{}') + 1)
+        self.assertEqual(session.progress(), (1, 2))
+
+        buffer.insert_at_cursor('cc')
+        self.assertEqual(
+            buffer_text(buffer), rendered('\\begin{tabular}{cc}\n\t•\n\\end{tabular}'))
+        # 光标在参数里而非环境名里：同步不得改动参数区或光标。
+        bracket._sync_env_name_at_cursor()
+        self.assertEqual(self.cursor(buffer),
+                         expected.index('{}') + 3)
+
+        self.assertTrue(self.press_tab(controller))
+        text = buffer_text(buffer)
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+        self.assertEqual(session.progress(), (2, 2))
+
+        self.assertTrue(self.press_tab(controller))
+        final_text = '\\begin{tabular}{cc}\n\t\n\\end{tabular}'
+        self.assertEqual(buffer_text(buffer), final_text)
+        self.assertEqual(self.cursor(buffer), len(final_text))
+        self.assertIsNone(document.snippet_session)
+        self.assertFalse(session.next_stop())
+
+    def test_tabularx_grows_from_tabular_without_stealing_x_into_arg(self):
+        bracket, document, buffer = self.open_begin()
+        controller = self.make_key_controller(document)
+
+        self.type_name(bracket, 'tabular')
+        self.assertEqual(
+            buffer_text(buffer), rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}'))
+
+        self.type_name(bracket, 'x')
+
+        text = buffer_text(buffer)
+        self.assertEqual(
+            text, rendered('\\begin{tabularx}{•}{•}\n\t•\n\\end{tabularx}'))
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabularx'))
+
+        first_arg = text.index('{}') + 1
+
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), first_arg)
+        buffer.insert_at_cursor('w')
+        self.assertTrue(self.press_tab(controller))
+        text = buffer_text(buffer)
+        self.assertEqual(self.cursor(buffer), text.index('{}', first_arg) + 1)
+        buffer.insert_at_cursor('l')
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(
+            self.cursor(buffer), buffer_text(buffer).index('\n\t\n') + 2)
+        self.assertTrue(self.press_tab(controller))
+
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{tabularx}{w}{l}\n\t\n\\end{tabularx}')
+        self.assertEqual(self.cursor(buffer), len(buffer_text(buffer)))
+        self.assertIsNone(document.snippet_session)
+
+    def test_tabular_star_typed_after_tabular_gets_second_argument(self):
+        bracket, document, buffer = self.open_begin()
+
+        self.type_name(bracket, 'tabular*')
+
+        self.assertEqual(
+            buffer_text(buffer),
+            rendered('\\begin{tabular*}{•}{•}\n\t•\n\\end{tabular*}'))
+
+    def test_closing_brace_enters_first_required_argument(self):
+        bracket, document, buffer = self.open_begin()
+        controller = self.make_key_controller(document)
+        self.type_name(bracket, 'tabular')
+
+        cursor_before = self.cursor(buffer)
+        self.assertEqual(cursor_before, len('\\begin{tabular'))
+        self.assertTrue(bracket.handle_autoclosing_bracket_overwrite('}'))
+
+        text = buffer_text(buffer)
+        self.assertEqual(text, rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}'))
+        self.assertEqual(self.cursor(buffer), text.index('{}') + 1)
+
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), len(text))
+        self.assertIsNone(document.snippet_session)
+
+    def test_closing_brace_after_filled_argument_goes_to_body(self):
+        bracket, document, buffer = self.open_begin()
+        self.type_name(bracket, 'tabular')
+        first_inner = buffer_text(buffer).index('{}') + 1
+        buffer.place_cursor(buffer.get_iter_at_offset(first_inner))
+        buffer.insert_at_cursor('cc')
+
+        # 光标回到环境名里再敲 } 跳出：参数已填实参，直接到正文。
+        text_before = buffer_text(buffer)
+        close_brace = text_before.index('}')
+        buffer.place_cursor(buffer.get_iter_at_offset(close_brace))
+        bracket._sync_env_name_at_cursor()
+
+        self.assertTrue(bracket.handle_autoclosing_bracket_overwrite('}'))
+        text = buffer_text(buffer)
+        self.assertIn('{cc}', text)
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+
+    def test_preexisting_filled_arguments_never_get_extra_braces(self):
+        document, buffer = self.make_document('\\begin')
+        bracket = self.make_bracket(document)
+        bracket.complete_environment_on_open()
+        buffer.insert_at_cursor('tabular')
+        after_name = len('\\begin{tabular}')
+        buffer.insert(buffer.get_iter_at_offset(after_name), '{cc}')
+        buffer.place_cursor(buffer.get_iter_at_offset(len('\\begin{tabular')))
+
+        bracket._sync_env_name_at_cursor()
+        bracket._sync_env_name_at_cursor()
+
+        expected = rendered('\\begin{tabular}{cc}\n\t•\n\\end{tabular}')
+        self.assertEqual(buffer_text(buffer), expected)
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabular'))
+        session = document.snippet_session
+        self.assertTrue(session.next_stop())
+        self.assertEqual(self.cursor(buffer), expected.index('\n\t\n') + 2)
+        self.assertTrue(session.next_stop())
+        self.assertEqual(self.cursor(buffer), len(expected))
+
+    def test_user_columns_typed_into_auto_argument_survive_name_resync(self):
+        bracket, document, buffer = self.open_begin()
+        self.type_name(bracket, 'tabular')
+        inner = buffer_text(buffer).index('{}') + 1
+        buffer.place_cursor(buffer.get_iter_at_offset(inner))
+        buffer.insert_at_cursor('c')
+
+        buffer.place_cursor(buffer.get_iter_at_offset(10))
+        bracket._sync_env_name_at_cursor()
+
+        expected = rendered('\\begin{tabular}{c}\n\t•\n\\end{tabular}')
+        self.assertEqual(buffer_text(buffer), expected)
+        self.assertEqual(self.cursor(buffer), 10)
+
+    def test_unclosed_user_argument_text_is_never_doubled(self):
+        document, buffer = self.make_document('\\begin')
+        bracket = self.make_bracket(document)
+        bracket.complete_environment_on_open()
+        buffer.insert_at_cursor('tabular')
+        buffer.insert(buffer.get_iter_at_offset(len('\\begin{tabular}')), '{cc')
+        before_sync = buffer_text(buffer)
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer), before_sync)
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabular'))
+
+    def test_shrinking_name_removes_only_empty_auto_arguments(self):
+        bracket, document, buffer = self.open_begin()
+        self.type_name(bracket, 'tabularx')
+        self.assertIn('{}{}', buffer_text(buffer))
+
+        cursor = self.cursor(buffer)
+        buffer.delete(buffer.get_iter_at_offset(cursor - 1),
+                      buffer.get_iter_at_offset(cursor))
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(
+            buffer_text(buffer), rendered('\\begin{tabular}{•}\n\t•\n\\end{tabular}'))
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabular'))
+
+        cursor = self.cursor(buffer)
+        buffer.delete(buffer.get_iter_at_offset(cursor - 1),
+                      buffer.get_iter_at_offset(cursor))
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{tabula}\n\t\n\\end{tabula}')
+        self.assertEqual(self.cursor(buffer), len('\\begin{tabula'))
+        session = document.snippet_session
+        self.assertTrue(session.next_stop())
+        self.assertEqual(
+            self.cursor(buffer), buffer_text(buffer).index('\n\t\n') + 2)
+
+    def test_nested_braces_in_typed_argument_keep_marks_and_tab_order(self):
+        bracket, document, buffer = self.open_begin()
+        controller = self.make_key_controller(document)
+        self.type_name(bracket, 'tabularx')
+        arg1_inner = buffer_text(buffer).index('{}') + 1
+        buffer.place_cursor(buffer.get_iter_at_offset(arg1_inner))
+
+        buffer.insert_at_cursor('p{2cm}')
+        self.assertEqual(
+            buffer_text(buffer), '\\begin{tabularx}{p{2cm}}{}\n\t\n\\end{tabularx}')
+
+        # 参数里嵌套 {} 时 match_environment_tail 不再匹配，同步直接让路，
+        # 不增删任何 {}；会话 marks 仍追踪停靠位置。
+        before_sync = buffer_text(buffer)
+        bracket._sync_env_name_at_cursor()
+        self.assertEqual(buffer_text(buffer), before_sync)
+
+        arg1_end = buffer_text(buffer).index('p{2cm}') + len('p{2cm}')
+        buffer.place_cursor(buffer.get_iter_at_offset(arg1_end))
+        self.assertTrue(self.press_tab(controller))
+        text = buffer_text(buffer)
+        second_inner = text.index('{}') + 1
+        self.assertEqual(self.cursor(buffer), second_inner)
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), text.index('\n\t\n') + 2)
+
+    def test_list_environment_still_gets_one_item_and_no_brace_args(self):
+        bracket, document, buffer = self.open_begin()
+        controller = self.make_key_controller(document)
+
+        self.type_name(bracket, 'itemize')
+        bracket._sync_env_name_at_cursor()
+
+        expected = rendered('\\begin{itemize}\n\t\\item •\n\\end{itemize}')
+        self.assertEqual(buffer_text(buffer), expected)
+
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(
+            self.cursor(buffer), expected.index('\\item ') + len('\\item '))
+        self.assertTrue(self.press_tab(controller))
+        self.assertEqual(self.cursor(buffer), len(expected))
+        self.assertIsNone(document.snippet_session)
+
+    def test_disabled_environment_autocomplete_leaves_arguments_alone(self):
+        text = '\\begin{tabular}\n\t\n\\end{tabular}'
+        document, buffer = self.make_document(text, len('\\begin{tabular'))
+        session = snippet_session.SnippetSession(
+            document, parse_template_body('\\begin{tabular}\n\t•\n\\end{tabular}'),
+            0, activate=False)
+        document.snippet_session = session
+        bracket = self.make_bracket(document, enabled=False)
+
+        bracket._sync_env_name_at_cursor()
+
+        self.assertEqual(buffer_text(buffer), text)
+
+
+class RealKeyPipelineEnvironmentTest(_RealBufferTestBase):
+    r'''按真实 CAPTURE 顺序串起三个控制器与默认插入，跑完整敲键链路。
+
+    顺序：scrolled_window 上的 SnippetExpansionController → source_view 上
+    后挂载的 BracketCompletion → 先挂载的 UpdateMatchingBlocks → GtkTextView
+    默认插入；每个按键后冲刷 idle（名字同步 / 会话镜像）。
+    '''
+
+    def setUp(self):
+        self.document, self.buffer = self.make_document('')
+        manager = GtkSource.LanguageManager.get_default()
+        language = manager.get_language('latex')
+        if language is None:
+            self.skipTest('latex language spec unavailable')
+        self.buffer.set_language(language)
+        self.buffer.set_highlight_syntax(True)
+        self.document.multicursor = None
+
+        self.bracket = BracketCompletion.__new__(BracketCompletion)
+        self.bracket.document = self.document
+        self.bracket.source_buffer = self.buffer
+        self.bracket.autoclose_enabled = True
+        self.bracket.environment_autocomplete_enabled = True
+        self.bracket.bracket_selection_enabled = True
+        self.bracket.completion_marks = []
+        self.bracket._reconsider_idle_id = None
+        # _FakeDocument 没有 Observable 信号；BracketCompletion.__init__ 原本
+        # 监听 document 的 changed / cursor_position_changed 去抖到 idle，这里
+        # 直接桥接真实 buffer 信号，让 idle 同步链路与真机一致。
+        self.buffer.connect(
+            'changed',
+            lambda b: self.bracket.on_buffer_changed(self.document))
+        self.buffer.connect(
+            'notify::cursor-position',
+            lambda b, pspec: self.bracket.on_cursor_position_changed(
+                self.document))
+        self.addCleanup(self._cancel_reconsider)
+
+        self.umb = UpdateMatchingBlocks.__new__(UpdateMatchingBlocks)
+        self.umb.document = self.document
+        self.umb.source_buffer = self.buffer
+        self.umb.is_enabled = True
+
+        self.key_controller = self.make_key_controller(self.document)
+
+    def _cancel_reconsider(self):
+        if self.bracket._reconsider_idle_id is not None:
+            GLib.Source.remove(self.bracket._reconsider_idle_id)
+            self.bracket._reconsider_idle_id = None
+
+    def press_key(self, keyval, char=None, state=0):
+        if self.key_controller.on_key_pressed(None, keyval, 0, state):
+            pump_idle()
+            return
+        if self.bracket.on_keypress(None, keyval, 0, state):
+            pump_idle()
+            return
+        if self.umb.on_keypress(None, keyval, 0, state):
+            pump_idle()
+            return
+        if keyval == Gdk.KEY_BackSpace:
+            cursor = self.cursor(self.buffer)
+            if cursor > 0:
+                self.buffer.delete(
+                    self.buffer.get_iter_at_offset(cursor - 1),
+                    self.buffer.get_iter_at_offset(cursor))
+        elif char is not None:
+            if self.buffer.get_has_selection():
+                self.buffer.delete_selection(True, True)
+            self.buffer.insert_at_cursor(char)
+        pump_idle()
+
+    def type_text(self, text):
+        for char in text:
+            keyval = Gdk.unicode_to_keyval(ord(char))
+            self.press_key(keyval, char)
+
+    def test_typed_tabular_full_key_flow_to_columns_body_and_exit(self):
+        self.type_text('\\begin')
+        self.press_key(Gdk.KEY_braceleft)
+
+        self.assertEqual(buffer_text(self.buffer), '\\begin{}\n\t\n\\end{}')
+
+        self.type_text('tabular')
+        text = self.buffer_text()
+        self.assertEqual(text, '\\begin{tabular}{}\n\t\n\\end{tabular}')
+        self.assertEqual(self.cursor(self.buffer), len('\\begin{tabular'))
+
+        self.press_key(Gdk.KEY_braceright)
+        self.assertEqual(self.cursor(self.buffer), text.index('{}') + 1)
+
+        self.type_text('cc')
+        self.assertIn('{cc}', self.buffer_text())
+
+        self.press_key(Gdk.KEY_Tab)
+        text = self.buffer_text()
+        self.assertEqual(self.cursor(self.buffer), text.index('\n\t\n') + 2)
+
+        self.type_text('x')
+        self.press_key(Gdk.KEY_Tab)
+
+        final_text = '\\begin{tabular}{cc}\n\tx\n\\end{tabular}'
+        self.assertEqual(self.buffer_text(), final_text)
+        self.assertEqual(self.cursor(self.buffer), len(final_text))
+        self.assertIsNone(self.document.snippet_session)
+
+    def test_generic_accept_name_flow_with_update_matching_blocks(self):
+        self.type_text('beg')
+        ac = self.make_autocomplete(self.document, 'beg', 0)
+        self.assertTrue(ac._complete_begin_environment('•'))
+        self.document.autocomplete.is_active = False
+
+        self.type_text('figure')
+
+        self.assertEqual(
+            self.buffer_text(), '\\begin{figure}\n\t\n\\end{figure}')
+        session = self.document.snippet_session
+        self.assertIsNotNone(session)
+
+        self.press_key(Gdk.KEY_Tab)
+        self.press_key(Gdk.KEY_ISO_Left_Tab, state=Gdk.ModifierType.SHIFT_MASK)
+        bounds = self.buffer.get_selection_bounds()
+        self.assertEqual(len(bounds), 2)
+        self.assertEqual(
+            self.buffer.get_text(bounds[0], bounds[1], False), 'figure')
+
+        self.press_key(Gdk.KEY_Tab)
+        self.type_text('hi')
+        self.press_key(Gdk.KEY_Tab)
+
+        final_text = '\\begin{figure}\n\thi\n\\end{figure}'
+        self.assertEqual(self.buffer_text(), final_text)
+        self.assertEqual(self.cursor(self.buffer), len(final_text))
+        self.assertIsNone(self.document.snippet_session)
+
+    def buffer_text(self):
+        return buffer_text(self.buffer)
 
 
 if __name__ == '__main__':
