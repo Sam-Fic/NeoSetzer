@@ -32,12 +32,19 @@ try:
     import gi
     gi.require_version('Gtk', '4.0')
     gi.require_version('Adw', '1')
-    from gi.repository import Adw, Gdk, GLib, Gtk
+    from gi.repository import Adw, Gdk, Gtk
     Gtk.init()
     Adw.init()
     gtk_ready = Gdk.Display.get_default() is not None
 except Exception:
     gtk_ready = False
+
+# GLib 主循环不依赖 GTK display：CI 无显示时仍需驱动 GLib.idle_add
+# （如 agent_mirror._claim_and_deliver 的投递/回滚回调）。
+try:
+    from gi.repository import GLib
+except Exception:
+    GLib = None
 
 from setzer.collab import chat_context as cc  # noqa: E402
 from setzer.collab import agent_mirror as am  # noqa: E402
@@ -47,7 +54,7 @@ from setzer.collab.session import (  # noqa: E402
 
 
 def _pump(ms=120):
-    if not gtk_ready:
+    if GLib is None:
         return
     ctx = GLib.MainContext.default()
     end = time.time() + ms / 1000.0
