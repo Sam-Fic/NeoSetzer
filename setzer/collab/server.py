@@ -464,9 +464,10 @@ def build_bwrap_argv(bwrap_path, node_real, texwerk_real, project_real,
     if external_compile and control_token:
         # Token 通过环境变量传入，避免在宿主进程列表 argv 中暴露。
         argv += ['--setenv', 'TEXWERK_CONTROL_TOKEN', control_token]
-        if agent_bridge_url and agent_bridge_token:
-            argv += ['--setenv', 'TEXWERK_AGENT_URL', str(agent_bridge_url),
-                     '--setenv', 'TEXWERK_AGENT_TOKEN', str(agent_bridge_token)]
+    if agent_bridge_url and agent_bridge_token:
+        # /agent/context 也需要回环桥（即便未开启 external_compile），token 只走环境变量。
+        argv += ['--setenv', 'TEXWERK_AGENT_URL', str(agent_bridge_url),
+                 '--setenv', 'TEXWERK_AGENT_TOKEN', str(agent_bridge_token)]
     argv += [
         '--',
         os.path.join(ns_dir, 'node'),

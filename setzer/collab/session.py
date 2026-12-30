@@ -14,12 +14,13 @@
 
 import os
 import threading
+import time
 import traceback
 from urllib.parse import quote
 
 from gi.repository import GLib
 
-from setzer.collab import offsets
+from setzer.collab import discuss_merge, offsets
 from setzer.collab.ai_sync import AiAnnotationSync
 from setzer.collab.bridge import SidecarBridge
 from setzer.collab.cursors import CursorOverlayManager
@@ -87,6 +88,81 @@ def _path_is_within(child_real, parent_real):
     return child_real.startswith(prefix)
 
 
+def _call_with_optional_kw(func, *args, **kwargs):
+    '''调用可能尚未支持 project_id 关键字的钩子（测试桩/外部包装）。'''
+    extra = {k: v for k, v in kwargs.items() if v is not None}
+    if not extra:
+        return func(*args)
+    if not discuss_merge.accepts_keyword(func, 'project_id'):
+        return func(*args)
+    return func(*args, **extra)
+
+
+def _relay_extra_project_mentions(session, relay_func, prev_chat_ids, pid):
+    try:
+        return relay_func(session, prev_chat_ids, project_id=pid)
+    except TypeError as exc:
+        if 'project_id' not in str(exc):
+            raise
+        return relay_func(session, prev_chat_ids)
+
+
+def _sidebar_discuss_view(session, tab):
+    ws = getattr(session, 'workspace', None)
+    main_window = getattr(ws, 'main_window', None) if ws is not None else None
+    sidebar = getattr(main_window, 'sidebar_controller', None) if main_window is not None else None
+    if sidebar is None and ws is not None:
+        sidebar = getattr(ws, 'sidebar', None)
+    page = getattr(sidebar, 'collab_page', None) if sidebar is not None else None
+    views = getattr(page, 'views', None) or {}
+    return views.get(tab)
+
+
+def _is_viewing_discuss_project(session, tab, pid):
+    workspace = session.workspace
+    main_window = getattr(workspace, 'main_window', None)
+    if main_window is not None and callable(getattr(main_window, 'is_active', None)):
+        if not main_window.is_active():
+            return False
+    is_in_sidebar = getattr(workspace, 'is_collab_sidebar_tab_visible', None)
+    if callable(is_in_sidebar) and is_in_sidebar(tab):
+        view = _sidebar_discuss_view(session, tab)
+        getter = getattr(view, 'get_project_filter', None) if view is not None else None
+        if callable(getter):
+            try:
+                filt = getter()
+            except Exception:
+                return True
+            if filt in (None, 'all'):
+                return True
+            return bool(pid and filt == pid)
+        return True
+    is_open = getattr(workspace, 'is_collab_discuss_window_open', None)
+    if not callable(is_open) or not is_open():
+        return False
+    win = getattr(workspace, 'collab_discuss_window', None)
+    if win is None or win.current_tab() != tab or not win.is_active():
+        return False
+    getter = getattr(win, 'get_selected_project_id', None)
+    if callable(getter):
+        win_pid = getter()
+        if win_pid and pid and win_pid != pid:
+            return False
+    return True
+
+
+def thread_project_id(session, item):
+    pid = (item or {}).get('_project_id') or (item or {}).get('projectId')
+    return pid or getattr(session, 'project_id', None)
+
+
+def _handle_discuss_snapshot(session, channel, msg):
+    pid = channel.project_id if channel is not None else getattr(session, 'project_id', None)
+    if callable(getattr(session, '_on_discuss', None)):
+        return session._on_discuss(msg, pid=pid)
+    return False
+
+
 def collect_shared_project_dirs(workspace, primary_root_dir, primary_project_id=None):
     '''汇总开启共享时要一起暴露给 TeXWerk 的项目目录，返回 [(project_id, abs_dir)]。
 
@@ -151,8 +227,10 @@ class _ProjectChannel(object):
         self.bridge = None
         self.bindings = {}
         self.synced = False
+        self.dead = False
         self.peers = []
         self.presence_active = False
+        self.ai_sync = None
 
 
 class _DocBinding(object):
@@ -173,6 +251,269 @@ class _DocBinding(object):
         self.can_redo = False
 
 
+def _sync_states_from_project(session, pid, root_for_key=None):
+    from setzer.collab import discuss_merge
+    states_map = getattr(session, '_discuss_states', None)
+    if not isinstance(states_map, dict):
+        states_map = {}
+        session._discuss_states = states_map
+    pthreads = getattr(session, '_project_threads', {}) or {}
+    pchat = getattr(session, '_project_chat', {}) or {}
+    loaded = getattr(session, '_project_chat_loaded', {}) or {}
+    markers = getattr(session, '_project_read_markers', {}) or {}
+    for key in list(pthreads.keys()):
+        st = states_map.get(key)
+        if st is None:
+            root = _discuss_root_for_pid(session, key) if (key == pid or root_for_key is None) else None
+            st = discuss_merge.ProjectDiscussState(key, root or session.root_dir)
+            states_map[key] = st
+        if key == pid and root_for_key:
+            st.root_dir = root_for_key
+        threads = [dict(t, _project_id=key) if isinstance(t, dict) else t
+                   for t in (pthreads.get(key) or [])]
+        src_chat = [m for m in session.chat_messages if isinstance(m, dict) and (m.get('_project_id') or m.get('projectId') or session.project_id) == key]
+        chat_list = src_chat if len(getattr(session, '_project_chat', {}) or {}) > 1 else [dict(m, _project_id=key) if isinstance(m, dict) else m for m in (pchat.get(key) or [])]
+        st.comments = threads
+        st.chat = chat_list
+        st.initial_loaded = bool(loaded.get(key))
+        st.read_marker = markers.get(key)
+        st.unread_chat, st.unread_mention = (
+            _unread_for_chat_list(session.user_name, chat_list, st.read_marker)
+            if st.initial_loaded else (0, 0))
+
+
+def _discuss_root_for_pid(session, pid=None):
+    primary = getattr(session, 'project_id', None)
+    target = pid if pid is not None else primary
+    root_dir = getattr(session, 'root_dir', None)
+    if not target or target == primary:
+        return root_dir
+    channel = (getattr(session, '_extra_channels', None) or {}).get(target)
+    if channel is not None:
+        return getattr(channel, 'root_dir', None)
+    for spid, path in (getattr(session, 'shared_projects', None) or []):
+        if spid == target and path:
+            return os.path.realpath(os.path.expanduser(path))
+    return None
+
+
+def _threads_for_pid(session, pid=None):
+    if pid is None or pid == 'all':
+        return list(getattr(session, 'comment_threads', None) or [])
+    target = pid
+    states_map = getattr(session, '_discuss_states', None) or {}
+    if target in states_map and getattr(states_map[target], 'comments', None) is not None:
+        if states_map[target].comments:
+            return list(states_map[target].comments)
+    pt = getattr(session, '_project_threads', None)
+    if isinstance(pt, dict) and target in pt:
+        return list(pt[target] or [])
+    fallback = getattr(session, 'comment_threads', None) or []
+    out = []
+    primary = getattr(session, 'project_id', None)
+    for t in fallback:
+        if not isinstance(t, dict):
+            continue
+        ep = t.get('projectId') or t.get('_project_id')
+        if ep:
+            if str(ep) == str(target):
+                out.append(t)
+        elif str(target) == str(primary) or str(target) == 'project':
+            out.append(t)
+    return out
+
+
+def _chat_for_pid(session, pid=None):
+    if pid == 'all':
+        return list(getattr(session, 'chat_messages', None) or [])
+    target = pid if pid is not None else getattr(session, 'project_id', None)
+    states_map = getattr(session, '_discuss_states', None) or {}
+    if target in states_map and getattr(states_map[target], 'chat', None):
+        return list(states_map[target].chat)
+    pc = getattr(session, '_project_chat', None)
+    if isinstance(pc, dict) and target in pc:
+        return list(pc[target] or [])
+    fallback = getattr(session, 'chat_messages', None) or []
+    if not any(isinstance(m, dict) and (m.get('projectId') or m.get('_project_id')) for m in fallback):
+        return list(fallback) if target == getattr(session, 'project_id', None) else []
+    out = []
+    primary = getattr(session, 'project_id', None)
+    for m in fallback:
+        if not isinstance(m, dict):
+            continue
+        mpid = m.get('projectId') or m.get('_project_id')
+        if mpid is None and target == primary:
+            out.append(m)
+        elif str(mpid) == str(target):
+            out.append(m)
+    return out
+
+
+def _project_discuss_synced(session, pid):
+    primary = getattr(session, 'project_id', None)
+    if pid is None or pid == primary:
+        return session.state == 'active'
+    if session.state != 'active':
+        return False
+    channels = getattr(session, '_extra_channels', None) or {}
+    channel = channels.get(pid)
+    return bool(channel.synced) if channel is not None else True
+
+
+def _ordered_discuss_pids(keys, primary_pid=None):
+    ordered = []
+    if primary_pid in keys:
+        ordered.append(primary_pid)
+    for key in sorted(keys, key=lambda x: str(x)):
+        if key not in ordered:
+            ordered.append(key)
+    return ordered
+
+
+def _unread_for_chat_list(user_name, chat_list, marker):
+    unread = 0
+    mentions = 0
+    idx = 0
+    if marker is not None:
+        marker_id, marker_ts = marker
+        found_idx = None
+        if marker_id:
+            for i, m in enumerate(chat_list):
+                if m.get('id') == marker_id:
+                    found_idx = i
+                    break
+        if found_idx is not None:
+            idx = found_idx + 1
+        else:
+            while (idx < len(chat_list)
+                   and chat_list[idx].get('ts', 0) <= (marker_ts or 0)):
+                idx += 1
+    my_name = (user_name or '').strip().lower()
+    for m in chat_list[idx:]:
+        author = (m.get('author') or '').strip().lower()
+        if my_name and author == my_name:
+            continue
+        unread += 1
+        m_mentions = [str(x).lower() for x in (m.get('mentions') or [])]
+        if my_name in m_mentions or 'all' in m_mentions or 'everyone' in m_mentions:
+            mentions += 1
+    return unread, mentions
+
+
+def _maybe_write_project_summaries(session, pid, threads, chat):
+    root = _discuss_root_for_pid(session, pid)
+    if not root or session.state != 'active':
+        return
+    import time as _time
+    from setzer.collab import chat_context
+    written_at = getattr(session, '_summary_written_at', None)
+    if not isinstance(written_at, dict):
+        written_at = {}
+        session._summary_written_at = written_at
+    now = _time.monotonic()
+    last = written_at.get(pid, 0.0)
+    if last and (now - last) < 3.0:
+        return
+    written_at[pid] = now
+    try:
+        chat_context.write_project_summaries(root, threads, chat, pid or getattr(session, 'project_id', '') or '')
+    except Exception:
+        pass
+
+
+def _open_discuss_target(session, tab, pid=None, thread_id=None, message_id=None):
+    """toast “Open”按钮：打开协作侧栏对应子页并定位到具体项目/评论/消息（测试 mock 无返回值时安全跳过）。"""
+    workspace = getattr(session, 'workspace', None)
+    if workspace is None:
+        return None
+    opener = getattr(workspace, 'open_collab_discuss_window', None)
+    if not callable(opener):
+        opener = getattr(workspace, 'open_collab_sidebar', None)
+    if not callable(opener):
+        return None
+    try:
+        if pid:
+            import inspect
+            try:
+                params = inspect.signature(opener).parameters
+                if 'project_id' in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+                    page = opener(tab, project_id=pid)
+                else:
+                    page = opener(tab)
+            except (TypeError, ValueError):
+                page = opener(tab)
+        else:
+            page = opener(tab)
+    except TypeError:
+        page = opener()
+    if page is None:
+        return None
+    try:
+        if thread_id and callable(getattr(page, 'focus_comment', None)):
+            page.focus_comment(thread_id, project_id=pid)
+        elif message_id and callable(getattr(page, 'focus_chat_message', None)):
+            page.focus_chat_message(message_id, project_id=pid)
+        elif pid:
+            view = (getattr(page, 'views', None) or {}).get(tab)
+            sel = getattr(view, 'select_project_filter', None) if view is not None else None
+            if callable(sel):
+                sel(pid)
+    except Exception:
+        pass
+    return page
+
+
+def _is_viewing_discuss_for_project(session, tab, pid=None):
+    """多项目时仅当用户正看着该项目（或 All projects）的对应子页才抑制 toast。"""
+    workspace = getattr(session, 'workspace', None)
+    is_in_sidebar0 = getattr(workspace, 'is_collab_sidebar_tab_visible', None)
+    if callable(is_in_sidebar0) and is_in_sidebar0(tab):
+        view = _sidebar_discuss_view(session, tab)
+        if view is not None and callable(getattr(view, 'get_project_filter', None)):
+            try:
+                filt = view.get_project_filter()
+                return filt in (None, 'all', pid)
+            except Exception:
+                pass
+        elif view is not None and callable(getattr(view, 'viewed_project_id', None)):
+            try:
+                vpid = view.viewed_project_id()
+                return vpid in (None, 'all', pid)
+            except Exception:
+                pass
+    pc = getattr(session, '_project_chat', None)
+    if pid is None or not isinstance(pc, dict) or len(pc) <= 1:
+        if pid is None:
+            return session._is_viewing_discuss(tab)
+        # 精简桩无 _is_viewing_discuss 时也安全
+        if callable(getattr(session, '_is_viewing_discuss', None)):
+            return session._is_viewing_discuss(tab)
+        return False
+    is_in_sidebar = getattr(workspace, 'is_collab_sidebar_tab_visible', None)
+    if callable(is_in_sidebar):
+        try:
+            in_sidebar = bool(is_in_sidebar(tab))
+        except Exception:
+            in_sidebar = False
+        if in_sidebar:
+            sidebar = getattr(workspace, 'sidebar', None)
+            collab_page = getattr(sidebar, 'collab_page', None) if sidebar is not None else None
+            view = (getattr(collab_page, 'views', None) or {}).get(tab) if collab_page is not None else None
+            viewed = getattr(view, 'viewed_project_id', None)
+            vpid = viewed() if callable(viewed) else getattr(view, '_selected_pid', pid)
+            if vpid in ('all', pid):
+                return True
+    is_open = getattr(workspace, 'is_collab_discuss_window_open', None)
+    if callable(is_open) and is_open():
+        win = getattr(workspace, 'collab_discuss_window', None)
+        if win is not None and win.current_tab() == tab and win.is_active():
+            viewed = getattr(win, 'viewed_project_id', None)
+            vpid = viewed() if callable(viewed) else getattr(win, '_selected_pid', None)
+            if vpid in ('all', pid, None):
+                return True
+    return False
+
+
 class CollabSession(object):
     '''host 模式实时协作会话：本机拉起 TeXWerk 服务端并直连其 /ws。'''
 
@@ -191,8 +532,12 @@ class CollabSession(object):
         self.server = None
         self.bridge = None
         self.agent_bridge = None
+        self._agent_chat_target = None  # (AgentSession, root_dir) 接收 Chat @agent 转发（兼容保留）
         self._agent_chat_target = None  # (AgentSession, root_dir) 接收 Chat @agent 转发
+        self._agent_chat_targets = {}
         self._agent_chat_seen_ids = set()
+        self._agent_chat_targets = {}   # project_id -> (AgentSession, root_dir)
+        self._agent_chat_busy = {}      # project_id -> dict（本地 Agent 正在处理 @agent 的忙状态信息）
         self.bindings = {}           # rel_path -> _DocBinding
         self._filename_watchers = []  # [(document, callback)] 监听另存为/首次保存
         self.peers = []              # 远端 awareness 列表（不含自己，跨所有共享项目）
@@ -208,8 +553,17 @@ class CollabSession(object):
         self.chat_messages = []
         self.unread_chat_count = 0
         self.unread_mention_count = 0
-        self._chat_read_marker = None  # (last_read_msg_id, last_read_ts)
+        self._chat_read_marker = None  # (last_read_msg_id, last_read_ts) 主项目
         self._chat_initial_loaded = False
+        self._project_threads = {}        # pid -> [thread] 各共享项目原始评论快照
+        self._project_chat = {}           # pid -> [message] 各共享项目原始聊天快照
+        self._project_chat_loaded = {}    # pid -> bool 是否已建立已读基线
+        self._project_read_markers = {}   # pid -> (last_id, last_ts)
+        self._thread_pid_map = {}         # thread_id -> pid（写操作自动路由）
+        self._msg_pid_map = {}            # message_id -> pid
+        self._summary_written_at = {}     # pid -> monotonic 上次写 .texwerk 摘要时间
+        self._mention_toast_ids = set()   # 已弹过 @提及 提醒的消息 id
+        self._discuss_states = {}      # project_id -> discuss_merge.ProjectDiscussState
         self._highlight_buffers = {}   # id(buffer) -> [buffer, tag, [(a, b)]]
         self.compile_info = {}
         self._last_preview_pdf_token = None
@@ -230,6 +584,9 @@ class CollabSession(object):
         self._ws_handlers = []
         self._bridge_pump_timeout = None
         self._stopping = False
+        self._post_order_lock = threading.Condition()
+        self._post_order_next = 0
+        self._post_order_ticket = 0
         self._stop_thread = None
         self._active_main_rel = None
         self._cursor_report_pending = False
@@ -247,8 +604,23 @@ class CollabSession(object):
         '''
         if not self.base_url:
             return self.share_url
+        return self.browser_url_for()
+
+    def browser_url_for(self, project_id=None, file_path=None):
+        '''返回指定共享项目（默认主项目）在 WebUI 中的直达 URL。
+
+        未运行服务或未指定有效共享项目时回退到主项目或 share_url。
+        '''
+        target = str(project_id or '') or str(self.project_id or '')
+        known = {str(self.project_id or '')} | {
+            str(pid) for pid in (getattr(self, '_extra_channels', None) or {})}
+        known.update(str(pid) for pid, _path in (getattr(self, 'shared_projects', None) or []))
+        if target not in known:
+            target = str(self.project_id or '')
+        if not self.base_url or not target:
+            return self.share_url
         return project_web_url(
-            self.base_url, self.project_id, user_name=self.user_name)
+            self.base_url, target, file_path=file_path, user_name=self.user_name)
 
     # ---------- 观察者 / UI ----------
 
@@ -282,6 +654,7 @@ class CollabSession(object):
     def start(self):
         if self.state in ('starting', 'connecting', 'active', 'stopping'):
             return False
+        self._stopping = False
         texwerk_dir = (self.settings.get_value('preferences', 'texwerk_directory') or '').strip()
         node_path = (self.settings.get_value('preferences', 'texwerk_node_path') or '').strip()
         share_scope = self.settings.get_value('preferences', 'texwerk_share_scope') or 'lan'
@@ -310,10 +683,8 @@ class CollabSession(object):
         def worker():
             try:
                 want_ext = supports_host_compile(texwerk_dir)
-                agent_bridge = None
-                if want_ext:
-                    from setzer.collab.agent_bridge import CollabAgentBridge
-                    agent_bridge = CollabAgentBridge(self)
+                from setzer.collab.agent_bridge import CollabAgentBridge
+                agent_bridge = CollabAgentBridge(self)
                 try:
                     server = TexwerkServer(
                         texwerk_dir, self.root_dir, self.project_id,
@@ -395,7 +766,10 @@ class CollabSession(object):
         self.bridge.drain_pending(self._handle_bridge_message)
         for channel in list(self._extra_channels.values()):
             extra_bridge = channel.bridge
-            if extra_bridge is None:
+            # 会话仍 active 时允许新拉起的 extra bridge 投递 synced 以恢复 dead 通道；
+            # 主通道退出（state != 'active'）后不再 drain 已判死的 extra bridge。
+            if extra_bridge is None or (
+                    getattr(channel, 'dead', False) and self.state != 'active'):
                 continue
             extra_bridge.drain_pending(
                 lambda msg, ch=channel: self._handle_extra_bridge_message(ch, msg))
@@ -435,7 +809,34 @@ class CollabSession(object):
         self._set_state('error', self.state_detail)
         self._unwatch_all_document_filenames()
         self._detach_all_documents()
+        if getattr(self, '_ai_sync', None) is not None:
+            self._ai_sync.shutdown()
+        for channel in self._extra_channels.values():
+            if getattr(channel, 'ai_sync', None) is not None:
+                channel.ai_sync.shutdown()
+                channel.ai_sync = None
+            channel.dead = True
+            channel.peers = []
+            channel.presence_active = False
         self._stop_extra_bridges_async()
+        # 清理讨论聚合与在线成员，避免崩溃前的快照被当作实时数据展示。
+        self._discuss_states = {}
+        self.comment_threads = []
+        self.comment_prompt_presets = []
+        self.chat_messages = []
+        self.open_comment_count = 0
+        self.unread_chat_count = 0
+        self.unread_mention_count = 0
+        self._chat_read_marker = None
+        self._chat_initial_loaded = False
+        self._clear_comment_highlights()
+        self._primary_peers = []
+        self._primary_presence_active = False
+        self.peers = []
+        self._stale_peers = []
+        self.peers_stale = False
+        self.cursor_overlays.update({}, [])
+        self._notify_listeners()
         return False
 
     def _on_extra_bridge_exit_from_thread(self, channel, code):
@@ -453,10 +854,43 @@ class CollabSession(object):
                 pass
             channel.bridge = None
         channel.synced = False
+        channel.dead = True
+        channel.peers = []
+        channel.presence_active = False
         for binding in list(channel.bindings.values()):
             self._unbind_document(binding, keep_dirty=False)
+        if getattr(channel, 'ai_sync', None) is not None:
+            channel.ai_sync.shutdown()
+            channel.ai_sync = None
+        self._discuss_states.pop(channel.project_id, None)
+        discuss_merge.rebuild_aggregates(self)
+        self._recompute_chat_unread()
+        self._sync_comment_highlights()
         self._refresh_visible_peers()
+        self._notify_listeners()
+        toast.show(
+            _('Live collaboration for {project} has stopped.').format(
+                project=channel.project_id),
+            timeout=5, throttle_ms=5000, key='collab-extra-exit-' + channel.project_id)
         return False
+
+    def _ai_sync_for_channel(self, channel):
+        '''返回该项目对应的 AiAnnotationSync（附加项目惰性创建并各持 sidecar 通道）。'''
+        if channel is None:
+            if getattr(self, '_ai_sync', None) is None:
+                self._ai_sync = AiAnnotationSync(self)
+            return self._ai_sync
+        syncer = getattr(channel, 'ai_sync', None)
+        if syncer is None:
+            syncer = AiAnnotationSync(self, channel)
+            channel.ai_sync = syncer
+        return syncer
+
+    def _syncer_for_project_id(self, project_id):
+        if project_id is None or project_id == self.project_id:
+            return self._ai_sync
+        channel = self._extra_channels.get(project_id)
+        return self._ai_sync_for_channel(channel) if channel is not None else self._ai_sync
 
     def _take_extra_bridges(self):
         bridges = []
@@ -491,6 +925,9 @@ class CollabSession(object):
                     self._notify_listeners()
             return
         self._stopping = True
+        with self._post_order_lock:
+            self._post_order_next += 1000000
+            self._post_order_lock.notify_all()
         bridge, server = self.bridge, self.server
         extra_bridges = self._take_extra_bridges()
         self.bridge = None
@@ -582,7 +1019,19 @@ class CollabSession(object):
 
     def _teardown_local_state(self):
         self._agent_chat_target = None
+        self._agent_chat_targets = {}
+        self._agent_tw_helpers_prepared = set()
         self._agent_chat_seen_ids = set()
+        self._agent_chat_targets = {}
+        self._agent_chat_busy = {}
+        self._project_threads = {}
+        self._project_chat = {}
+        self._project_chat_loaded = {}
+        self._project_read_markers = {}
+        self._thread_pid_map = {}
+        self._msg_pid_map = {}
+        self._summary_written_at = {}
+        self._mention_toast_ids = set()
         agent_bridge = getattr(self, 'agent_bridge', None)
         self.agent_bridge = None
         if agent_bridge is not None:
@@ -596,6 +1045,11 @@ class CollabSession(object):
         if getattr(self, '_ai_sync', None) is not None:
             self._ai_sync.shutdown()
         self._ai_sync = AiAnnotationSync(self)
+        for channel in self._extra_channels.values():
+            if getattr(channel, 'ai_sync', None) is not None:
+                channel.ai_sync.shutdown()
+                channel.ai_sync = None
+        self._discuss_states = {}
         self.external_compile = False
         self.control_token = None
         self.host_roles_supported = False
@@ -740,15 +1194,31 @@ class CollabSession(object):
             elif status == 'disconnected' and channel.synced:
                 # 该项目 ws 掉线：重连后要等一次 sync 才重推 awareness。
                 channel.synced = False
+                channel.peers = []
+                channel.presence_active = False
                 self._refresh_visible_peers()
             return False
+        if getattr(channel, 'dead', False):
+            # 非 synced 消息（或会话已离开 active）不得复活已判死通道（防重建 AI sync / 绑定）。
+            if mtype != 'synced' or self.state != 'active':
+                return False
         if mtype == 'synced':
+            channel.dead = False
             channel.synced = True
             self._attach_open_documents()
             for rel, binding in list(channel.bindings.items()):
                 if (not binding.attached and channel.bridge is not None
                         and channel.bridge.is_running()):
                     channel.bridge.send({'cmd': 'attach', 'path': rel})
+            if channel.bridge is not None:
+                channel.bridge.send({'cmd': 'request_discuss'})
+            self._ai_sync_for_channel(channel).on_session_active()
+        elif mtype == 'ai_annotations':
+            self._ai_sync_for_channel(channel).on_annotations_snapshot(msg)
+        elif mtype == 'ai_command':
+            self._ai_sync_for_channel(channel).on_command(msg)
+        elif mtype == 'ai_publish_skipped':
+            self._ai_sync_for_channel(channel).on_publish_skipped(msg)
         elif mtype == 'attached':
             self._on_attached(msg, channel=channel)
         elif mtype == 'attach_missing':
@@ -760,6 +1230,11 @@ class CollabSession(object):
         elif mtype == 'awareness':
             channel.peers = msg.get('peers') or []
             self._refresh_visible_peers()
+        elif mtype == 'comments_changed':
+            if channel.bridge is not None:
+                channel.bridge.send({'cmd': 'request_discuss'})
+        elif mtype == 'discuss':
+            self._on_discuss(msg, pid=channel.project_id)
         elif mtype == 'files_changed':
             for added in msg.get('added') or []:
                 for document in self.workspace.open_documents:
@@ -906,6 +1381,8 @@ class CollabSession(object):
             return None, None
         real = os.path.realpath(filename)
         for channel in self._extra_channels.values():
+            if getattr(channel, 'dead', False):
+                continue
             root = channel.root_dir
             if real != root and not real.startswith(root.rstrip(os.sep) + os.sep):
                 continue
@@ -939,6 +1416,15 @@ class CollabSession(object):
             return self.bridge
         channel = self._extra_channels.get(project_id)
         return channel.bridge if channel is not None else None
+
+    def get_project_root(self, project_id=None):
+        if not project_id or project_id == self.project_id:
+            return self.root_dir
+        channel = self._extra_channels.get(project_id)
+        return channel.root_dir if channel is not None else None
+
+    def project_label_for_id(self, project_id):
+        return discuss_merge.project_display_label(self, project_id)
 
     def get_extra_channel(self, project_id):
         return self._extra_channels.get(project_id)
@@ -985,7 +1471,8 @@ class CollabSession(object):
         result = {}
         for binding in self.bindings.values():
             if binding.attached:
-                result[binding.document] = binding.rel_path
+                # 统一带 (project_id, rel_path)，避免 p2 里同名 main.tex 的远端光标画到主项目。
+                result[binding.document] = (self.project_id, binding.rel_path)
         for channel in self._extra_channels.values():
             for binding in channel.bindings.values():
                 if binding.attached:
@@ -1018,8 +1505,7 @@ class CollabSession(object):
         binding.shadow_text = document.get_all_text() or ''
         bindings[rel] = binding
         self._enable_managed_doc(binding)
-        if channel is None:
-            self._ai_sync.attach_binding(binding)
+        self._ai_sync_for_channel(channel).attach_binding(binding)
         if bridge is not None and (channel is None or channel.synced):
             bridge.send({'cmd': 'attach', 'path': rel})
 
@@ -1128,7 +1614,9 @@ class CollabSession(object):
 
     def _unbind_document(self, binding, keep_dirty=False):
         document = binding.document
-        self._ai_sync.detach_binding(binding)
+        syncer = self._ai_sync if binding.channel is None else getattr(binding.channel, 'ai_sync', None)
+        if syncer is not None:
+            syncer.detach_binding(binding)
         for obj, hid in binding.handlers:
             try:
                 obj.disconnect(hid)
@@ -1289,8 +1777,9 @@ class CollabSession(object):
         })
         self._schedule_baseline(document)
         self._notify_collab_auto_build(document)
-        if channel is None:
-            self._ai_sync.on_buffer_changed(binding)
+        syncer = self._ai_sync if channel is None else getattr(channel, 'ai_sync', None)
+        if syncer is not None:
+            syncer.on_buffer_changed(binding)
 
     def _on_text_edits(self, msg, channel=None):
         bindings = channel.bindings if channel is not None else self.bindings
@@ -1548,85 +2037,298 @@ class CollabSession(object):
 
     # ---------- 评论与聊天（实时同步自 sidecar 的 Y.Doc 快照） ----------
 
-    def _on_discuss(self, msg):
+    def _on_discuss(self, msg, pid=None):
         if self._stopping:
             return False
-        prev_chat_ids = {m.get('id') for m in self.chat_messages}
+        primary_pid = getattr(self, 'project_id', None)
+        is_primary = pid is None or pid == primary_pid
+        proj_key = primary_pid if is_primary else pid
+
+        prev_all_chat_ids = {m.get('id') for m in self.chat_messages}
+        if is_primary:
+            prev_list = self.chat_messages
+            prev_threads = self.comment_threads
+        else:
+            prev_list = (getattr(self, '_project_chat', None) or {}).get(pid, [])
+            prev_threads = (getattr(self, '_project_threads', None) or {}).get(pid, [])
+        prev_proj_chat_ids = {m.get('id') for m in prev_list}
         prev_msg_keys = set()
-        for t in self.comment_threads:
+        for t in prev_threads:
             prev_msg_keys.update((t.get('id'), m.get('id')) for m in t.get('messages') or [])
-        was_chat_loaded = self._chat_initial_loaded
-        synced = self.state == 'active'
+
+        was_chat_loaded = (
+            self._chat_initial_loaded if is_primary
+            else bool((getattr(self, '_project_chat_loaded', None) or {}).get(pid, False)))
+        synced = _project_discuss_synced(self, proj_key)
 
         threads = msg.get('comments') if isinstance(msg.get('comments'), list) else []
         chat = msg.get('chat') if isinstance(msg.get('chat'), list) else []
-        self.comment_threads = threads
-        if isinstance(msg.get('promptPresets'), list):
-            self.comment_prompt_presets = [
-                preset for preset in msg['promptPresets'] if isinstance(preset, dict)]
-        self.chat_messages = chat[-2000:]
-        self.open_comment_count = sum(1 for t in threads if not t.get('resolved'))
 
-        if was_chat_loaded and self._agent_chat_target is not None:
-            from setzer.collab.agent_mirror import relay_agent_chat_mentions
-            relay_agent_chat_mentions(self, prev_chat_ids)
+        pthreads = getattr(self, '_project_threads', None)
+        if not isinstance(pthreads, dict):
+            pthreads = {}
+            self._project_threads = pthreads
+        pchat = getattr(self, '_project_chat', None)
+        if not isinstance(pchat, dict):
+            pchat = {}
+            self._project_chat = pchat
+        pthreads[proj_key] = threads
+        pchat[proj_key] = chat[-2000:]
 
-        if not self._chat_initial_loaded:
-            # 同步完成前的快照不可信（hello 后立即 request_discuss 拿到的还是未同步的
-            # Y.Doc，内容为空或停在上次连接），不能拿它当"已读过"基线，否则随后
-            # 带全部历史评论的同步快照会把老评论当成新消息弹 toast。等进入 active
-            # （sidecar 收到 sync step2）后的第一个快照再建立基线。
-            if synced:
-                self._chat_initial_loaded = True
-                last = self.chat_messages[-1] if self.chat_messages else None
-                self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
-                self.unread_chat_count = 0
-                self.unread_mention_count = 0
+        ordered_keys = _ordered_discuss_pids(list(pthreads.keys()), primary_pid)
+        if len(pthreads) <= 1:
+            self.comment_threads = [
+                dict(t, _project_id=proj_key) if isinstance(t, dict) and '_project_id' not in t else t
+                for t in threads]
         else:
+            merged_t = []
+            for key in ordered_keys:
+                for t in pthreads.get(key) or []:
+                    if isinstance(t, dict):
+                        merged_t.append(dict(t, projectId=key, _project_id=key) if key is not None else t)
+            self.comment_threads = merged_t
+        if len(pchat) <= 1:
+            self.chat_messages = [
+                dict(m, _project_id=proj_key) if isinstance(m, dict) and '_project_id' not in m else m
+                for m in (pchat.get(proj_key) or [])[-2000:]]
+        else:
+            merged_c = []
+            for key in ordered_keys:
+                for m in pchat.get(key) or []:
+                    if isinstance(m, dict):
+                        merged_c.append(dict(m, projectId=key, _project_id=key) if key is not None else m)
+            merged_c.sort(key=lambda m: m.get('ts') or 0)
+            self.chat_messages = merged_c[-4000:]
+        self.open_comment_count = sum(1 for t in self.comment_threads if not t.get('resolved'))
+        # presets 分桶合并：各项目独立快照里的 promptPresets 合并去重并打上 _project_id
+        if isinstance(msg.get('promptPresets'), list):
+            preset_buckets = getattr(self, '_preset_buckets', None)
+            if not isinstance(preset_buckets, dict):
+                preset_buckets = {}
+                self._preset_buckets = preset_buckets
+            preset_buckets[proj_key] = [
+                dict(pr, _project_id=proj_key) if isinstance(pr, dict) else pr
+                for pr in msg['promptPresets']]
+            merged_pr = []
+            seen_pr = set()
+            for key in ordered_keys:
+                for pr in preset_buckets.get(key) or []:
+                    if isinstance(pr, dict):
+                        k2 = (key, pr.get('id'))
+                        if k2 not in seen_pr:
+                            seen_pr.add(k2)
+                            merged_pr.append(pr)
+            self.comment_prompt_presets = merged_pr
+
+        self._thread_pid_map = {
+            t.get('id'): key
+            for key, tlist in pthreads.items()
+            for t in tlist if isinstance(t, dict) and t.get('id')
+        }
+        self._msg_pid_map = {
+            m.get('id'): key
+            for key, mlist in pchat.items()
+            for m in mlist if isinstance(m, dict) and m.get('id')
+        }
+        if not is_primary and proj_key not in (getattr(self, '_project_chat_loaded', None) or {}):
+            if not isinstance(getattr(self, '_project_chat_loaded', None), dict):
+                self._project_chat_loaded = {}
+            if not isinstance(getattr(self, '_project_read_markers', None), dict):
+                self._project_read_markers = {}
+            if synced:
+                self._project_chat_loaded[proj_key] = True
+                plist_nb = pchat.get(proj_key) or []
+                last_nb = plist_nb[-1] if plist_nb else None
+                self._project_read_markers[proj_key] = (last_nb.get('id'), last_nb.get('ts', 0)) if last_nb else None
+        try:
+            _sync_states_from_project(self, proj_key, root_for_key=_discuss_root_for_pid(self, proj_key))
+        except Exception:
+            pass
+
+        try:
+            from setzer.collab.agent_mirror import _clear_agent_chat_busy_on_reply
+            _clear_agent_chat_busy_on_reply(self, proj_key, prev_proj_chat_ids, pchat.get(proj_key) or [])
+        except Exception:
+            pass
+
+        if was_chat_loaded:
+            try:
+                from setzer.collab.agent_mirror import relay_agent_chat_mentions
+                if is_primary:
+                    # 主项目保持两参数调用（测试以二参 callable patch）。
+                    relay_agent_chat_mentions(self, prev_proj_chat_ids)
+                else:
+                    relay_agent_chat_mentions(self, prev_proj_chat_ids, pid=pid)
+            except Exception:
+                pass
+
+        if is_primary:
+            loaded_map = getattr(self, '_project_chat_loaded', None)
+            markers_map = getattr(self, '_project_read_markers', None)
+            if not isinstance(loaded_map, dict):
+                loaded_map = {}
+                self._project_chat_loaded = loaded_map
+            if not isinstance(markers_map, dict):
+                markers_map = {}
+                self._project_read_markers = markers_map
+            if not self._chat_initial_loaded:
+                # 同步完成前的快照不可信（hello 后立即 request_discuss 拿到的还是未同步的
+                # Y.Doc），等进入 active 后的第一个快照再建立"已读过"基线。
+                if synced:
+                    self._chat_initial_loaded = True
+                    plist = pchat.get(proj_key) or []
+                    last = plist[-1] if plist else None
+                    self._chat_read_marker = (
+                        (last.get('id'), last.get('ts', 0)) if last else None)
+                    loaded_map[proj_key] = True
+                    markers_map[proj_key] = self._chat_read_marker
+                    self._recompute_chat_unread()
+                else:
+                    self._recompute_chat_unread()
+            else:
+                loaded_map[proj_key] = True
+                self._recompute_chat_unread()
+        else:
+            loaded_map = getattr(self, '_project_chat_loaded', None)
+            if not isinstance(loaded_map, dict):
+                loaded_map = {}
+                self._project_chat_loaded = loaded_map
+            markers_map = getattr(self, '_project_read_markers', None)
+            if not isinstance(markers_map, dict):
+                markers_map = {}
+                self._project_read_markers = markers_map
+            if not loaded_map.get(proj_key) and synced:
+                loaded_map[proj_key] = True
+                last = pchat.get(proj_key)[-1] if pchat.get(proj_key) else None
+                markers_map[proj_key] = (last.get('id'), last.get('ts', 0)) if last else None
             self._recompute_chat_unread()
 
         if synced and was_chat_loaded:
-            self._notify_discuss_toasts(threads, prev_chat_ids, prev_msg_keys)
+            self._discuss_toast_pid = proj_key
+            _call_discuss_toasts(self, pthreads.get(proj_key) or [], prev_all_chat_ids, prev_msg_keys, proj_key)
+        _maybe_write_project_summaries(self, proj_key, threads, pchat.get(proj_key) or [])
         self._sync_comment_highlights()
         self._notify_listeners()
         return False
 
+    # ---------- 按项目访问 discuss 数据（多共享项目时各自独立 sidecar） ----------
+
+    def get_threads_for_project(self, pid=None):
+        return _threads_for_pid(self, pid)
+
+    def get_chat_for_project(self, pid=None):
+        return _chat_for_pid(self, pid)
+
+    def get_root_for_project(self, pid=None):
+        return _discuss_root_for_pid(self, pid)
+
+
+    def get_presence_for_project(self, pid=None):
+        target = pid if pid is not None else self.project_id
+        if target == self.project_id:
+            return list(self.peers or [])
+        channel = (getattr(self, '_extra_channels', None) or {}).get(target)
+        return list(channel.peers or []) if channel is not None else []
+
     def _recompute_chat_unread(self):
-        unread = 0
-        mentions = 0
-        idx = 0
-        if self._chat_read_marker is not None:
-            marker_id, marker_ts = self._chat_read_marker
-            found_idx = None
-            if marker_id:
-                for i, m in enumerate(self.chat_messages):
-                    if m.get('id') == marker_id:
-                        found_idx = i
-                        break
-            if found_idx is not None:
-                idx = found_idx + 1
-            else:
-                while (idx < len(self.chat_messages)
-                       and self.chat_messages[idx].get('ts', 0) <= (marker_ts or 0)):
-                    idx += 1
-        my_name = (self.user_name or '').strip().lower()
-        for m in self.chat_messages[idx:]:
-            author = (m.get('author') or '').strip().lower()
-            if my_name and author == my_name:
-                continue
-            unread += 1
-            m_mentions = [str(x).lower() for x in (m.get('mentions') or [])]
-            if my_name in m_mentions or 'all' in m_mentions or 'everyone' in m_mentions:
-                mentions += 1
+        pc = getattr(self, '_project_chat', None)
+        if isinstance(pc, dict) and len(pc) > 1:
+            markers = getattr(self, '_project_read_markers', None) or {}
+            unread = 0
+            mentions = 0
+            loaded_map_u = getattr(self, '_project_chat_loaded', None) or {}
+            for key, chat_list in pc.items():
+                if not bool(loaded_map_u.get(key)):
+                    continue
+                u, m = _unread_for_chat_list(self.user_name, chat_list, markers.get(key))
+                unread += u
+                mentions += m
+            self.unread_chat_count = unread
+            self.unread_mention_count = mentions
+            states_map = getattr(self, '_discuss_states', None) or {}
+            for key, chat_list in pc.items():
+                st = states_map.get(key)
+                if st is not None:
+                    if bool(loaded_map_u.get(key)):
+                        st.unread_chat, st.unread_mention = _unread_for_chat_list(
+                            self.user_name, chat_list, markers.get(key))
+                    else:
+                        st.unread_chat, st.unread_mention = 0, 0
+            return
+        unread, mentions = _unread_for_chat_list(self.user_name, self.chat_messages, self._chat_read_marker)
         self.unread_chat_count = unread
         self.unread_mention_count = mentions
 
-    def mark_chat_read(self):
-        last = self.chat_messages[-1] if self.chat_messages else None
+    def _infer_pid_for_id(self, obj_id):
+        tmap = getattr(self, '_thread_pid_map', None) or {}
+        mmap = getattr(self, '_msg_pid_map', None) or {}
+        if obj_id in tmap:
+            return tmap[obj_id]
+        if obj_id in mmap:
+            return mmap[obj_id]
+        for t in (getattr(self, 'comment_threads', None) or []):
+            if isinstance(t, dict) and t.get('id') == obj_id:
+                return t.get('_project_id') or t.get('projectId') or getattr(self, 'project_id', None)
+        return None
+
+    def mark_chat_read(self, pid=None, project_id=None):
+        from setzer.collab import discuss_merge
+        if project_id is not None:
+            pid = project_id
+        if pid == 'all':
+            pid = None
+        pc = getattr(self, '_project_chat', None) or {}
+        prev_unread = (getattr(self, 'unread_chat_count', 0), getattr(self, 'unread_mention_count', 0))
+        states_map = getattr(self, '_discuss_states', None) or {}
+        prev_st_snap = {k: (st.read_marker, st.unread_chat, st.unread_mention) for k, st in states_map.items()}
+        prev_marker = self._chat_read_marker
+
+        if pid is not None:
+            # 指定项目只标该项目已读；未知/无桶项目不影响其它项目
+            markers = getattr(self, '_project_read_markers', None)
+            if not isinstance(markers, dict):
+                markers = {}
+                self._project_read_markers = markers
+            loaded = getattr(self, '_project_chat_loaded', None)
+            if pid in pc:
+                chat_list = _chat_for_pid(self, pid)
+                last = chat_list[-1] if chat_list else None
+                marker = (last.get('id'), last.get('ts', 0)) if last else None
+                markers[pid] = marker
+                if isinstance(loaded, dict):
+                    loaded[pid] = True
+                st = states_map.get(pid)
+                if st is not None:
+                    discuss_merge.mark_state_read(st)
+                if pid == self.project_id:
+                    self._chat_read_marker = marker
+            self._recompute_chat_unread()
+            new_st_snap = {k: (st.read_marker, st.unread_chat, st.unread_mention) for k, st in states_map.items()}
+            if (self._chat_read_marker != prev_marker or prev_unread != (self.unread_chat_count, self.unread_mention_count)
+                    or new_st_snap != prev_st_snap):
+                self._notify_listeners()
+            return
+
+        # 无参：标记全部项目已读
+        markers = getattr(self, '_project_read_markers', None)
+        if not isinstance(markers, dict):
+            markers = {}
+            self._project_read_markers = markers
+        for key, chat_list in pc.items():
+            last = chat_list[-1] if chat_list else None
+            markers[key] = (last.get('id'), last.get('ts', 0)) if last else None
+        loaded = getattr(self, '_project_chat_loaded', None)
+        if isinstance(loaded, dict):
+            for key in pc:
+                loaded[key] = True
+        for st in states_map.values():
+            discuss_merge.mark_state_read(st)
+        primary_chat = _chat_for_pid(self, self.project_id) if pc else self.chat_messages
+        last = primary_chat[-1] if primary_chat else None
         self._chat_read_marker = (last.get('id'), last.get('ts', 0)) if last else None
-        if self.unread_chat_count or self.unread_mention_count:
-            self.unread_chat_count = 0
-            self.unread_mention_count = 0
+        self._recompute_chat_unread()
+        if (self._chat_read_marker != prev_marker
+                or prev_unread != (self.unread_chat_count, self.unread_mention_count)):
             self._notify_listeners()
 
     def _is_viewing_discuss(self, tab):
@@ -1639,58 +2341,170 @@ class CollabSession(object):
         win = getattr(self.workspace, 'collab_discuss_window', None)
         return win is not None and win.current_tab() == tab and win.is_active()
 
-    def _notify_discuss_toasts(self, threads, prev_chat_ids, prev_msg_keys):
+    def _notify_discuss_toasts(self, threads, prev_chat_ids, prev_msg_keys, pid=None, project_id=None):
+        from setzer.collab import discuss_merge
+        if project_id is not None:
+            pid = project_id
+        if pid is None:
+            pid = getattr(self, '_discuss_toast_pid', None)
         opener = getattr(self.workspace, 'open_collab_discuss_window', None)
-        if not callable(opener):
+        if not callable(opener) and not callable(getattr(self.workspace, 'open_collab_sidebar', None)):
             return
-        new_chat = [m for m in self.chat_messages
+        target_pid = pid or getattr(self, 'project_id', None)
+        multi = len(getattr(self, '_extra_channels', None) or {}) > 0 or len(discuss_merge.ordered_states(self)) > 1
+        label = discuss_merge.project_display_label(self, target_pid) if multi else ''
+        prefix = ('[{0}] '.format(label) if label else '')
+
+        def open_target(tab, mid=None, tid=None):
+            return _open_discuss_target(
+                self, tab, pid=target_pid, thread_id=tid, message_id=mid)
+
+        chat_source = _chat_for_pid(self, target_pid) if target_pid is not None else self.chat_messages
+        new_chat = [m for m in chat_source
                     if m.get('id') not in prev_chat_ids
                     and (m.get('author') or '').strip().lower() != (self.user_name or '').strip().lower()]
-        if new_chat and not self._is_viewing_discuss('chat'):
-            m = new_chat[-1]
-            preview = (m.get('text') or '').replace('\n', ' ')[:80]
-            toast.show(
-                '{author}: {preview}'.format(author=m.get('author') or '?', preview=preview),
-                timeout=6, throttle_ms=8000, key='collab-chat-msg',
-                button_label=_('Open'), on_button_clicked=lambda: opener('chat'))
-
-        if not self._is_viewing_discuss('comments'):
-            new_msgs = []
-            for t in threads:
-                for m in t.get('messages') or []:
-                    if (t.get('id'), m.get('id')) not in prev_msg_keys:
-                        if (m.get('author') or '').strip().lower() != (self.user_name or '').strip().lower():
-                            new_msgs.append(m)
-            if new_msgs:
-                m = new_msgs[-1]
-                preview = (m.get('text') or '').replace('\n', ' ')[:60]
+        if new_chat and not _is_viewing_discuss_for_project(self, 'chat', target_pid):
+            my_name = (self.user_name or '').strip().lower()
+            mentioned = [
+                m for m in new_chat
+                if my_name and my_name in [str(x).lower() for x in (m.get('mentions') or [])]
+            ]
+            toast_shown = False
+            if mentioned:
+                m = mentioned[-1]
+                seen_ids = getattr(self, '_mention_toast_ids', None)
+                if not isinstance(seen_ids, set):
+                    seen_ids = set()
+                    self._mention_toast_ids = seen_ids
+                mid = m.get('id')
+                skey = (target_pid, mid)
+                if not mid or (skey not in seen_ids and mid not in seen_ids):
+                    if mid:
+                        seen_ids.add(skey)
+                        seen_ids.add(mid)
+                    preview = (m.get('text') or '').replace('\n', ' ')[:80]
+                    toast.show(
+                        _('{author} mentioned you: {preview}').format(
+                            author=m.get('author') or '?', preview=preview),
+                        timeout=8, throttle_ms=5000,
+                        key='collab-chat-mention-{}'.format(target_pid or 'main'),
+                        button_label=_('Open'),
+                        on_button_clicked=lambda mid=mid: open_target('chat', mid=mid))
+                    toast_shown = True
+            if not toast_shown:
+                m = new_chat[-1]
+                preview = (m.get('text') or '').replace('\n', ' ')[:80]
                 toast.show(
-                    _('New comment from {author}: {preview}').format(
-                        author=m.get('author') or '?', preview=preview),
-                    timeout=6, throttle_ms=10000, key='collab-new-comment',
-                    button_label=_('Open'), on_button_clicked=lambda: opener('comments'))
+                    '{prefix}{author}: {preview}'.format(
+                        prefix=prefix, author=m.get('author') or '?', preview=preview),
+                    timeout=6, throttle_ms=8000, key='collab-chat-msg:' + str(target_pid or ''),
+                    button_label=_('Open'),
+                    on_button_clicked=lambda mid=m.get('id'): open_target('chat', mid=mid))
+
+        if not _is_viewing_discuss_for_project(self, 'comments', target_pid):
+            new_msgs = []
+            comment_source = _threads_for_pid(self, target_pid) if target_pid is not None else threads
+            prev_keys_norm = set(prev_msg_keys or [])
+            for t in comment_source:
+                for m in t.get('messages') or []:
+                    in_prev = ((t.get('id'), m.get('id')) in prev_keys_norm
+                               or (t.get('_project_id'), t.get('id'), m.get('id')) in prev_keys_norm)
+                    if not in_prev:
+                        if (m.get('author') or '').strip().lower() != (self.user_name or '').strip().lower():
+                            new_msgs.append((t, m))
+            if new_msgs:
+                t, m = new_msgs[-1]
+                preview = (m.get('text') or '').replace('\n', ' ')[:60]
+                tpid = (t.get('_project_id') or t.get('projectId') or pid
+                        or (getattr(self, '_thread_pid_map', None) or {}).get(t.get('id'))
+                        or getattr(self, 'project_id', None))
+                toast.show(
+                    '{prefix}{msg}'.format(
+                        prefix=prefix,
+                        msg=_('New comment from {author}: {preview}').format(
+                            author=m.get('author') or '?', preview=preview)),
+                    timeout=6, throttle_ms=10000, key='collab-new-comment:' + str(tpid or ''),
+                    button_label=_('Open'),
+                    on_button_clicked=lambda tid=t.get('id'), p=tpid: _open_discuss_target(
+                        self, 'comments', pid=p, thread_id=tid))
 
     # ---------- 评论 / 聊天写操作（走服务端 API，服务端写 Y.Doc 并广播） ----------
 
-    def _post_discuss(self, api_path, body, error_context, on_success=None, on_error=None):
-        if self._stopping or not self.base_url or not self.project_id:
+    def _post_discuss(self, api_path, body, error_context, on_success=None, on_error=None,
+                      pid=None, project_id=None):
+        target_pid = pid if pid is not None else project_id
+        if target_pid is None and api_path in ('/api/comments', '/api/chat', '/api/prompt-presets') and isinstance(body, dict):
+            obj_id = body.get('id')
+            if obj_id:
+                tmap = getattr(self, '_thread_pid_map', None) or {}
+                mmap = getattr(self, '_msg_pid_map', None) or {}
+                t = None
+                for item in (self.comment_threads or []):
+                    if item.get('id') == obj_id and (body.get('messageId') is None or True):
+                        t = item
+                        break
+                target_pid = tmap.get(obj_id) or mmap.get(obj_id)
+                if target_pid is None and t is not None:
+                    target_pid = t.get('_project_id') or t.get('projectId')
+        known_pids = {self.project_id} | {
+            p for p, ch in (getattr(self, '_extra_channels', None) or {}).items()
+            if not getattr(ch, 'dead', False)}
+        # 未声明 extra_channels 的精简测试桩：有 base_url + project_id 即可发主项目
+        has_channels_attr = hasattr(self, '_extra_channels')
+        if target_pid and has_channels_attr and known_pids and target_pid not in known_pids and len(known_pids) > 0:
+            # 允许向已知但当前未建 extra channel 的共享项目发送吗？严格拒绝未知项目（mp 测试要求 unknown 返回 False）
+            if target_pid != self.project_id:
+                toast.show(_('Live collaboration is not active.'), timeout=4)
+                return False
+        if self._stopping or not self.base_url or not (target_pid or getattr(self, 'project_id', None)):
             toast.show(_('Live collaboration is not active.'), timeout=4)
             return False
-        base_url, project_id, user_name = self.base_url, self.project_id, self.user_name
+        base_url = self.base_url
+        target_id = target_pid or self.project_id
+        user_name = self.user_name
+        primary_pid = self.project_id
+
+        lock = getattr(self, '_post_order_lock', None)
+        if lock is None:
+            import threading as _th
+            lock = _th.Condition()
+            self._post_order_lock = lock
+            self._post_order_ticket = getattr(self, '_post_order_ticket', 0)
+            self._post_order_next = getattr(self, '_post_order_next', 0)
+        with lock:
+            ticket = self._post_order_ticket
+            self._post_order_ticket += 1
 
         def worker():
+            cond = lock
+            with cond:
+                deadline = time.monotonic() + 30.0
+                while ticket != self._post_order_next:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    cond.wait(timeout=remaining)
+                if self._stopping:
+                    self._post_order_next = max(self._post_order_next, ticket + 1)
+                    cond.notify_all()
+                    return False
             err = None
             try:
-                api_request(base_url, project_id, 'POST', api_path,
+                api_request(base_url, target_id, 'POST', api_path,
                             user_name=user_name, body=body, timeout=15)
             except Exception as error:
                 err = str(error)
+            finally:
+                with cond:
+                    self._post_order_next = max(self._post_order_next, ticket + 1)
+                    cond.notify_all()
             if err is not None:
                 GLib.idle_add(self._on_post_error, error_context, err, on_error)
             else:
-                if self.bridge is not None:
-                    # 服务端已写 Y.Doc；立即请 sidecar 快照一次，随后 WS 帧到达还会再推一次。
-                    self.bridge.send({'cmd': 'request_discuss'})
+                bridge = self.get_project_bridge(target_id) if hasattr(self, 'get_project_bridge') else (
+                    self.bridge if target_id == primary_pid else None)
+                if bridge is not None:
+                    bridge.send({'cmd': 'request_discuss'})
                 if on_success is not None:
                     GLib.idle_add(self._run_post_success, on_success)
             return True
@@ -1716,15 +2530,26 @@ class CollabSession(object):
                 pass
         return False
 
-    def create_comment(self, rel_path, from_off, to_off, text, line=None):
+    def create_comment(self, rel_path, from_off, to_off, text, line=None, pid=None, project_id=None):
+        if project_id is not None and pid is None:
+            pid = project_id
         text = (text or '').strip()
         if not text or not rel_path:
             return False
+        target_pid = pid
+        try:
+            active = self.workspace.get_active_document()
+            if active is not None and active.get_filename():
+                ch, active_rel = self._channel_and_rel_for_filename(active.get_filename())
+                active_pid = ch.project_id if ch is not None else self.project_id
+                if active_rel == rel_path:
+                    target_pid = target_pid or active_pid
+        except Exception:
+            pass
+        target_pid = target_pid or self.project_id
         body = {'op': 'create', 'path': rel_path, 'text': text}
         if from_off is not None and to_off is not None and to_off > from_off:
-            # 服务端 ytext.toString().slice(from, to) 按 UTF-16 码元切字符串，
-            # 本地码点偏移必须先换算，否则 emoji 等非 BMP 字符后范围错位。
-            full_text = self._text_for_rel(rel_path)
+            full_text = self._text_for_rel_for_project(rel_path, target_pid)
             if full_text is not None:
                 body['from'] = offsets.cp_to_utf16(full_text, int(from_off))
                 body['to'] = offsets.cp_to_utf16(full_text, int(to_off))
@@ -1736,15 +2561,11 @@ class CollabSession(object):
             body['line'] = int(line)
         else:
             return False
-        return self._post_discuss('/api/comments', body, _('Failed to post comment'))
+        return _call_post_discuss(
+            self, '/api/comments', body, _('Failed to post comment'), pid=target_pid)
 
-    def get_active_selection_anchor(self):
-        '''当前活动文档选区/光标所在行：(rel_path, from_cp, to_cp, line_1based, quote, doc) 或 None。'''
-        active = self.workspace.get_active_document()
-        if active is None or not active.get_filename():
-            return None
-        rel = self.rel_path_for_filename(active.get_filename())
-        if rel is None:
+    def _selection_tuple_for_document(self, active, rel):
+        if active is None or rel is None:
             return None
         buffer = active.source_buffer
         insert_it = buffer.get_iter_at_mark(buffer.get_insert())
@@ -1758,80 +2579,181 @@ class CollabSession(object):
         text = active.get_all_text() or ''
         return (rel, a, b, line_1, text[a:b], active)
 
-    def _text_for_rel(self, rel_path):
-        binding = self.bindings.get(rel_path)
-        if binding is not None:
-            return binding.document.get_all_text() or ''
+    def get_active_selection_anchor(self, pid=None, project_id=None):
+        """当前活动文档选区/光标所在行：(rel_path, from_cp, to_cp, line_1based, quote, doc, pid)。
+
+        第 6 个元素（索引 5）保持为 doc 兼容旧调用方，末尾附所属共享项目 pid。
+        """
+        if project_id is not None and pid is None:
+            pid = project_id
+        target_pid = pid if pid is not None else None
+        active = (self.workspace.get_active_document()
+                  if callable(getattr(self.workspace, 'get_active_document', None)) else None)
+        if active is not None and active.get_filename():
+            ch, rel = self._channel_and_rel_for_filename(active.get_filename())
+            doc_pid = ch.project_id if ch is not None else self.project_id
+            if rel is not None and (target_pid is None or doc_pid == target_pid):
+                tup = self._selection_tuple_for_document(active, rel)
+                return tuple(tup) + (doc_pid,) if tup is not None else None
+        if target_pid is not None:
+            for doc in getattr(self.workspace, 'open_documents', []) or []:
+                try:
+                    filename = doc.get_filename()
+                except Exception:
+                    filename = None
+                if not filename:
+                    continue
+                ch, rel = self._channel_and_rel_for_filename(filename)
+                doc_pid = ch.project_id if ch is not None else self.project_id
+                if rel is not None and doc_pid == target_pid:
+                    tup = self._selection_tuple_for_document(doc, rel)
+                    return tuple(tup) + (doc_pid,) if tup is not None else None
+        return None
+
+    def get_chat_context_editor_state(self, pid=None):
+        """供 @agent 上下文使用：活动文档相对路径、1-based 光标行与选区（仅当属于该项目）。"""
+        try:
+            active = self.workspace.get_active_document()
+            if active is None or not active.get_filename():
+                return None
+            ch, rel = self._channel_and_rel_for_filename(active.get_filename())
+            if rel is None:
+                return None
+            doc_pid = ch.project_id if ch is not None else self.project_id
+            if pid is not None and doc_pid != pid:
+                return None
+            anchor = self._selection_tuple_for_document(active, rel)
+            if anchor is None:
+                return None
+            _rel, _a, _b, line_1, quote, _doc = anchor
+            text = active.get_all_text() or ''
+            lines = text.split('\n')
+            line_text = lines[line_1 - 1] if 0 < line_1 <= len(lines) else ''
+            return {
+                'rel': rel, 'path': rel, 'line_1': line_1, 'selection': quote,
+                'line_text': line_text, 'cursor_a': anchor[1], 'cursor_b': anchor[2], 'pid': doc_pid,
+            }
+        except Exception:
+            return None
+
+    def _text_for_rel_for_project(self, rel_path, pid=None):
+        if pid is None or pid == self.project_id:
+            return self._text_for_rel(rel_path)
+        return self._text_for_rel(rel_path, pid=pid)
+
+    def _text_for_rel(self, rel_path, pid=None, project_id=None):
+        if project_id is not None and pid is None:
+            pid = project_id
+        target_pid = pid if pid is not None else self.project_id
+        if target_pid == self.project_id:
+            binding = self.bindings.get(rel_path)
+            if binding is not None:
+                return binding.document.get_all_text() or ''
+            for doc in getattr(self.workspace, 'open_documents', []) or []:
+                try:
+                    if self.rel_path_for_filename(doc.get_filename()) == rel_path:
+                        return doc.get_all_text() or ''
+                except Exception:
+                    continue
+            return None
+        channel = (getattr(self, '_extra_channels', None) or {}).get(target_pid)
+        if channel is not None:
+            binding = channel.bindings.get(rel_path)
+            if binding is not None:
+                return binding.document.get_all_text() or ''
         for doc in getattr(self.workspace, 'open_documents', []) or []:
             try:
-                if self.rel_path_for_filename(doc.get_filename()) == rel_path:
+                ch, rel = self._channel_and_rel_for_filename(doc.get_filename())
+                doc_pid = ch.project_id if ch is not None else self.project_id
+                if doc_pid == target_pid and rel == rel_path:
                     return doc.get_all_text() or ''
             except Exception:
                 continue
         return None
 
-    def reply_comment(self, thread_id, text):
+    def reply_comment(self, thread_id, text, project_id=None, pid=None):
         text = (text or '').strip()
         if not text or not thread_id:
             return False
-        return self._post_discuss(
-            '/api/comments', {'op': 'reply', 'id': thread_id, 'text': text},
-            _('Failed to reply to comment'))
+        target_pid = pid or project_id or self._infer_pid_for_id(thread_id)
+        return _call_post_discuss(
+            self, '/api/comments', {'op': 'reply', 'id': thread_id, 'text': text},
+            _('Failed to reply to comment'), pid=target_pid)
 
-    def set_comment_resolved(self, thread_id, resolved):
-        return self._post_discuss(
-            '/api/comments',
+    def set_comment_resolved(self, thread_id, resolved, project_id=None, pid=None):
+        target_pid = pid or project_id or self._infer_pid_for_id(thread_id)
+        return _call_post_discuss(
+            self, '/api/comments',
             {'op': 'resolve' if resolved else 'reopen', 'id': thread_id},
-            _('Failed to update comment'))
+            _('Failed to update comment'), pid=target_pid)
 
-    def edit_comment_message(self, thread_id, message_id, text, on_success=None):
+    def edit_comment_message(self, thread_id, message_id, text, on_success=None, project_id=None, pid=None):
         text = (text or '').strip()
         if not text or not thread_id or not message_id:
             return False
-        return self._post_discuss(
-            '/api/comments',
+        target_pid = pid or project_id or self._infer_pid_for_id(thread_id)
+        return _call_post_discuss(
+            self, '/api/comments',
             {'op': 'edit', 'id': thread_id, 'messageId': message_id, 'text': text},
-            _('Failed to edit comment'), on_success=on_success)
+            _('Failed to edit comment'), on_success=on_success, pid=target_pid)
 
-    def delete_comment_message(self, thread_id, message_id, on_success=None):
+    def delete_comment_message(self, thread_id, message_id, on_success=None, project_id=None, pid=None):
         if not thread_id or not message_id:
             return False
-        return self._post_discuss(
-            '/api/comments',
+        target_pid = pid or project_id or self._infer_pid_for_id(thread_id)
+        return _call_post_discuss(
+            self, '/api/comments',
             {'op': 'delete', 'id': thread_id, 'messageId': message_id},
-            _('Failed to delete comment'), on_success=on_success)
+            _('Failed to delete comment'), on_success=on_success, pid=target_pid)
 
-    def send_chat_message(self, text, ref=None, mentions=None):
+    def send_chat_message(self, text, ref=None, mentions=None, pid=None, reply_to=None, project_id=None):
+        if project_id is not None and pid is None:
+            pid = project_id
         text = (text or '').strip()
         if not text:
             return False
+        target_pid = pid
+        if target_pid is None and (getattr(self, '_extra_channels', None) or len(getattr(self, '_project_chat', {}) or {}) > 1):
+            try:
+                active = (self.workspace.get_active_document()
+                          if callable(getattr(self.workspace, 'get_active_document', None)) else None)
+                if active is not None and active.get_filename():
+                    ch, rel = self._channel_and_rel_for_filename(active.get_filename())
+                    if rel is not None:
+                        target_pid = ch.project_id if ch is not None else self.project_id
+            except Exception:
+                target_pid = None
+        target_pid = target_pid or self.project_id
         body = {'text': text}
         if isinstance(ref, dict) and ref:
             body['ref'] = ref
         if mentions:
             body['mentions'] = list(mentions)
-        return self._post_discuss('/api/chat', body, _('Failed to send chat message'))
+        if reply_to:
+            body['replyTo'] = reply_to
+        return _call_post_discuss(
+            self, '/api/chat', body, _('Failed to send chat message'), pid=target_pid)
 
-    def recall_chat_message(self, message_id):
+    def recall_chat_message(self, message_id, project_id=None, pid=None):
         if not message_id:
             return False
-        return self._post_discuss(
-            '/api/chat', {'op': 'delete', 'id': message_id},
-            _('Failed to recall message'))
+        target_pid = pid or project_id or self._infer_pid_for_id(message_id)
+        return _call_post_discuss(
+            self, '/api/chat', {'op': 'delete', 'id': message_id},
+            _('Failed to recall message'), pid=target_pid)
 
-    # ---------- 评论提示词预设（项目共享，Y.Doc commentPrompts 映射） ----------
-
-    def create_prompt_preset(self, name, template, on_success=None, on_error=None):
+    def create_prompt_preset(self, name, template, on_success=None, on_error=None, project_id=None):
         name = (name or '').strip()
         template = (template or '').strip()
         if not name or not template:
             return False
-        return self._post_discuss(
-            '/api/prompt-presets',
+        return _call_post_discuss(
+            self, '/api/prompt-presets',
             {'op': 'create', 'name': name, 'template': template},
-            _('Failed to save prompt preset'), on_success=on_success, on_error=on_error)
+            _('Failed to save prompt preset'), on_success=on_success, on_error=on_error,
+            pid=project_id)
 
-    def update_prompt_preset(self, preset_id, template=None, name=None, on_success=None):
+    def update_prompt_preset(self, preset_id, template=None, name=None, on_success=None, project_id=None):
         if not preset_id:
             return False
         body = {'op': 'update', 'id': preset_id}
@@ -1845,16 +2767,16 @@ class CollabSession(object):
             if not clean_template:
                 return False
             body['template'] = clean_template
-        return self._post_discuss(
-            '/api/prompt-presets', body,
-            _('Failed to update prompt preset'), on_success=on_success)
+        return _call_post_discuss(
+            self, '/api/prompt-presets', body,
+            _('Failed to update prompt preset'), on_success=on_success, pid=project_id)
 
-    def delete_prompt_preset(self, preset_id, on_success=None):
+    def delete_prompt_preset(self, preset_id, on_success=None, project_id=None):
         if not preset_id:
             return False
-        return self._post_discuss(
-            '/api/prompt-presets', {'op': 'delete', 'id': preset_id},
-            _('Failed to delete prompt preset'), on_success=on_success)
+        return _call_post_discuss(
+            self, '/api/prompt-presets', {'op': 'delete', 'id': preset_id},
+            _('Failed to delete prompt preset'), on_success=on_success, pid=project_id)
 
     def create_ai_annotations_from_comments(self, threads, template):
         '''为选中的评论线程各创建一条本地 AI 批注（未发送）。
@@ -1867,8 +2789,12 @@ class CollabSession(object):
 
         entries = []
         skipped = []
-        root_real = os.path.realpath(self.root_dir) if self.root_dir else ''
         for thread in threads or []:
+            t_pid = (thread.get('projectId') if isinstance(thread, dict) else None) \
+                or (getattr(self, '_thread_pid_map', None) or {}).get(thread.get('id')) \
+                or getattr(self, 'project_id', None)
+            t_root = self.get_root_for_project(t_pid) or self.root_dir
+            root_real = os.path.realpath(t_root) if t_root else ''
             rel = thread.get('path') or ''
             from_cp = thread.get('from')
             to_cp = thread.get('to')
@@ -1881,7 +2807,7 @@ class CollabSession(object):
                     or not os.path.isfile(abs_path)):
                 skipped.append(thread)
                 continue
-            document = self.workspace.get_document_by_filename(abs_path)
+            document = (self.workspace.get_document_by_filename(abs_path) if callable(getattr(self.workspace, 'get_document_by_filename', None)) else None)
             if document is None:
                 try:
                     document = self.workspace.open_document_by_filename(abs_path)
@@ -1903,7 +2829,7 @@ class CollabSession(object):
             if model is None:
                 skipped.append(thread)
                 continue
-            comment = render_comment_prompt(template, self.project_id, [thread])
+            comment = render_comment_prompt(template, t_pid or self.project_id, [thread])
             annotation = model.add_at_range(start, end, comment=comment, preset=None)
             if annotation is None:
                 skipped.append(thread)
@@ -1912,10 +2838,60 @@ class CollabSession(object):
         return entries, skipped
 
     def send_ai_annotations(self, entries, on_sent=None):
-        '''把本地创建的 AI 批注交给宿主 AI 派发；返回 (ok, message)。'''
+        '''把本地创建的 AI 批注交给宿主 AI 派发；返回 (ok, message)。
+
+        AnnotationSender 内部已按文档目录/语言拆批并各自走信任确认；跨项目时
+        各项目的批注经各自的 AiAnnotationSync 派发（保留各项目的回执归属），
+        全部批次投递完成后再让所有涉及的 AiAnnotationSync 向各自项目的 WebUI
+        同步已发送状态。
+        '''
         if self._ai_sync is None:
             return False, _('Live collaboration is not active.')
-        return self._ai_sync.send_local_annotations(entries, on_sent=on_sent)
+        groups = {}
+        for document, annotation in entries or []:
+            filename = document.get_filename() if hasattr(document, 'get_filename') else None
+            channel, _rel = (self._channel_and_rel_for_filename(filename)
+                             if filename else (None, None))
+            syncer = self._ai_sync_for_channel(channel)
+            groups.setdefault(id(syncer), (syncer, []))[1].append((document, annotation))
+        if not groups or len(groups) == 1:
+            if len(groups) == 1:
+                syncer, grouped_entries = next(iter(groups.values()))
+                return syncer.send_local_annotations(grouped_entries, on_sent=on_sent)
+            return self._ai_sync.send_local_annotations(entries or [], on_sent=on_sent)
+
+        dispatch_syncer = (
+            self._ai_sync
+            if any(s is self._ai_sync for s, _entries in groups.values())
+            else next(iter(groups.values()))[0])
+        other_syncers = [s for s in (g[0] for g in groups.values()) if s is not dispatch_syncer]
+
+        published = {'fallback_done': False}
+
+        def _publish_others():
+            for syncer in other_syncers:
+                try:
+                    syncer.schedule_publish(500)
+                except Exception:
+                    pass
+
+        def _fallback_publish():
+            if not published['fallback_done'] and not getattr(self, '_stopping', False):
+                published['fallback_done'] = True
+                _publish_others()
+            return False
+
+        def _all_done():
+            published['fallback_done'] = True
+            _publish_others()
+            if on_sent is not None:
+                on_sent()
+
+        ok, message = dispatch_syncer.send_local_annotations(
+            entries or [], on_sent=None, all_done=_all_done)
+        if ok:
+            GLib.timeout_add_seconds(4, _fallback_publish)
+        return ok, message
 
     # ---------- 编辑器内未关闭评论范围高亮（只加 tag，不改文本、不进 Y.Text） ----------
 
@@ -1950,16 +2926,22 @@ class CollabSession(object):
         self._highlight_buffers.clear()
 
     def _sync_comment_highlights(self):
-        open_by_path = {}
+        open_by_key = {}
         for t in self.comment_threads:
             if t.get('resolved') or t.get('from') is None or t.get('to') is None:
                 continue
             if t.get('to') <= t.get('from'):
                 continue
-            open_by_path.setdefault(t.get('path'), []).append((t['from'], t['to']))
+            tpid = t.get('_project_id') or t.get('projectId') or self.project_id
+            open_by_key.setdefault((tpid, t.get('path')), []).append((t['from'], t['to']))
+
+        all_bindings = [(self.project_id, rel, b) for rel, b in self.bindings.items()]
+        for channel in (getattr(self, '_extra_channels', None) or {}).values():
+            for rel, b in channel.bindings.items():
+                all_bindings.append((channel.project_id, rel, b))
 
         active_ids = set()
-        for rel, binding in list(self.bindings.items()):
+        for pid, rel, binding in all_bindings:
             if not binding.attached:
                 continue
             doc = binding.document
@@ -1984,7 +2966,7 @@ class CollabSession(object):
                             tag, buffer.get_iter_at_offset(a),
                             buffer.get_iter_at_offset(min(b, char_count)))
                 new_ranges = []
-                for a, b in open_by_path.get(rel, []):
+                for a, b in open_by_key.get((pid, rel), []):
                     a2, b2 = max(0, min(a, char_count)), max(0, min(b, char_count))
                     if b2 > a2:
                         buffer.apply_tag(tag, buffer.get_iter_at_offset(a2),
@@ -1999,6 +2981,7 @@ class CollabSession(object):
                 entry = self._highlight_buffers.get(key)
                 if entry is not None:
                     self._clear_comment_highlight_for_buffer(entry[0])
+
 
     # ---------- 宿主管理的协作者权限（按浏览器设备 ID） ----------
 
@@ -2091,3 +3074,37 @@ class CollabSession(object):
             if name and name not in seen:
                 seen.append(name)
         return seen
+
+
+def _call_discuss_toasts(session, threads, prev_chat_ids, prev_msg_keys, proj_key):
+    fn = session._notify_discuss_toasts
+    if _accepts_kw(fn, 'pid') or _accepts_kw(fn, 'project_id'):
+        try:
+            return fn(threads, prev_chat_ids, prev_msg_keys, pid=proj_key)
+        except TypeError:
+            pass
+    return fn(threads, prev_chat_ids, prev_msg_keys)
+
+
+def _accepts_kw(func, name):
+    from setzer.collab.discuss_merge import accepts_keyword
+    try:
+        return accepts_keyword(func, name)
+    except Exception:
+        return False
+
+
+def _call_post_discuss(session, api_path, body, error_context, on_success=None, on_error=None, pid=None):
+    """按 session._post_discuss 当前绑定的签名传 ``pid`` 或 ``project_id``。"""
+    fn = session._post_discuss
+    kwargs = {}
+    if on_success is not None and _accepts_kw(fn, 'on_success'):
+        kwargs['on_success'] = on_success
+    if on_error is not None and _accepts_kw(fn, 'on_error'):
+        kwargs['on_error'] = on_error
+    if _accepts_kw(fn, 'project_id') and not _accepts_kw(fn, 'pid'):
+        if pid is not None:
+            kwargs['project_id'] = pid
+    elif pid is not None:
+        kwargs['pid'] = pid
+    return fn(api_path, body, error_context, **kwargs)

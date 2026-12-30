@@ -1134,7 +1134,24 @@ class CollabHeaderController(object):
         session = self._observed_session
         if session is None:
             return
-        url = getattr(session, 'browser_url', None) or session.share_url
+        url = None
+        # 当前活动文档属于某个附加共享项目时，直接打开该项目的 WebUI；
+        # 用户仍可在 Web 端左上角项目列表切换到其它共享项目。
+        workspace = getattr(self, 'workspace', None)
+        active_doc = (workspace.get_active_document()
+                      if workspace is not None and hasattr(workspace, 'get_active_document')
+                      else None)
+        filename = (active_doc.get_filename()
+                    if active_doc is not None and hasattr(active_doc, 'get_filename')
+                    else None)
+        browser_for = getattr(session, 'browser_url_for', None)
+        channel_for_file = getattr(session, '_channel_and_rel_for_filename', None)
+        if filename and callable(browser_for) and callable(channel_for_file):
+            channel, _rel = channel_for_file(filename)
+            if channel is not None and getattr(channel, 'project_id', None):
+                url = browser_for(channel.project_id)
+        if not url:
+            url = getattr(session, 'browser_url', None) or session.share_url
         if url:
             Gtk.show_uri(self.button.get_root(), url, Gdk.CURRENT_TIME)
 

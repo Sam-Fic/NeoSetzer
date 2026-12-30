@@ -216,11 +216,16 @@ def align_diff_rows(old_text, new_text):
     return rows
 
 
-def chat_mention_names(session):
-    """Candidates for ``@`` completion: online peers + 'agent' + 'all', excluding self."""
+def chat_mention_names(session, project_id=None):
+    """Candidates for ``@`` completion: online peers + 'agent' + 'all', excluding self.
+
+    ``project_id`` 指定时只列该共享项目的在线成员（peers 无 ``_project_id`` 标记时不过滤）。
+    """
     my_name = (getattr(session, 'user_name', None) or '').strip()
     names = []
     for peer in getattr(session, 'peers', None) or []:
+        if project_id and peer.get('_project_id') and peer.get('_project_id') != project_id:
+            continue
         name = str(peer.get('name') or '').strip()
         if name and name != my_name and not name.endswith(' · agent') and name not in names:
             names.append(name)

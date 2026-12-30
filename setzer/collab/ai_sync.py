@@ -20,6 +20,7 @@
 所有方法都在 GTK 主线程调用。
 '''
 
+import inspect
 import os
 import sys
 import time
@@ -30,6 +31,15 @@ from gi.repository import GLib
 
 from setzer.ai_fix.presets import canonical_annotation_preset_reference
 from setzer.helpers import path as path_helpers, toast
+
+
+def _accepts_kwarg(func, name):
+    try:
+        params = inspect.signature(func).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 _COLLAB_META_KEYS = ('collab_key', 'collab_created', 'collab_updated', 'collab_author')
 
@@ -48,8 +58,13 @@ def _safe_int(value, default=0):
 class AiAnnotationSync(object):
     '''一次 CollabSession 生命周期内的 AI 批注同步器。'''
 
-    def __init__(self, session):
+    def __init__(self, session, channel=None):
         self.session = session
+        self.channel = channel   # None = 主项目；否则为 _ProjectChannel（附加共享项目）
+        self.project_id = (channel.project_id if channel is not None
+                           else getattr(session, 'project_id', None))
+        self.root_dir = (channel.root_dir if channel is not None
+                         else getattr(session, 'root_dir', None))
         self._publish_timeout = None
         self._retry_timeout = None
         self._pending_retry = {}       # key -> (entry_dict, attempts_left)
@@ -57,7 +72,7 @@ class AiAnnotationSync(object):
         self._removed_pending = set()  # 已请求删除、等待 Y.Map 快照确认的键（防复活）
         self._seen_keys = set()        # 最近一次 sidecar 快照里 Y.Map 的键集合
         self._last_incoming = {}       # key -> 最新远端快照项
-        self._handled_cmds = set()
+        self._handled_cmds = {}
         self._applying_remote = False
         self._settings_connected = False
         self._active = False
@@ -109,7 +124,8 @@ class AiAnnotationSync(object):
             self._settings_connected = False
 
     def _bridge(self):
-        bridge = getattr(self.session, 'bridge', None)
+        bridge = (self.channel.bridge if self.channel is not None
+                  else getattr(self.session, 'bridge', None))
         if bridge is None:
             return None
         is_running = getattr(bridge, 'is_running', None)
@@ -233,8 +249,52 @@ class AiAnnotationSync(object):
     def _open_documents(self):
         return list(getattr(self.session.workspace, 'open_documents', []) or [])
 
+    def _rel_for_path(self, filename):
+        '''按本同步器所属项目的根目录换算相对路径（不在该项目内返回 None）。'''
+        if not filename:
+            return None
+        if self.channel is None:
+            return self.session.rel_path_for_filename(filename)
+        root = os.path.realpath(self.channel.root_dir)
+        real = os.path.realpath(filename)
+        if real == root or not real.startswith(root.rstrip(os.sep) + os.sep):
+            return None
+        rel = os.path.relpath(real, root).replace(os.sep, '/')
+        parts = rel.split('/')
+        if (any(p in ('', '.', '..') for p in parts) or parts[0] in ('.git', '.texwerk')
+                or parts[-1].startswith('.texwerk-tmp-')):
+            return None
+        return rel
+
+    def _owns_document(self, document):
+        try:
+            return self._rel_for_path(document.get_filename()) is not None
+        except Exception:
+            return False
+
+    def _in_foreign_extra_project(self, filename):
+        '''该文件属于其它附加共享项目（主同步器不应代发，也不该报 not-in-project）。'''
+        if self.channel is not None or not filename:
+            return False
+        real = os.path.realpath(filename)
+        for channel in list((getattr(self.session, '_extra_channels', None) or {}).values()):
+            root = os.path.realpath(channel.root_dir)
+            if real != root and real.startswith(root.rstrip(os.sep) + os.sep):
+                return True
+        return False
+
+    def _publish_documents(self):
+        if self.channel is not None:
+            return [d for d in self._open_documents() if self._owns_document(d)]
+        return [d for d in self._open_documents()
+                if not self._in_foreign_extra_project(d.get_filename())]
+
     def _iter_local(self):
         for document in self._open_documents():
+            if self._in_foreign_extra_project(document.get_filename()):
+                continue
+            if not self._owns_document(document):
+                continue
             model = getattr(document, 'ai_annotations', None)
             if model is None:
                 continue
@@ -268,13 +328,13 @@ class AiAnnotationSync(object):
                     os.path.basename(filename) if filename else '<unsaved>',
                     annotation.get('id') if annotation else '-', reason))
 
-        for document in self._open_documents():
+        for document in self._publish_documents():
             filename = document.get_filename()
             model = getattr(document, 'ai_annotations', None)
             if model is None:
                 continue
             local_annotations = list(model.get_all())
-            rel = self.session.rel_path_for_filename(filename)
+            rel = self._rel_for_path(filename)
             if not rel:
                 # 不在共享工程内的文件本就不该同步；但必须留痕，否则用户会
                 # 以为批注已经发布到网页端。
@@ -472,7 +532,7 @@ class AiAnnotationSync(object):
     def _find_open_document(self, rel):
         for document in self._open_documents():
             try:
-                if self.session.rel_path_for_filename(document.get_filename()) == rel:
+                if self._rel_for_path(document.get_filename()) == rel:
                     return document
             except Exception:
                 continue
@@ -484,11 +544,11 @@ class AiAnnotationSync(object):
         parts = rel.split('/')
         if any(p in ('', '.', '..') for p in parts) or parts[0] in ('.git', '.texwerk'):
             return None
-        abs_path = os.path.realpath(os.path.join(self.session.root_dir, rel))
-        root = os.path.realpath(self.session.root_dir)
+        root = os.path.realpath(self.root_dir)
+        abs_path = os.path.realpath(os.path.join(root, rel))
         if abs_path != root and not abs_path.startswith(root.rstrip(os.sep) + os.sep):
             return None
-        return rel if self.session.rel_path_for_filename(abs_path) == rel else None
+        return rel if self._rel_for_path(abs_path) == rel else None
 
     def _import_remote_entry(self, entry, attempts_left=15):
         key = str(entry.get('id') or '')
@@ -508,7 +568,7 @@ class AiAnnotationSync(object):
 
         document = self._find_open_document(rel)
         if document is None:
-            abs_path = os.path.join(self.session.root_dir, rel)
+            abs_path = os.path.join(self.root_dir, rel)
             if not os.path.isfile(abs_path):
                 return None
             opener = getattr(self.session.workspace, 'open_document_by_filename', None)
@@ -581,9 +641,9 @@ class AiAnnotationSync(object):
         if cid and cid in self._handled_cmds:
             return
         if cid:
-            self._handled_cmds.add(cid)
-            if len(self._handled_cmds) > 200:
-                self._handled_cmds = set(list(self._handled_cmds)[-100:])
+            self._handled_cmds[cid] = True
+            while len(self._handled_cmds) > 200:
+                self._handled_cmds.pop(next(iter(self._handled_cmds)))
 
         action = str(msg.get('action') or '')
         ids = [str(x) for x in (msg.get('ids') or []) if x]
@@ -613,7 +673,10 @@ class AiAnnotationSync(object):
         if action == 'send_all':
             getter = getattr(self.session.workspace, 'get_annotation_entries', None)
             if callable(getter):
-                entries = [(d, a) for d, a in getter() if not a.get('sent')]
+                # 只发本项目文档的批注：网页端按 ?project= 隔离，不能把别的共享项目一起发走。
+                entries = [(d, a) for d, a in getter()
+                           if not a.get('sent') and self._owns_document(d)
+                           and not self._in_foreign_extra_project(d.get_filename())]
             else:
                 entries = [(d, a) for d, m, a in self._iter_local() if not a.get('sent')]
         elif action == 'send':
@@ -661,8 +724,10 @@ class AiAnnotationSync(object):
                 cid, True,
                 _('Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s).').format(count=len(entries)))
 
-    def send_local_annotations(self, entries, on_sent=None):
-        '''派发宿主本地创建的 AI 批注（评论提示词「Send to AI」）；返回 (ok, message)。'''
+    def send_local_annotations(self, entries, on_sent=None, all_done=None):
+        '''派发宿主本地创建的 AI 批注（评论提示词「Send to AI」）；返回 (ok, message)。
+
+        ``all_done`` 非空时在全部批次成功投递后才触发（兼容不支持该参数的 sender）。'''
         if not self._active or getattr(self.session, '_stopping', False):
             return False, _('Live collaboration is not active.')
         if not entries:
@@ -688,7 +753,31 @@ class AiAnnotationSync(object):
                     pass
 
         try:
-            sender.send_annotations(entries, on_sent=report_sent)
+            if all_done is not None and _accepts_kwarg(sender.send_annotations, 'all_done'):
+                state_all = {'done': False}
+
+                def report_all():
+                    if state_all['done']:
+                        return
+                    state_all['done'] = True
+                    self.schedule_publish(500)
+                    all_done()
+
+                sender.send_annotations(entries, on_sent=report_sent, all_done=report_all)
+            elif all_done is not None:
+                # 不支持 all_done 的旧式 sender：退化为首批投递回调里触发一次 all_done。
+                base_done = {'fired': False}
+
+                def legacy_all_done():
+                    if base_done['fired']:
+                        return
+                    base_done['fired'] = True
+                    self.schedule_publish(500)
+                    all_done()
+
+                sender.send_annotations(entries, on_sent=legacy_all_done)
+            else:
+                sender.send_annotations(entries, on_sent=report_sent)
         except Exception as exc:
             return False, _('Failed to dispatch AI annotations: {reason}').format(reason=str(exc))[:300]
 

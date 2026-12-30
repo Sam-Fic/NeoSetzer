@@ -1257,6 +1257,324 @@ class TestGtkCollabIntegration(unittest.TestCase):
             session.stop(block=True)
 
     @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_multiproject_webui_picker_chat_agent_and_comments(self):
+        ready, reason = runtime_ready_for_integration()
+        if not ready:
+            self.skipTest(reason)
+        chrome = '/usr/bin/google-chrome' if os.path.isfile('/usr/bin/google-chrome') else '/usr/bin/chromium'
+        if not os.path.isfile(chrome):
+            self.skipTest('chromium/google-chrome not installed')
+        import json as _json
+        import subprocess
+        from gi.repository import GLib
+        from setzer.collab.agent_mirror import set_agent_chat_target
+        from setzer.collab.session import CollabSession
+
+        checkout = os.path.realpath(texwerk_checkout_for_tests())
+        if not os.path.isdir(os.path.join(checkout, 'node_modules', 'playwright-core')):
+            self.skipTest('playwright-core not installed in TeXWerk checkout')
+
+        root_tmp = tempfile.mkdtemp(prefix='tw-mp-web-e2e-')
+        d1 = os.path.join(root_tmp, 'primary')
+        d2 = os.path.join(root_tmp, 'webextra')
+        os.makedirs(d1)
+        os.makedirs(d2)
+        p1 = os.path.join(d1, 'main.tex')
+        p2 = os.path.join(d2, 'main.tex')
+        with open(p1, 'w', encoding='utf-8') as handle:
+            handle.write('alpha primary\nsecond line\n')
+        with open(p2, 'w', encoding='utf-8') as handle:
+            handle.write('beta extra\nsecond line\n')
+        doc1 = self._make_document(p1, 'alpha primary\nsecond line\n')
+        doc2 = self._make_document(p2, 'beta extra\nsecond line\n')
+        ws = self._make_workspace(d1, doc1)
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [d1, d2]
+        ws.settings.values['texwerk_directory'] = checkout
+        ws.settings.values['texwerk_share_scope'] = 'local'
+
+        def pump(duration):
+            end = time.monotonic() + duration
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.015)
+
+        def pump_until(pred, timeout):
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                if pred():
+                    return True
+                pump(0.05)
+            return bool(pred())
+
+        session = CollabSession(ws, d1, project_id='hostp1')
+        out_path = os.path.join(root_tmp, 'web_e2e_result.json')
+        script_path = os.path.join(checkout, f'.neosetzer-mp-web-e2e-{os.getpid()}.mjs')
+        proc = None
+
+        class _RecordingAgent(object):
+            def __init__(self):
+                self.sent = []
+
+            def send(self, prompt, root_dir):
+                self.sent.append((prompt, root_dir))
+                return True, ''
+
+        js_script = r'''import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const base = process.env.MP_E2E_BASE;
+const p1 = process.env.MP_E2E_P1;
+const p2 = process.env.MP_E2E_P2;
+const outPath = process.env.MP_E2E_OUT;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const steps = [];
+
+async function until(label, fn, arg = null, timeoutMs = 20000) {
+  const end = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < end) {
+    try {
+      last = await page.evaluate(fn, arg);
+      if (last) return last;
+    } catch (e) {
+      last = String(e?.message || e);
+    }
+    await sleep(250);
+  }
+  throw new Error(`timeout waiting for ${label}; last=${JSON.stringify(last)}`);
+}
+
+async function openPickerAndSwitch(target) {
+  await until('open picker via brand', () => {
+    const b = document.querySelector('.brand');
+    if (!b) return false;
+    b.click();
+    return true;
+  });
+  await until('picker lists both projects', ([a, b]) => {
+    const names = [...document.querySelectorAll('.picker-overlay .picker-name')].map((e) => e.textContent || '');
+    return (names.includes(a) && names.includes(b)) ? names : false;
+  }, [p1, p2]);
+  await until(`click picker row ${target}`, (id) => {
+    const row = [...document.querySelectorAll('.picker-overlay button.picker-row')]
+      .find((r) => r.querySelector('.picker-name')?.textContent === id);
+    if (!row) return false;
+    row.click();
+    return true;
+  }, target);
+  await until(`url project=${target}`, (id) => new URL(location.href).searchParams.get('project') === id, target, 15000);
+  await page.reload();
+  await until('brand after reload', () => Boolean(document.querySelector('.brand')));
+}
+
+async function selectViewerTab(label) {
+  await until(`click viewer tab ${label}`, (name) => {
+    const tab = [...document.querySelectorAll('.viewer-tabs .tab')]
+      .find((e) => (e.textContent || '').trim().startsWith(name));
+    if (!tab) return false;
+    tab.click();
+    return true;
+  }, label);
+  await sleep(250);
+}
+
+function sendChatIntoDom(text) {
+  const box = document.querySelector('.chat-input');
+  if (!box || box.offsetParent === null) return false;
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+  setter.call(box, text);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  const btn = document.querySelector('.chat-compose button.primary');
+  if (!btn) return false;
+  btn.click();
+  return true;
+}
+
+const browser = await chromium.launch({
+  executablePath: process.env.MP_E2E_CHROME,
+  args: ['--no-sandbox', '--disable-gpu'],
+});
+let page;
+try {
+  page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  await page.addInitScript(() => { localStorage.setItem('texwerk-name', 'WebE2E'); });
+  await page.goto(`${base}/?project=${encodeURIComponent(p1)}`);
+  await until('initial brand', () => Boolean(document.querySelector('.brand')));
+
+  await openPickerAndSwitch(p2);
+  steps.push('picker switch p1 -> p2');
+
+  await selectViewerTab('Comments');
+  await until('p2 comments visible and p1 absent', () => {
+    const t = document.querySelector('.comments-view')?.textContent || '';
+    return t.includes('p2 seed comment beta') && !t.includes('p1 seed comment alpha');
+  });
+  await until('reply box filled and submitted', () => {
+    const box = document.querySelector('.comments-view textarea.reply-box');
+    if (!box) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(box, 'p2 reply from browser');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    return true;
+  });
+  await until('p2 reply rendered in WebUI', () => (document.querySelector('.comments-view')?.textContent || '')
+    .includes('p2 reply from browser'));
+  steps.push('p2 comments isolated and replied in WebUI');
+
+  await selectViewerTab('Chat');
+  await until('send p2 chat', sendChatIntoDom, 'p2 chat from browser');
+  await until('p2 chat rendered', () => (document.querySelector('.chat-list')?.textContent || '')
+    .includes('p2 chat from browser'));
+  await until('send p2 @agent', sendChatIntoDom, '@agent route from p2 browser');
+  await until('p2 @agent rendered', () => (document.querySelector('.chat-list')?.textContent || '')
+    .includes('@agent route from p2 browser'));
+  steps.push('p2 chat sent in WebUI');
+
+  await openPickerAndSwitch(p1);
+  await selectViewerTab('Chat');
+  await until('p1 chat panel loaded', () => {
+    const el = document.querySelector('.chat-list');
+    return Boolean(el && el.offsetParent !== null);
+  });
+  await sleep(1500);
+  const p1ChatText = await page.evaluate(() => document.querySelector('.chat-list')?.textContent || '');
+  assert.ok(!p1ChatText.includes('p2 chat from browser'), 'p2 chat leaked into p1 view: ' + p1ChatText);
+  assert.ok(!p1ChatText.includes('@agent route from p2 browser'), 'p2 @agent leaked into p1 view');
+  await until('send p1 chat', sendChatIntoDom, 'p1 chat from browser');
+  await until('p1 chat rendered', () => (document.querySelector('.chat-list')?.textContent || '')
+    .includes('p1 chat from browser'));
+
+  await selectViewerTab('Comments');
+  await until('p1 comments isolated', () => {
+    const t = document.querySelector('.comments-view')?.textContent || '';
+    return t.includes('p1 seed comment alpha') && !t.includes('p2 seed comment beta')
+      && !t.includes('p2 reply from browser');
+  });
+  steps.push('switch back to p1 isolated');
+
+  writeFileSync(outPath, JSON.stringify({ ok: true, steps }));
+  await browser.close();
+  process.exit(0);
+} catch (err) {
+  let diag = {};
+  try {
+    diag = await page.evaluate(() => ({
+      url: location.href,
+      tabs: [...document.querySelectorAll('.viewer-tabs .tab')].map((e) => e.textContent),
+      commentsText: [...document.querySelectorAll('.comments-view')].map((e) => (e.textContent || '').slice(0, 500)),
+      chatText: (document.querySelector('.chat-list')?.textContent || '').slice(0, 500),
+    }));
+  } catch {}
+  try { writeFileSync(outPath, JSON.stringify({ ok: false, steps, error: String(err), stack: err?.stack, diag })); } catch {}
+  await browser.close().catch(() => {});
+  console.error(err);
+  process.exit(1);
+}
+'''
+        try:
+            self.assertTrue(session.start())
+            self.assertTrue(pump_until(lambda: session.state == 'active', 25),
+                            f'session state={session.state} detail={session.state_detail}')
+            self.assertIn('webextra', session._extra_channels)
+            self.assertTrue(pump_until(
+                lambda: all(
+                    (b := session.get_binding_for_document(d)) is not None and b.attached
+                    for d in (doc1, doc2)), 15),
+                'both documents must be attached')
+
+            server.api_request(session.base_url, 'hostp1', 'POST', '/api/comments',
+                               user_name='WebSeed',
+                               body={'op': 'create', 'path': 'main.tex', 'from': 0, 'to': 5,
+                                     'text': 'p1 seed comment alpha'})
+            server.api_request(session.base_url, 'webextra', 'POST', '/api/comments',
+                               user_name='WebSeed',
+                               body={'op': 'create', 'path': 'main.tex', 'from': 0, 'to': 4,
+                                     'text': 'p2 seed comment beta'})
+            self.assertTrue(pump_until(
+                lambda: {t.get('_project_id') for t in session.comment_threads} >= {'hostp1', 'webextra'},
+                15), f'seed threads not synced: {session.comment_threads}')
+
+            agent1, agent2 = _RecordingAgent(), _RecordingAgent()
+            set_agent_chat_target(session, agent1, d1)
+            set_agent_chat_target(session, agent2, d2)
+
+            with open(script_path, 'w', encoding='utf-8') as handle:
+                handle.write(js_script)
+            env = dict(os.environ)
+            env.update({
+                'MP_E2E_BASE': session.base_url,
+                'MP_E2E_P1': 'hostp1',
+                'MP_E2E_P2': 'webextra',
+                'MP_E2E_OUT': out_path,
+                'MP_E2E_CHROME': chrome,
+            })
+            proc = subprocess.Popen(
+                [server.resolve_node_executable() or 'node', script_path],
+                cwd=checkout, env=env,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            deadline = time.monotonic() + 120
+            while proc.poll() is None and time.monotonic() < deadline:
+                pump(0.05)
+            timed_out = proc.poll() is None
+            if timed_out:
+                proc.kill()
+            out, err = proc.communicate(timeout=15)
+            self.assertFalse(timed_out, f'WebUI browser E2E timed out.\nSTDOUT:\n{out}\nSTDERR:\n{err}')
+            report = {}
+            if os.path.isfile(out_path):
+                with open(out_path, encoding='utf-8') as handle:
+                    report = _json.load(handle)
+            self.assertEqual(proc.returncode, 0,
+                             f'WebUI E2E failed: {report}\nSTDOUT:\n{out}\nSTDERR:\n{err}')
+
+            # 桌面端聚合数据必须按项目归属正确
+            def chat_has(text, pid):
+                return any(m.get('text') == text and (m.get('_project_id') or session.project_id) == pid
+                           for m in session.chat_messages)
+
+            self.assertTrue(pump_until(
+                lambda: (chat_has('p2 chat from browser', 'webextra')
+                         and chat_has('@agent route from p2 browser', 'webextra')
+                         and chat_has('p1 chat from browser', 'hostp1')), 15),
+                f'desktop chat not synced per project: {session.chat_messages}')
+            self.assertFalse(chat_has('p2 chat from browser', 'hostp1'))
+
+            t2 = next(t for t in session.comment_threads if 'p2 seed comment beta' in str(t.get('quote')) or
+                      any('p2 seed comment beta' in (m.get('text') or '') for m in t.get('messages') or []))
+            t1 = next(t for t in session.comment_threads if 'p1 seed comment alpha' in str(t.get('quote')) or
+                      any('p1 seed comment alpha' in (m.get('text') or '') for m in t.get('messages') or []))
+            self.assertEqual(t2.get('_project_id'), 'webextra')
+            self.assertEqual(t1.get('_project_id'), 'hostp1')
+            self.assertTrue(any('p2 reply from browser' in (m.get('text') or '')
+                                for m in t2.get('messages') or []))
+            self.assertFalse(any('p2 reply from browser' in (m.get('text') or '')
+                                 for m in t1.get('messages') or []))
+
+            # WebUI 发出的 p2 @agent 只能路由到 p2 的 Agent 目标
+            self.assertTrue(pump_until(
+                lambda: any('route from p2 browser' in pr for pr, _rd in agent2.sent), 15),
+                f'p2 @agent was not relayed to p2 agent: agent1={agent1.sent} agent2={agent2.sent}')
+            self.assertFalse(any('route from p2 browser' in pr for pr, _rd in agent1.sent),
+                             f'p2 @agent leaked to p1 agent: {agent1.sent}')
+            for _pr, rd in agent2.sent:
+                self.assertEqual(os.path.realpath(rd), os.path.realpath(d2))
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+            if os.path.isfile(script_path):
+                try:
+                    os.unlink(script_path)
+                except OSError:
+                    pass
+            session.stop(block=True)
+            shutil.rmtree(root_tmp, ignore_errors=True)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
     def test_cursor_overlay_draws_remote_peers_offscreen(self):
         import cairo
         from gi.repository import GLib, GtkSource
@@ -2828,8 +3146,24 @@ class TestForkHostCompile(TestGtkCollabIntegration):
             self.assertEqual(card.reply_entry.get_text(), 'unsent draft reply')
 
             # --- NeoSetzer 端回复 / Resolve / 发聊天，WebUI（HTTP 视角）立即可见 ---
+            # reply 与 resolve 各自在 worker 线程并发 POST；若 resolve 先落库，
+            # 随后到达的 reply 会按服务端语义把已解决线程重新打开。先等 reply 落库再 resolve。
             self.assertTrue(session.reply_comment(tid, 'Reply from NeoSetzer'))
             self.assertTrue(session.send_chat_message('Chat reply from desktop'))
+
+            def web_sees_reply_and_chat():
+                try:
+                    cdata = api_request(session.base_url, project_id, 'GET', '/api/comments')
+                    mine = next((t for t in (cdata or {}).get('threads') or []
+                                 if t.get('id') == tid), None)
+                    mtexts = [m['text'] for m in mine['messages']] if mine else []
+                    chdata = api_request(session.base_url, project_id, 'GET', '/api/chat')
+                    chtexts = [m['text'] for m in (chdata or {}).get('messages', [])]
+                    return 'Reply from NeoSetzer' in mtexts and 'Chat reply from desktop' in chtexts
+                except Exception:
+                    return False
+
+            self.assertTrue(pump_until(web_sees_reply_and_chat, 15))
             self.assertTrue(session.set_comment_resolved(tid, True))
 
             last_web_state = []
@@ -2842,7 +3176,8 @@ class TestForkHostCompile(TestGtkCollabIntegration):
                     mtexts = [m['text'] for m in mine['messages']] if mine else []
                     chdata = api_request(session.base_url, project_id, 'GET', '/api/chat')
                     chtexts = [m['text'] for m in (chdata or {}).get('messages', [])]
-                    last_web_state[:] = [tid, mine is not None, mtexts, chtexts[-3:]]
+                    last_web_state[:] = [
+                        tid, mine.get('resolved') if mine else None, mtexts, chtexts[-3:]]
                     return (mine is not None and mine.get('resolved') is True
                             and 'Reply from NeoSetzer' in mtexts
                             and 'Chat reply from desktop' in chtexts)
@@ -2875,7 +3210,8 @@ class TestForkHostCompile(TestGtkCollabIntegration):
                              buf.get_iter_at_offset(gamma_cp + len('gamma')))
             anchor = session.get_active_selection_anchor()
             self.assertIsNotNone(anchor)
-            rel, a, b, line_1, quote, _doc = anchor
+            rel, a, b, line_1, quote, _doc, sel_pid = anchor
+            self.assertEqual(sel_pid, session.project_id)
             self.assertEqual((a, b, quote), (gamma_cp, gamma_cp + 5, 'gamma'))
             self.assertTrue(session.create_comment(rel, a, b, 'Comment from desktop on gamma', line=line_1))
             self.assertTrue(pump_until(
@@ -4056,6 +4392,758 @@ class _DummySession(object):
 
     def compile(self):
         pass
+
+
+_WEB_PEER_NODE_SCRIPT = r'''
+import path from 'node:path';
+import readline from 'node:readline';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const argValue = (flag) => {
+  const i = process.argv.indexOf(flag);
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : '';
+};
+const texwerkDir = argValue('--texwerk-dir');
+const url = argValue('--url');
+const require = createRequire(path.join(texwerkDir, 'package.json'));
+async function loadDep(name, probeKey) {
+  const mod = await import(pathToFileURL(require.resolve(name)).href);
+  if (mod && mod[probeKey] !== undefined) return mod;
+  if (mod && mod.default && mod.default[probeKey] !== undefined) return mod.default;
+  throw new Error('cannot load ' + name);
+}
+const Y = await loadDep('yjs', 'Doc');
+const syncProtocol = await loadDep('y-protocols/sync', 'writeSyncStep1');
+const encoding = await loadDep('lib0/encoding', 'createEncoder');
+const decoding = await loadDep('lib0/decoding', 'createDecoder');
+const MSG_SYNC = 0, MSG_AWARENESS = 1;
+const ORIGIN = Symbol('web-peer');
+const doc = new Y.Doc();
+const textsMap = doc.getMap('text');
+const aiMap = doc.getMap('aiAnnotations');
+const aiMetaMap = doc.getMap('aiAnnotationMeta');
+let ws = null, synced = false, helloSeen = false;
+
+function emit(obj) { process.stdout.write(JSON.stringify(obj) + '\n'); }
+function sendBinary(bytes) { if (ws && ws.readyState === 1) ws.send(bytes); }
+function u16ToCp(text, u16Index) {
+  let cp = 0, u16 = 0;
+  for (const ch of text) {
+    const next = u16 + ch.length;
+    if (next > u16Index) break;
+    u16 = next; cp++;
+  }
+  return cp;
+}
+function absIndex(ytext, rel) {
+  if (!rel) return null;
+  try {
+    const abs = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(rel), doc);
+    return abs && abs.type === ytext && typeof abs.index === 'number' ? abs.index : null;
+  } catch (_e) { return null; }
+}
+function snapshotItems() {
+  const out = [];
+  for (const [id, raw] of aiMap) {
+    if (!raw || typeof raw !== 'object') continue;
+    const pathName = String(raw.path ?? '');
+    const ytext = textsMap.get(pathName);
+    const u16From = absIndex(ytext, raw.start);
+    const u16To = absIndex(ytext, raw.end);
+    const text = ytext ? ytext.toString() : '';
+    out.push({
+      id: String(id), path: pathName,
+      from: ytext && u16From !== null ? u16ToCp(text, u16From) : null,
+      to: ytext && u16To !== null ? u16ToCp(text, u16To) : null,
+      quote: ytext && u16From !== null && u16To !== null ? text.slice(u16From, u16To) : String(raw.quote ?? ''),
+      comment: String(raw.comment ?? ''),
+      preset: raw.preset ? String(raw.preset) : null,
+      sent: Boolean(raw.sent),
+      author: String(raw.author ?? ''),
+      updatedAt: Number(raw.updatedAt ?? 0),
+    });
+  }
+  return out;
+}
+
+doc.on('update', (update, origin) => {
+  if (origin === ORIGIN) return;
+  const enc = encoding.createEncoder();
+  encoding.writeVarUint(enc, MSG_SYNC);
+  syncProtocol.writeUpdate(enc, update);
+  sendBinary(encoding.toUint8Array(enc));
+});
+ws = new WebSocket(url);
+ws.binaryType = 'arraybuffer';
+ws.onmessage = (ev) => {
+  if (typeof ev.data === 'string') {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.t === 'hello' && !helloSeen) {
+        helloSeen = true;
+        const enc = encoding.createEncoder();
+        encoding.writeVarUint(enc, MSG_SYNC);
+        syncProtocol.writeSyncStep1(enc, doc);
+        sendBinary(encoding.toUint8Array(enc));
+      }
+    } catch (_e) {}
+    return;
+  }
+  if (!helloSeen) return;
+  const dec = decoding.createDecoder(new Uint8Array(ev.data));
+  const type = decoding.readVarUint(dec);
+  if (type === MSG_SYNC) {
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, MSG_SYNC);
+    const kind = syncProtocol.readSyncMessage(dec, enc, doc, ORIGIN);
+    if (encoding.length(enc) > 1) sendBinary(encoding.toUint8Array(enc));
+    if (kind === syncProtocol.messageYjsSyncStep2 && !synced) {
+      synced = true;
+      emit({ type: 'synced' });
+    }
+  } else if (type === MSG_AWARENESS) {
+    decoding.readVarUint8Array(dec);
+  }
+};
+ws.onclose = () => { emit({ type: 'closed' }); process.exit(0); };
+ws.onerror = (e) => { process.stderr.write('ws error\n'); };
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  let msg;
+  try { msg = JSON.parse(line); } catch (_e) { return; }
+  const rid = msg.rid;
+  try {
+    if (msg.op === 'create_ai') {
+      const ytext = textsMap.get(String(msg.path));
+      if (!ytext) throw new Error('no ytext for ' + msg.path);
+      const u16From = Number(msg.fromU16), u16To = Number(msg.toU16);
+      const now = Date.now();
+      aiMap.set(String(msg.key), {
+        path: String(msg.path),
+        start: Y.createRelativePositionFromTypeIndex(ytext, u16From, 0),
+        end: Y.createRelativePositionFromTypeIndex(ytext, u16To, -1),
+        number: 1,
+        quote: ytext.toString().slice(u16From, u16To),
+        comment: String(msg.comment || ''),
+        preset: msg.preset || null,
+        sent: false,
+        author: String(msg.author || 'WebPeer'),
+        login: 'web',
+        createdAt: now, updatedAt: now,
+      });
+      emit({ type: 'ack', rid });
+    } else if (msg.op === 'edit_ai') {
+      const prev = aiMap.get(String(msg.key)) || {};
+      aiMap.set(String(msg.key), { ...prev, comment: String(msg.comment), updatedAt: Number(msg.updatedAt) });
+      emit({ type: 'ack', rid });
+    } else if (msg.op === 'command') {
+      aiMetaMap.set('command', {
+        cid: String(msg.cid), action: String(msg.action),
+        ids: Array.isArray(msg.ids) ? msg.ids.map(String) : [],
+        by: String(msg.by || 'WebPeer'), ts: Date.now(),
+      });
+      emit({ type: 'ack', rid });
+    } else if (msg.op === 'snapshot') {
+      emit({ type: 'snapshot', rid, items: snapshotItems() });
+    } else if (msg.op === 'quit') {
+      process.exit(0);
+    }
+  } catch (err) {
+    emit({ type: 'error', rid, message: String(err && err.message || err) });
+  }
+});
+'''
+
+
+class _WebPeer(object):
+    '''模拟网页端：独立 Node Yjs 客户端直连 TeXWerk /ws?project=<pid>（走与浏览器相同的 Yjs 同步协议）。'''
+
+    def __init__(self, texwerk_dir, ws_url, node_script):
+        import queue
+        import subprocess
+        import threading
+        self._queue = queue.Queue()
+        self._closed = False
+        self._script_path = os.path.join(tempfile.mkdtemp(prefix='web-peer-'), 'peer.mjs')
+        with open(self._script_path, 'w', encoding='utf-8') as handle:
+            handle.write(node_script)
+        node_bin = shutil.which('node') or 'node'
+        self._proc = subprocess.Popen(
+            [node_bin, self._script_path, '--texwerk-dir', texwerk_dir, '--url', ws_url],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, bufsize=1)
+
+        def _reader():
+            import json as _json
+            for line in self._proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    self._queue.put(_json.loads(line))
+                except ValueError:
+                    continue
+            self._queue.put({'type': '_eof'})
+
+        self._thread = threading.Thread(target=_reader, daemon=True)
+        self._thread.start()
+
+    def next_msg(self, timeout_s=15):
+        import queue
+        end = time.monotonic() + timeout_s
+        while True:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('web peer timed out waiting for message')
+            try:
+                msg = self._queue.get(timeout=remaining)
+            except queue.Empty:
+                raise TimeoutError('web peer queue timeout')
+            if msg.get('type') == '_eof':
+                raise RuntimeError('web peer exited unexpectedly')
+            yield_not = msg
+            return yield_not
+
+    def wait_synced(self, timeout_s=20):
+        end = time.monotonic() + timeout_s
+        while time.monotonic() < end:
+            msg = self.next_msg(timeout_s=max(0.1, end - time.monotonic()))
+            if msg.get('type') == 'synced':
+                return True
+        return False
+
+    def do(self, payload, timeout_s=15):
+        import json as _json
+        import uuid as _uuid
+        rid = _uuid.uuid4().hex[:10]
+        body = dict(payload)
+        body['rid'] = rid
+        self._proc.stdin.write(_json.dumps(body) + '\n')
+        self._proc.stdin.flush()
+        end = time.monotonic() + timeout_s
+        while time.monotonic() < end:
+            msg = self.next_msg(timeout_s=max(0.1, end - time.monotonic()))
+            if msg.get('rid') == rid:
+                if msg.get('type') == 'error':
+                    raise AssertionError('web peer op failed: ' + msg.get('message', ''))
+                return msg
+        raise TimeoutError('web peer op ack timeout')
+
+    def snapshot(self):
+        return self.do({'op': 'snapshot'})['items']
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            self._proc.terminate()
+            self._proc.wait(timeout=5)
+        except Exception:
+            try:
+                self._proc.kill()
+            except Exception:
+                pass
+
+
+
+class TestMultiProjectDiscussIntegration(unittest.TestCase):
+    '''两个真实共享项目（独立 Y.Doc + 独立 sidecar 连接 + 独立 Web Yjs 客户端）端到端隔离测试。'''
+
+    GtkSource = None
+
+    @classmethod
+    def setUpClass(cls):
+        if GTK_DISPLAY_AVAILABLE:
+            import gi
+            gi.require_version('GtkSource', '5')
+            from gi.repository import GtkSource as _GtkSource
+            cls.GtkSource = _GtkSource
+
+    def setUp(self):
+        import builtins
+        self._orig_gettext = getattr(builtins, '_', None)
+        builtins._ = lambda s, *a, **k: s
+
+    def tearDown(self):
+        import builtins
+        if self._orig_gettext is None:
+            try:
+                del builtins._
+            except AttributeError:
+                pass
+        else:
+            builtins._ = self._orig_gettext
+
+    def _make_document(self, filename, text):
+        from setzer.document.document import Document
+
+        doc = Document.__new__(Document)
+        doc.filename = filename
+        doc.source_buffer = self.GtkSource.Buffer()
+        doc.source_buffer.set_text(text)
+        doc.source_buffer.set_modified(False)
+        doc.source_buffer.set_enable_undo(True)
+        doc.source_view = self.GtkSource.View.new_with_buffer(doc.source_buffer)
+        doc.view = None
+        doc.controller = None
+        doc.statusbar = None
+        doc.save_date = None
+        doc._disk_signature = None
+        doc._is_shutdown = False
+        doc._loading_from_disk = False
+        doc._in_undo = False
+        doc.line_ending = '\n'
+        doc.connected_functions = {}
+        return doc
+
+    def _make_workspace(self, root_dir, doc):
+        from setzer.helpers.observable import Observable
+
+        class FakeSettings(Observable):
+            def __init__(self):
+                super().__init__()
+                self.values = {
+                    'collab_enabled': True,
+                    'texwerk_user_name': 'HostUser',
+                    'texwerk_directory': '',
+                    'texwerk_node_path': '',
+                    'texwerk_share_scope': 'local',
+                }
+
+            def get_value(self, section, key):
+                return self.values.get(key)
+
+            def set_value(self, section, key, value):
+                self.values[key] = value
+                self.add_change_code('settings_changed', (section, key, value))
+
+        class FakeWorkspace(Observable):
+            def __init__(self):
+                super().__init__()
+                self.settings = FakeSettings()
+                self.open_documents = [doc]
+                self.project_directories = [root_dir]
+                self.active_document = doc
+                self.actions = None
+                self._collab_session = None
+
+            def get_active_document(self):
+                return self.active_document
+
+            def get_root_or_active_latex_document(self, document=None):
+                return self.active_document
+
+            def get_root_or_active_typst_document(self):
+                return None
+
+            def get_collab_session(self):
+                return self._collab_session
+
+        return FakeWorkspace()
+
+    def _start_two_projects(self, prefix):
+        from gi.repository import GLib
+        from setzer.ai_fix.presets import default_annotation_presets
+        from setzer.collab.session import CollabSession
+        from setzer.document.ai_annotations.ai_annotations import AiAnnotations
+
+        base = tempfile.mkdtemp(prefix=prefix)
+        pid1, pid2 = 'projalpha', 'projbeta'
+        root1 = os.path.join(base, pid1)
+        root2 = os.path.join(base, pid2)
+        os.makedirs(root1)
+        os.makedirs(root2)
+        text1 = ('\\documentclass{article}\n\\begin{document}\n'
+                 'alpha one beta\n\\end{document}\n')
+        # emoji + 中文位于目标词之前，专门验证附加项目的 UTF-16 ↔ 码点双向换算
+        text2 = ('\\documentclass{article}\n\\begin{document}\n'
+                 '😀 第二项目 gamma delta\n\\end{document}\n')
+        main1 = os.path.join(root1, 'main.tex')
+        main2 = os.path.join(root2, 'main.tex')
+        with open(main1, 'w', encoding='utf-8') as handle:
+            handle.write(text1)
+        with open(main2, 'w', encoding='utf-8') as handle:
+            handle.write(text2)
+        doc1 = self._make_document(main1, text1)
+        doc2 = self._make_document(main2, text2)
+        doc1.ai_annotations = AiAnnotations(doc1)
+        doc2.ai_annotations = AiAnnotations(doc2)
+        ws = self._make_workspace(root1, doc1)
+        ws.open_documents = [doc1, doc2]
+        ws.project_directories = [root1, root2]
+        doc1.settings = ws.settings
+        doc2.settings = ws.settings
+        ws.get_document_by_filename = lambda fn: next(
+            (d for d in ws.open_documents if d.get_filename() == fn), None)
+        ws.settings.values.update({
+            'texwerk_directory': os.path.realpath(fork_checkout_for_tests()),
+            'texwerk_share_scope': 'local',
+            'texwerk_web_compile': 'auto',
+            'auto_build': False,
+            'ai_fix_enabled': True,
+            'ai_annotation_presets': default_annotation_presets(),
+            'ai_fix_annotation_trusted_dirs': [root1, root2],
+        })
+        sender_calls = []
+
+        class FakeSender(object):
+            def send_annotations(self, entries, on_sent=None):
+                sender_calls.append(list(entries))
+                for d, ann in entries:
+                    d.ai_annotations.mark_sent(ann['id'], True)
+                if on_sent is not None:
+                    on_sent()
+
+        ws.get_annotation_sender = lambda: FakeSender()
+        ws.get_annotation_entries = lambda: [
+            (d, a) for d in ws.open_documents for a in d.ai_annotations.get_all()]
+
+        session = CollabSession(ws, root1, project_id=pid1)
+        session.start()
+        ws._collab_session = session
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                time.sleep(0.02)
+
+        def pump_until(pred, timeout_s=20):
+            end = time.monotonic() + timeout_s
+            while time.monotonic() < end:
+                pump(0.05)
+                if pred():
+                    return True
+            return bool(pred())
+
+        return {
+            'base': base, 'pid1': pid1, 'pid2': pid2, 'root1': root1, 'root2': root2,
+            'text1': text1, 'text2': text2, 'doc1': doc1, 'doc2': doc2, 'ws': ws,
+            'session': session, 'sender_calls': sender_calls,
+            'pump': pump, 'pump_until': pump_until,
+            'texwerk_dir': os.path.realpath(fork_checkout_for_tests()),
+            'ws_base': session.base_url.replace('http://', 'ws://', 1) if session.base_url else None,
+            'peers': [],
+        }
+
+    def _connect_web_peer(self, env, pid):
+        from urllib.parse import quote
+        ws_url = (env['session'].base_url.replace('http://', 'ws://', 1)
+                  + '/ws?project=' + quote(pid, safe='') + '&name=' + quote('WebPeer-' + pid, safe=''))
+        peer = _WebPeer(env['texwerk_dir'], ws_url, _WEB_PEER_NODE_SCRIPT)
+        env['peers'].append(peer)
+        self.assertTrue(peer.wait_synced(20), f'web peer failed to sync with project {pid}')
+        return peer
+
+    def _wait_both_active(self, env):
+        session = env['session']
+        pid2 = env['pid2']
+        self.assertTrue(env['pump_until'](
+            lambda: session.state in ('active', 'error'), 25),
+            f'session did not reach active: {session.state} {session.state_detail}')
+        self.assertEqual(session.state, 'active', session.state_detail)
+        ch = session._extra_channels.get(pid2)
+        self.assertIsNotNone(ch, f'extra channels={list(session._extra_channels)}')
+        self.assertTrue(env['pump_until'](lambda: ch.synced and not ch.dead, 20),
+                        f'extra channel not synced: state={ch.synced} dead={ch.dead}')
+        self.assertTrue(env['pump_until'](
+            lambda: (
+                session.get_binding_for_document(env['doc1']) is not None
+                and session.get_binding_for_document(env['doc1']).attached
+                and session.get_binding_for_document(env['doc2']) is not None
+                and session.get_binding_for_document(env['doc2']).attached), 20))
+        return ch
+
+    def _cleanup_env(self, env):
+        for peer in env.get('peers') or []:
+            peer.close()
+        session = env.get('session')
+        if session is not None:
+            session.stop(block=True)
+        shutil.rmtree(env['base'], ignore_errors=True)
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_multiproject_comments_chat_anchor_highlights_and_presets(self):
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        from setzer.collab import offsets
+        from setzer.collab.server import api_request
+
+        env = self._start_two_projects('tw-fork-mp-discuss-')
+        session = env['session']
+        ws = env['ws']
+        pid1, pid2 = env['pid1'], env['pid2']
+        text2 = env['text2']
+
+        def comments(pid):
+            return (api_request(session.base_url, pid, 'GET', '/api/comments') or {}).get('threads') or []
+
+        def chat(pid):
+            return (api_request(session.base_url, pid, 'GET', '/api/chat') or {}).get('messages') or []
+
+        try:
+            ch = self._wait_both_active(env)
+            self.assertEqual(os.path.realpath(ch.root_dir), os.path.realpath(env['root2']))
+            self.assertIsNone(session.get_binding_for_document(env['doc1']).channel)
+            self.assertIs(session.get_binding_for_document(env['doc2']).channel, ch)
+            self.assertFalse(any(b.channel is ch for b in session.bindings.values()))
+            self.assertIn('main.tex', ch.bindings)
+
+            # --- 1. Web 在 P2 对 emoji/CJK 后的 gamma 发评论 -> 聚合带 P2 归属且偏移准确 ---
+            cp_gamma = text2.index('gamma')
+            u16_gamma = offsets.cp_to_utf16(text2, cp_gamma)
+            created = api_request(session.base_url, pid2, 'POST', '/api/comments',
+                                  user_name='WebP2', body={
+                                      'op': 'create',
+                                      'path': 'main.tex',
+                                      'from': u16_gamma, 'to': u16_gamma + 5,
+                                      'text': 'P2 comment on gamma',
+                                  })
+            self.assertTrue(created.get('id'))
+            self.assertTrue(env['pump_until'](
+                lambda: any(t.get('_project_id') == pid2 and t.get('from') == cp_gamma
+                            for t in session.comment_threads), 15),
+                f'threads={session.comment_threads}')
+            self.assertEqual(comments(pid1), [])
+
+            # --- 2. P2 活动文档选区 anchor 带 pid2，create_comment 只落 P2（UTF-16 回算） ---
+            cp_delta = text2.index('delta')
+            buf2 = env['doc2'].source_buffer
+            buf2.select_range(buf2.get_iter_at_offset(cp_delta),
+                              buf2.get_iter_at_offset(cp_delta + 5))
+            ws.active_document = env['doc2']
+            anchor = session.get_active_selection_anchor()
+            self.assertIsNotNone(anchor)
+            rel, a, b, line_1, quote, sel_doc, sel_pid = anchor
+            self.assertEqual((rel, quote, sel_pid), ('main.tex', 'delta', pid2))
+            self.assertIs(sel_doc, env['doc2'])
+            self.assertEqual((a, b, line_1), (cp_delta, cp_delta + 5, 3))
+            self.assertTrue(session.create_comment(
+                rel, a, b, 'Desktop comment on delta', line=line_1, project_id=pid2))
+
+            def p2_has_delta_on_server():
+                return any('Desktop comment on delta' in [m.get('text') for m in (t.get('messages') or [])]
+                           and t.get('from') == offsets.cp_to_utf16(text2, cp_delta)
+                           for t in comments(pid2))
+
+            self.assertTrue(env['pump_until'](p2_has_delta_on_server, 15))
+            self.assertEqual(comments(pid1), [])
+
+            # --- 3. P1 同名 main.tex 也加评论 -> 两项目并存、范围高亮各归各 buffer ---
+            cp_beta1 = env['text1'].index('beta')
+            buf1 = env['doc1'].source_buffer
+            ws.active_document = env['doc1']
+            buf1.select_range(buf1.get_iter_at_offset(cp_beta1),
+                              buf1.get_iter_at_offset(cp_beta1 + 4))
+            rel1, a1, b1, l1, q1, d1, sp1 = session.get_active_selection_anchor()
+            self.assertEqual((rel1, q1, sp1), ('main.tex', 'beta', pid1))
+            self.assertIs(d1, env['doc1'])
+            self.assertTrue(session.create_comment(
+                rel1, a1, b1, 'P1 comment on beta', line=l1, project_id=sp1))
+
+            def p1_has_beta_on_server():
+                return any('P1 comment on beta' in [m.get('text') for m in (t.get('messages') or [])]
+                           for t in comments(pid1))
+
+            self.assertTrue(env['pump_until'](p1_has_beta_on_server, 15))
+            self.assertEqual(len(comments(pid2)), 2)
+            self.assertTrue(env['pump_until'](
+                lambda: len(session.comment_threads) == 3 and session.open_comment_count == 3, 15))
+            self.assertTrue(env['pump_until'](
+                lambda: (
+                    session._highlight_buffers.get(id(buf2)) is not None
+                    and len(session._highlight_buffers[id(buf2)][2]) == 2
+                    and session._highlight_buffers.get(id(buf1)) is not None
+                    and len(session._highlight_buffers[id(buf1)][2]) == 1), 15),
+                f'highlights={[(e[0] is buf1, len(e[2])) for e in session._highlight_buffers.values()]}')
+
+            # --- 4. 回复 / 解决 P2 线程只影响 P2，P1 计数不受影响 ---
+            p2_gamma_tid = next(t['id'] for t in comments(pid2)
+                                if t.get('from') == u16_gamma)
+            self.assertTrue(session.reply_comment(p2_gamma_tid, 'Reply to P2', project_id=pid2))
+            self.assertTrue(env['pump_until'](
+                lambda: any(t['id'] == p2_gamma_tid and len(t.get('messages') or []) >= 2
+                            for t in comments(pid2)), 15))
+            self.assertTrue(session.set_comment_resolved(p2_gamma_tid, True, project_id=pid2))
+            self.assertTrue(env['pump_until'](
+                lambda: session.open_comment_count == 2, 15))
+            p1_server_threads = comments(pid1)
+            self.assertEqual(len(p1_server_threads), 1)
+            self.assertFalse(bool(p1_server_threads[0].get('resolved')))
+
+            # --- 5. Chat：分项目未读、按项目已读、发送与撤回只落目标项目 ---
+            api_request(session.base_url, pid2, 'POST', '/api/chat',
+                        user_name='WebP2', body={'text': 'hello from P2 web'})
+            self.assertTrue(env['pump_until'](
+                lambda: any(m.get('text') == 'hello from P2 web' and m.get('_project_id') == pid2
+                            for m in session.chat_messages), 15))
+            self.assertEqual(session.unread_chat_count, 1)
+            api_request(session.base_url, pid1, 'POST', '/api/chat',
+                        user_name='WebP1', body={'text': 'hello from P1 web'})
+            self.assertTrue(env['pump_until'](
+                lambda: any(m.get('text') == 'hello from P1 web' and m.get('_project_id') == pid1
+                            for m in session.chat_messages), 15))
+            self.assertEqual(session.unread_chat_count, 2)
+
+            session.mark_chat_read(project_id=pid2)
+            self.assertEqual(session.unread_chat_count, 1)
+            self.assertTrue(session.send_chat_message('Desktop chat to P2', project_id=pid2))
+            self.assertTrue(env['pump_until'](
+                lambda: any(m.get('text') == 'Desktop chat to P2' for m in chat(pid2)), 15))
+            self.assertFalse(any(m.get('text') == 'Desktop chat to P2' for m in chat(pid1)))
+            p2_msg_id = next(m['id'] for m in chat(pid2) if m.get('text') == 'Desktop chat to P2')
+            self.assertTrue(session.recall_chat_message(p2_msg_id, project_id=pid2))
+            self.assertTrue(env['pump_until'](
+                lambda: all(m.get('text') != 'Desktop chat to P2' for m in chat(pid2)), 15))
+
+            # --- 6. Prompt 预设按项目隔离 ---
+            self.assertTrue(session.create_prompt_preset('P2 模板', 'Revise {{comments}}', project_id=pid2))
+            self.assertTrue(env['pump_until'](
+                lambda: any(p.get('name') == 'P2 模板' and p.get('_project_id') == pid2
+                            for p in session.comment_prompt_presets), 15))
+            self.assertFalse(any(
+                p.get('name') == 'P2 模板'
+                for p in session.comment_prompt_presets if (p.get('_project_id') or pid1) == pid1))
+        finally:
+            self._cleanup_env(env)
+            self.assertFalse(getattr(env['doc1'], '_collab_managed', False))
+            self.assertFalse(getattr(env['doc2'], '_collab_managed', False))
+
+    @unittest.skipUnless(GTK_DISPLAY_AVAILABLE, 'GTK display not available')
+    def test_multiproject_ai_annotations_web_sync_and_extra_bridge_crash(self):
+        ready, reason = fork_runtime_ready()
+        if not ready:
+            self.skipTest(reason)
+        from setzer.collab import offsets
+        from setzer.collab.server import api_request
+
+        env = self._start_two_projects('tw-fork-mp-ai-')
+        session = env['session']
+        doc1, doc2 = env['doc1'], env['doc2']
+        pid1, pid2 = env['pid1'], env['pid2']
+        text1, text2 = env['text1'], env['text2']
+        sender_calls = env['sender_calls']
+
+        try:
+            ch = self._wait_both_active(env)
+            self.assertTrue(env['pump_until'](
+                lambda: getattr(ch, 'ai_sync', None) is not None and ch.ai_sync._active, 15))
+            self.assertIsNotNone(session._ai_sync)
+            self.assertTrue(env['pump_until'](lambda: session._ai_sync._active, 15))
+
+            peer1 = self._connect_web_peer(env, pid1)
+            peer2 = self._connect_web_peer(env, pid2)
+
+            # --- 1. 本机 P2 批注只发布到 P2 的 Y.Map，本机 P1 批注只发布到 P1 ---
+            cp_gamma = text2.index('gamma')
+            ann_p2 = doc2.ai_annotations.add_at_range(
+                cp_gamma, cp_gamma + 5, comment='Local P2 gamma AI note', preset='improve-writing')
+            self.assertIsNotNone(ann_p2)
+            self.assertTrue(env['pump_until'](
+                lambda: any(i['comment'] == 'Local P2 gamma AI note' for i in peer2.snapshot()), 15))
+            p2_snap = {i['id']: i for i in peer2.snapshot()}
+            self.assertEqual(p2_snap[ann_p2['collab_key']]['from'], cp_gamma)
+            self.assertEqual(p2_snap[ann_p2['collab_key']]['to'], cp_gamma + 5)
+            self.assertNotIn(ann_p2.get('collab_key'),
+                             {i['id'] for i in peer1.snapshot()})
+
+            cp_alpha = text1.index('alpha')
+            ann_p1 = doc1.ai_annotations.add_at_range(
+                cp_alpha, cp_alpha + 5, comment='Local P1 alpha AI note', preset=None)
+            self.assertIsNotNone(ann_p1)
+            self.assertTrue(env['pump_until'](
+                lambda: any(i['comment'] == 'Local P1 alpha AI note' for i in peer1.snapshot()), 15))
+            self.assertNotIn(ann_p1['collab_key'], {i['id'] for i in peer2.snapshot()})
+
+            # --- 2. Web 在 P2 对 emoji 后的 CJK「第二」建批注 -> 只进 doc2 模型，码点区间精确 ---
+            u16_cjk = offsets.cp_to_utf16(text2, text2.index('第二'))
+            peer2.do({
+                'op': 'create_ai', 'key': 'web-p2-cjk-1', 'path': 'main.tex',
+                'fromU16': u16_cjk, 'toU16': u16_cjk + 2,
+                'comment': 'Web P2 CJK AI note', 'author': 'WebP2',
+            })
+            self.assertTrue(env['pump_until'](
+                lambda: any(a.get('collab_key') == 'web-p2-cjk-1' for a in doc2.ai_annotations.get_all()), 15))
+            imported = next(a for a in doc2.ai_annotations.get_all()
+                            if a.get('collab_key') == 'web-p2-cjk-1')
+            self.assertEqual(imported.get('comment'), 'Web P2 CJK AI note')
+            model2 = doc2.ai_annotations
+            iters = model2.get_iters(imported)
+            self.assertEqual([iters[0].get_offset(), iters[1].get_offset()],
+                             [text2.index('第二'), text2.index('第二') + 2])
+            self.assertEqual(len(doc1.ai_annotations.get_all()), 1)
+            self.assertFalse(any(a.get('collab_key') == 'web-p2-cjk-1'
+                                for a in doc1.ai_annotations.get_all()))
+
+            # --- 3. Web 在 P2 点 Send All -> 只派发 doc2 的批注，P1 保持未发送，并回写 Y.Map ---
+            peer2.do({'op': 'command', 'cid': 'cid-p2-sendall-0001', 'action': 'send_all'})
+            self.assertTrue(env['pump_until'](
+                lambda: len(sender_calls) >= 1 and bool(ann_p2.get('sent')), 15),
+                f'sender_calls={sender_calls}')
+            dispatched_docs = [d for call in sender_calls for d, _a in call]
+            self.assertTrue(dispatched_docs)
+            self.assertTrue(all(d is doc2 for d in dispatched_docs),
+                            f'cross-project AI dispatch: {dispatched_docs}')
+            self.assertTrue(env['pump_until'](
+                lambda: all(i['sent'] for i in peer2.snapshot() if i['path'] == 'main.tex'), 15),
+                f'p2 snapshot after send_all={peer2.snapshot()}')
+            self.assertFalse(ann_p1.get('sent'))
+            p1_items = {i['id']: i for i in peer1.snapshot()}
+            self.assertIn(ann_p1['collab_key'], p1_items)
+            self.assertFalse(p1_items[ann_p1['collab_key']]['sent'])
+
+            # --- 4. Web 改 P1 批注 -> 只更新本机 doc1 模型（LWW 时间戳更新） ---
+            peer1.do({
+                'op': 'edit_ai', 'key': ann_p1['collab_key'],
+                'comment': 'Web edited P1 alpha',
+                'updatedAt': int(time.time() * 1000) + 60000,
+            })
+            self.assertTrue(env['pump_until'](
+                lambda: ann_p1.get('comment') == 'Web edited P1 alpha', 15))
+            self.assertTrue(all(a.get('comment') != 'Web edited P1 alpha'
+                                for a in doc2.ai_annotations.get_all()))
+
+            # --- 5. 两项目各加一条评论，然后模拟 P2 sidecar 进程崩溃：
+            #        会话保持 active，P1 评论/AI 同步/绑定不受影响，P2 桶与绑定被清理 ---
+            for pid, path_off, body_text in (
+                    (pid1, cp_alpha, 'Surviving P1 comment'),
+                    (pid2, text2.index('第二'), 'Doomed P2 comment')):
+                api_request(session.base_url, pid, 'POST', '/api/comments',
+                            user_name='Web', body={
+                                'op': 'create',
+                                'path': 'main.tex',
+                                'from': offsets.cp_to_utf16(env['text1'] if pid == pid1 else text2, path_off),
+                                'to': offsets.cp_to_utf16(env['text1'] if pid == pid1 else text2, path_off + 2),
+                                'text': body_text,
+                            })
+            self.assertTrue(env['pump_until'](
+                lambda: ({t.get('_project_id') for t in session.comment_threads} == {pid1, pid2}), 15))
+
+            proc2 = ch.bridge.process
+            self.assertIsNotNone(proc2)
+            proc2.kill()
+            self.assertTrue(env['pump_until'](lambda: ch.dead is True and ch.bridge is None, 15))
+            self.assertEqual(session.state, 'active')
+            self.assertIsNone(ch.ai_sync)
+            self.assertFalse(any(t.get('_project_id') == pid2 for t in session.comment_threads))
+            self.assertTrue(any(t.get('_project_id') == pid1 for t in session.comment_threads))
+            self.assertIsNone(session.get_binding_for_document(doc2))
+            self.assertFalse(doc2._collab_managed)
+            self.assertIsNotNone(session.get_binding_for_document(doc1))
+            self.assertTrue(doc1._collab_managed)
+            self.assertTrue(session._ai_sync._active)
+        finally:
+            self._cleanup_env(env)
 
 
 if __name__ == '__main__':

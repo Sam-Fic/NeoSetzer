@@ -257,6 +257,7 @@ class RefreshControllerTest(unittest.TestCase):
         sidebar.git_page = object()
         sidebar.document_stats_section = mock.Mock()
         sidebar.git_section = mock.Mock()
+        sidebar.collab_page = mock.Mock()
         stack = mock.Mock()
         stack.get_visible_child.return_value = sidebar.git_page
 
