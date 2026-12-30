@@ -482,7 +482,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 ### 5.4 文本密集区的轻量入口
 
-状态栏等文本密集区域的可点击入口用 flat `Gtk.Button` 包 `caption` + `dimmed` 的子 label（先例：状态栏构建结果指示），CSS 上收敛按钮内边距与相邻 label 的视觉密度一致（见 `.editor-statusbar > button`），不引入带边框的普通按钮。
+状态栏等文本密集区域的可点击入口用 flat `Gtk.Button` 包 `caption` + `dimmed` 的子 label（先例：状态栏磁盘变更提示），CSS 上收敛按钮内边距与相邻 label 的视觉密度一致（见 `.editor-statusbar > button`），不引入带边框的普通按钮。例外：构建结果指示用彩色胶囊（`.build-status-pill`），仅警告为黄、有错误为红；颜色之外始终带图标与文字，且不增加状态栏高度。
 
 ### 5.5 侧栏
 

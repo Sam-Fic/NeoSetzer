@@ -183,20 +183,26 @@ class StatusBarView(Gtk.Box):
         self.recovery_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.recovery_button.set_child(self.recovery_label)
 
-        # 构建结果指示：根文档最近一次构建的错误/警告数，纯文字无符号。
+        # 构建结果指示：根文档最近一次构建的错误/警告数，带图标的彩色胶囊。
         # 无构建记录、或 0 错误 0 警告的干净构建时隐藏（成功由 PDF 换页等
         # 表达，见 StatusBar.update_build_status_field）；flat 按钮承载点击
         # 打开构建日志（连接在控制器）。
         self.build_status_button = Gtk.Button()
+        # A colored pill: yellow with only warnings, red with errors.
         self.build_status_button.add_css_class('flat')
+        self.build_status_button.add_css_class('build-status-pill')
+        self.build_status_button.set_valign(Gtk.Align.CENTER)
         self.build_status_button.set_tooltip_text(_('Show Build Log'))
         self.build_status_button.set_visible(False)
         self.build_status_label = Gtk.Label(label='')
         self.build_status_label.add_css_class('caption')
-        self.build_status_label.add_css_class('dimmed')
         # 同上：构建结果文本（错误/警告数）变化不得改变状态栏最小宽度。
         self.build_status_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self.build_status_button.set_child(self.build_status_label)
+        self.build_status_icon = Gtk.Image(icon_name='dialog-warning-symbolic')
+        build_status_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        build_status_box.append(self.build_status_icon)
+        build_status_box.append(self.build_status_label)
+        self.build_status_button.set_child(build_status_box)
 
         # 占位符进度：插入片段/模板后，待填位置在 buffer 里是零宽的
         # （见 setzer/snippets/placeholders.py），光标能指出「在哪」，
@@ -249,6 +255,15 @@ class StatusBarView(Gtk.Box):
         self.append(self.build_status_button)
         self.append(self.tabstop_label)
         self.append(self.selection_label)
+
+    def set_build_status(self, text, has_errors):
+        self.build_status_label.set_text(text)
+        self.build_status_icon.set_from_icon_name(
+            'dialog-error-symbolic' if has_errors else 'dialog-warning-symbolic')
+        if has_errors:
+            self.build_status_button.add_css_class('error')
+        else:
+            self.build_status_button.remove_css_class('error')
 
     # ------- 窄宽度折叠 -------
 

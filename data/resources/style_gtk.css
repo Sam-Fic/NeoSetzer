@@ -671,6 +671,29 @@ textview.GtkSourceMap > slider {
     min-height: 0;
 }
 
+/* Errors and warnings of the last build. No vertical padding: the status bar
+ * keeps its height. */
+.editor-statusbar > button.build-status-pill {
+    padding: 0 8px;
+    border-radius: 999px;
+    color: @warning_color;
+    background-color: alpha(@warning_bg_color, 0.35);
+}
+
+.editor-statusbar > button.build-status-pill.error {
+    color: @error_fg_color;
+    background-color: @error_bg_color;
+}
+
+.editor-statusbar > button.build-status-pill:hover {
+    box-shadow: inset 0 0 0 99px alpha(currentColor, 0.10);
+}
+
+.editor-statusbar > button.build-status-pill image {
+    -gtk-icon-size: 12px;
+    margin-right: 4px;
+}
+
 /*
  * 预览面板最外缘描边：来自两处 Libadwaita 原生分隔线——
  *   (1) Gtk.Paned 的 wide_handle 分隔条（编辑器与预览之间）带 border/阴影；

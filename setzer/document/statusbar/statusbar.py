@@ -217,7 +217,7 @@ class StatusBar(object):
         self.update_build_status_field()
 
     def update_build_status_field(self):
-        '''构建结果指示（纯文本）：根文档最近一次构建的错误/警告数，
+        '''构建结果指示（彩色胶囊：仅警告为黄，有错误为红）：根文档最近一次构建的错误/警告数，
         与构建日志弹窗数字一致。未构建过、以及 0 错误 0 警告的干净构建
         都隐藏按钮。
 
@@ -237,8 +237,8 @@ class StatusBar(object):
         if is_clean_build(error_count, warning_count):
             self.view.build_status_button.set_visible(False)
             return
-        self.view.build_status_label.set_text(
-            format_build_status(error_count, warning_count))
+        self.view.set_build_status(
+            format_build_status(error_count, warning_count), error_count > 0)
         self.view.build_status_button.set_visible(True)
 
     def on_build_status_clicked(self, button):
