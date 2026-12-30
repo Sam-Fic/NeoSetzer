@@ -25,7 +25,7 @@ from setzer.collab.history_timeline import (
     format_time_range, group_file_versions, label_virtual_group,
     large_files_from_error)
 from setzer.helpers import a11y
-from setzer.helpers.ellipsize import ellipsize_row
+from setzer.helpers.ellipsize import ellipsize_middle, ellipsize_row
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
     api_call, base_url_of, build_action_menu, clear_box, copy_text, format_api_error, history_session_usable, make_icon_button,
@@ -506,12 +506,17 @@ class CollabHistoryView(Gtk.Box):
                 title.set_markup('<b>{}</b>'.format(escape_markup(msg)))
                 title.set_ellipsize(Pango.EllipsizeMode.END)
                 title.set_wrap(False)
+                title.set_lines(1)
                 box.append(title)
                 meta = Gtk.Label(xalign=0)
                 stamp = format_time(label.get('ts'))
-                meta.set_label('{} · {}'.format(label.get('author') or '', stamp).strip(' ·'))
+                meta_text = '{} · {}'.format(label.get('author') or '', stamp).strip(' ·')
+                meta.set_label(meta_text)
                 meta.add_css_class('caption')
                 meta.add_css_class('dimmed')
+                meta.set_ellipsize(Pango.EllipsizeMode.END)
+                meta.set_wrap(False)
+                meta.set_lines(1)
                 box.append(meta)
                 row.set_tooltip_text(msg)
             else:
@@ -526,28 +531,26 @@ class CollabHistoryView(Gtk.Box):
                 count.add_css_class('dimmed')
                 top_row.append(count)
                 box.append(top_row)
-                who = Gtk.Label(label=', '.join(item['authors']), xalign=0)
+                authors_text = ', '.join(item['authors'])
+                who = Gtk.Label(label=authors_text, xalign=0)
                 who.add_css_class('caption')
                 who.add_css_class('dimmed')
                 who.set_ellipsize(Pango.EllipsizeMode.END)
+                who.set_wrap(False)
+                who.set_lines(1)
                 box.append(who)
-                # 文件名逐个渲染、各自中间省略（§3.6）：整串 join 后再
-                # MIDDLE 省略会在中点切进某个文件名（.phitex/main.toc →
-                # in.toc），短文件名都被牵连；逐项省略时每个文件名独立保留
-                # 头尾，且每项 tooltip 给出完整路径。
+                # 文件名逐个竖排、各自单行中间省略（§3.6）：横排时所有路径的
+                # 自然宽度累加，会把左侧栏撑到覆盖整个屏幕（经 Adw.OverlaySplitView
+                # 的宽度封顶级联）；竖排后每行只占一条路径、各自 ellipsize 保留
+                # 头尾，tooltip 给出完整路径，宽度不再随文件数量增长。
                 files_box = Gtk.Box(
-                    orientation=Gtk.Orientation.HORIZONTAL,
-                    spacing=UIZoomManager.scale_px(4))  # --setzer-spacing-xs
-                for index, path in enumerate(item['files']):
-                    if index:
-                        separator = Gtk.Label(label='·')
-                        separator.add_css_class('caption')
-                        separator.add_css_class('dimmed')
-                        files_box.append(separator)
+                    orientation=Gtk.Orientation.VERTICAL,
+                    spacing=UIZoomManager.scale_px(2))
+                for path in item['files']:
                     file_label = Gtk.Label(label=path, xalign=0)
                     file_label.add_css_class('caption')
-                    file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
                     file_label.set_tooltip_text(path)
+                    ellipsize_middle(file_label)
                     files_box.append(file_label)
                 box.append(files_box)
                 row.set_tooltip_text('\n'.join(item['files']))

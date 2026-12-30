@@ -164,15 +164,24 @@ class ChatMentionLogicTest(unittest.TestCase):
 class HistoryFileListRenderingTest(unittest.TestCase):
     def test_file_list_ellipsizes_each_file_independently(self):
         '''文件列表不得整串 join 后 MIDDLE 省略：那会把中间文件名从中间切碎
-        （如 main.toc → in.toc）。每个文件名单独成标签、各自中间省略并带
-        tooltip，行 tooltip 仍列出完整文件清单。'''
+        （如 main.toc → in.toc）。每个文件名单独成标签、各自单行中间省略并带
+        tooltip，行 tooltip 仍列出完整文件清单。
+
+        文件标签竖排（每个文件一行），避免横排时所有文件名自然宽度累加把
+        左侧栏撑大（经 Adw.OverlaySplitView 宽度封顶级联后覆盖整个屏幕）。
+        '''
         src = Path(REPO, 'setzer/workspace/sidebar/collab_page/history_panel.py').read_text(
             encoding='utf-8')
         self.assertNotIn("label=' · '.join(item['files'])", src)
-        self.assertIn('for index, path in enumerate(item[\'files\']):', src)
-        self.assertIn('file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)', src)
+        self.assertIn('for path in item[\'files\']:', src)
+        self.assertIn('ellipsize_middle(file_label)', src)
         self.assertIn('file_label.set_tooltip_text(path)', src)
         self.assertIn("row.set_tooltip_text('\\n'.join(item['files']))", src)
+        # files_box 竖排：从 files_box 定义到 for 循环之间必须是 VERTICAL。
+        files_box_def = src.index('files_box = Gtk.Box(')
+        loop_start = src.index('for path in item[\'files\']:', files_box_def)
+        self.assertIn('orientation=Gtk.Orientation.VERTICAL',
+                      src[files_box_def:loop_start])
 
 
 class FifthPanelContractTest(unittest.TestCase):
