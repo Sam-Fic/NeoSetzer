@@ -348,7 +348,7 @@ class AutoBuild(object):
             return False
 
         # 标记本次构建为自动构建触发。build_log.update_items 据此选用
-        # auto_build_autoshow_log 阈值（默认 errors_warnings，只露摘要条），
+        # auto_build_autoshow_log 阈值（默认 errors，只露摘要条），
         # 与手动构建的 autoshow_build_log 互不覆盖。
         target.build_system.is_auto_build = True
         target.build_system.build_and_forward_sync(active_document)

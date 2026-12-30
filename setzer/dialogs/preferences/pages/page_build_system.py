@@ -1489,8 +1489,8 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         group_auto_build.add(self.option_auto_build_delay)
 
         # 两条构建路径各有一个独立的四档下拉，互不覆盖：
-        #   手动构建（F5/F6）——默认 errors_warnings；
-        #   自动构建（打字停顿触发）——默认 errors_warnings，只露摘要条，
+        #   手动构建（F5/F6）——默认 errors；
+        #   自动构建（打字停顿触发）——默认 errors，只露摘要条，
         #   不抢焦点；成功构建后自动消失。
         # 旧版是「手动阈值下拉 + 自动构建是否跟随的开关」，两层语义嵌套，
         # 读起来像重复；同构的两行让每个下拉只负责一条路径。

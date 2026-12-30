@@ -375,11 +375,11 @@ class Settings(Observable):
         # 两条构建路径各自决定何时自动露出构建日志面板：
         #   autoshow_build_log        手动构建（F5/F6）
         #   auto_build_autoshow_log   自动构建（打字停顿触发）
-        # 取值 errors / errors_warnings / all / never。自动构建默认
-        # errors_warnings：BottomSheet 只露摘要条，不抢焦点、不打断输入；
-        # 有错/警告时用户能立即看到计数并展开，成功构建后自动消失。
-        self.defaults['preferences']['autoshow_build_log'] = 'errors_warnings'
-        self.defaults['preferences']['auto_build_autoshow_log'] = 'errors_warnings'
+        # 取值 errors / errors_warnings / all / never。
+        # Both open only on errors by default. Warnings still show on the
+        # build log button.
+        self.defaults['preferences']['autoshow_build_log'] = 'errors'
+        self.defaults['preferences']['auto_build_autoshow_log'] = 'errors'
         self.defaults['preferences']['latex_interpreter'] = 'xelatex'
         # Typst：空字符串表示从 PATH 探测 `typst`；可填绝对路径。
         # typst_arguments 追加到 `typst compile` 前（shell 风格分词）；
