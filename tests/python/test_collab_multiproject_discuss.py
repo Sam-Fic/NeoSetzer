@@ -31,7 +31,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk
 
-from setzer.collab import ai_sync, discuss_merge, session as session_mod
+from setzer.collab import (
+    agent_mirror, ai_sync, discuss_merge, session as session_mod)
 
 
 def _pump_glib(seconds=0.05):
@@ -190,6 +191,13 @@ class _SessionFixture(unittest.TestCase):
         toast_patch.start()
         self.addCleanup(toast_patch.stop)
         session_mod.toast.reset()
+
+        # Passing a message to an agent would download a helper in a background
+        # thread. Python crashes now and then if it exits while that runs.
+        tw_patch = mock.patch.object(
+            agent_mirror, '_ensure_tw_for_root', return_value=True)
+        tw_patch.start()
+        self.addCleanup(tw_patch.stop)
 
 
 class DiscussMergePureTest(unittest.TestCase):
