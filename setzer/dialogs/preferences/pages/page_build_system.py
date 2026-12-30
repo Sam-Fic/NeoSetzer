@@ -42,6 +42,7 @@ from setzer.widgets.search_highlight import escape_markup
 class PageBuildSystem(object):
 
     autoshow_values = ['errors', 'errors_warnings', 'all', 'never']
+    log_position_values = ['automatic', 'editor']
     shell_values = ['disable', 'restricted', 'enable']
     output_chain_values = ['pdf', 'pdfps']
     build_timer_values = ['auto', 'always', 'never']
@@ -179,6 +180,11 @@ class PageBuildSystem(object):
                 self.settings.get_value('preferences', 'auto_build_autoshow_log')))
         self.view.option_auto_build_autoshow_log.connect(
             'notify::selected', self.on_auto_build_autoshow_selected)
+        self.view.option_build_log_position.set_selected(
+            self.log_position_values.index(
+                self.settings.get_value('preferences', 'build_log_position')))
+        self.view.option_build_log_position.connect(
+            'notify::selected', self.on_build_log_position_selected)
 
         # PhiTeX live 开关切换会进入/退出强制接管态，四行状态随之重算
         # （on_switch_toggled 只负责写偏好）。
@@ -609,6 +615,14 @@ class PageBuildSystem(object):
         self.settings.set_value(
             'preferences', 'auto_build_autoshow_log', self.autoshow_values[selected])
 
+    def on_build_log_position_selected(self, combo, pspec):
+        selected = combo.get_selected()
+        if selected == Gtk.INVALID_LIST_POSITION:
+            return
+        self.settings.set_value(
+            'preferences', 'build_log_position',
+            self.log_position_values[selected])
+
     def on_shell_selected(self, combo, pspec):
         selected = combo.get_selected()
         if selected == Gtk.INVALID_LIST_POSITION:
@@ -756,6 +770,8 @@ class PageBuildSystem(object):
             self.view.option_auto_build_delay.set_property('value', defaults['auto_build_delay'])
             self.view.option_auto_build_autoshow_log.set_selected(
                 self.autoshow_values.index(defaults['auto_build_autoshow_log']))
+            self.view.option_build_log_position.set_selected(
+                self.log_position_values.index(defaults['build_log_position']))
             if self.latexmk_available:
                 self.view.option_use_latexmk.set_active(defaults['use_latexmk'])
             self.view.option_output_chain.set_selected(
@@ -1513,6 +1529,16 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_auto_build_autoshow_log.set_title(_('Show build log during auto-build'))
         self.option_auto_build_autoshow_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_auto_build_autoshow_log)
+
+        self.option_build_log_position = Adw.ComboRow()
+        self.option_build_log_position.set_title(_('Build log position'))
+        self.option_build_log_position.set_subtitle(
+            _('Automatic: on the PDF side while the preview is open there'))
+        position_model = Gtk.StringList()
+        position_model.append(_('Automatic'))
+        position_model.append(_('Under the editor'))
+        self.option_build_log_position.set_model(position_model)
+        group_build_log.add(self.option_build_log_position)
 
         group_shell_escape = Adw.PreferencesGroup()
         group_shell_escape.set_title(_('Embedded System Commands'))

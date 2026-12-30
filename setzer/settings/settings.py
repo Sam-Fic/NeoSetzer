@@ -46,6 +46,7 @@ _IMPORT_ENUM_VALUES = {
     'overview_map_size': OVERVIEW_MAP_SIZES,
     'autoshow_build_log': ('errors', 'errors_warnings', 'all', 'never'),
     'auto_build_autoshow_log': ('errors', 'errors_warnings', 'all', 'never'),
+    'build_log_position': ('automatic', 'editor'),
     'build_option_system_commands': ('disable', 'restricted', 'enable'),
     'latexmk_output_chain': ('pdf', 'pdfps'),
     'build_timer': ('auto', 'always', 'never'),
@@ -383,6 +384,8 @@ class Settings(Observable):
         # build log button.
         self.defaults['preferences']['autoshow_build_log'] = 'errors'
         self.defaults['preferences']['auto_build_autoshow_log'] = 'errors'
+        # automatic: on the preview side while the PDF is open there.
+        self.defaults['preferences']['build_log_position'] = 'automatic'
         self.defaults['preferences']['latex_interpreter'] = 'xelatex'
         # Typst：空字符串表示从 PATH 探测 `typst`；可填绝对路径。
         # typst_arguments 追加到 `typst compile` 前（shell 风格分词）；

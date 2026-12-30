@@ -63,6 +63,8 @@ class BuildLogPlacement(object):
             workspace.connect('new_inactive_document',
                               self._on_document_inactive)
             workspace.connect('new_active_document', self._on_active_document)
+            workspace.settings.connect(
+                'settings_changed', self._on_settings_changed)
             self._workspace_signals_connected = True
         self.refresh()
 
@@ -95,6 +97,8 @@ class BuildLogPlacement(object):
                 workspace.get_root_or_active_buildable_document() is not None),
             sidebar_visible=mw.preview_split.get_show_sidebar(),
             preview_popped_out=workspace.is_preview_popped_out(),
+            always_editor=workspace.settings.get_value(
+                'preferences', 'build_log_position') == 'editor',
         )
 
     def _host_for_kind(self, kind, workspace):
@@ -120,6 +124,12 @@ class BuildLogPlacement(object):
     def _on_active_document(self, workspace, document):
         # 同步搬移，避免新文档切换到一半时面板仍留在旧宿主上。
         self.refresh()
+
+    def _on_settings_changed(self, settings, parameter):
+        section, item, _value = parameter
+        # item is None after a reset or an import of all settings.
+        if item == 'build_log_position' or item is None:
+            self._schedule_refresh()
 
     def refresh(self):
         '''重新选择宿主；必要时搬动面板并重放当前状态。'''
