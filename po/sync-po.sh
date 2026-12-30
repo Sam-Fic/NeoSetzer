@@ -14,6 +14,7 @@
 #   ./po/sync-po.sh es           # 只同步 es.po
 #   ./po/sync-po.sh --check      # 只校验不修改（CI 友好）
 #   ./po/sync-po.sh --check es   # 只校验 es.po
+#   ./po/sync-po.sh --check --allow-untranslated  # 未翻译只警告，其余仍报错（CI 用）
 #
 # 前置条件：
 #   po/setzer.pot 已是最新（通过 ./po/update-pot.sh 生成）。
@@ -25,11 +26,13 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 POT="$SCRIPT_DIR/setzer.pot"
 
 CHECK_ONLY=0
+ALLOW_UNTRANSLATED=0
 LANGS=()
 
 for arg in "$@"; do
     case "$arg" in
         --check) CHECK_ONLY=1 ;;
+        --allow-untranslated) ALLOW_UNTRANSLATED=1 ;;
         *)       LANGS+=("$arg") ;;
     esac
 done
@@ -63,8 +66,12 @@ check_po() {
         errors=$((errors + 1))
     fi
     if [ "$untrans" -gt 0 ]; then
-        echo "  ✗ $lang: $untrans 条未翻译"
-        errors=$((errors + 1))
+        if [ "$ALLOW_UNTRANSLATED" -eq 1 ]; then
+            echo "  ⚠ $lang: $untrans 条未翻译（仅警告）"
+        else
+            echo "  ✗ $lang: $untrans 条未翻译"
+            errors=$((errors + 1))
+        fi
     fi
     if [ "$obsolete" -gt 0 ]; then
         echo "  ✗ $lang: $obsolete 条 obsolete"

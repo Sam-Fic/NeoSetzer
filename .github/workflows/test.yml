@@ -52,7 +52,8 @@ jobs:
         run: meson setup builddir --prefix=/usr --buildtype=debug
 
       - name: Verify translation files
-        run: ./po/sync-po.sh --check
+        # 未翻译条目只警告（新增字符串尚未补译不阻断 CI）；fuzzy、obsolete、换行不一致仍报错。
+        run: ./po/sync-po.sh --check --allow-untranslated
 
       - name: Run unit tests
         run: meson test -C builddir --print-errorlogs

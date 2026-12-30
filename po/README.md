@@ -12,7 +12,7 @@
 | `update-pot.sh` | 分两次提取 Python/desktop/metainfo 与软件包 XML，再用 msgcat 合并为 POT |
 | `setzer.its` | ITS 规则，让 xgettext 提取 XML 资源文件中的可翻译字符串；当前仅 `package/@description` 仍需提取 |
 | `*.po` | 各语言的翻译文件 |
-| `sync-po.sh` | po 同步与校验脚本 |
+| `sync-po.sh` | po 同步与校验脚本（`--check` 默认对未翻译报错；`--check --allow-untranslated` 只警告，CI 用） |
 | `generate-potfiles.sh` | 重新生成 POTFILES 清单 |
 | `meson.build` | gettext 安装声明；`_ngettext` 复数 keyword（`--keyword=_ngettext:1,2`）在此定义 |
 
@@ -32,7 +32,7 @@
 # 2. 同步全部 po 文件（清理 obsolete、零 fuzzy、稳定排序）
 ./po/sync-po.sh
 
-# 3. 在 .po 文件中补译新增的未译条目（--check 会对未翻译条目报错）
+# 3. 在 .po 文件中补译新增的未译条目（--check 默认对未翻译条目报错；CI 用 --allow-untranslated 只警告）
 
 # 4. 提交前校验
 ./po/sync-po.sh --check
@@ -49,7 +49,7 @@
 ./po/sync-po.sh --check es
 ```
 
-提交前确认 `./po/sync-po.sh --check` 通过，并在改动可翻译字符串后运行过 `./po/update-pot.sh`：`--check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查。译文由 AI agent（大语言模型）直接完成，无需额外的人工校对步骤；禁用传统机器翻译引擎（Google 翻译、DeepL 等）。
+提交前确认 `./po/sync-po.sh --check` 通过，并在改动可翻译字符串后运行过 `./po/update-pot.sh`：`--check` 不检查 POT 新鲜度，`test_project_manifests.py` 会检查。CI 使用 `--check --allow-untranslated`：单纯的未翻译条目只打警告、不阻断流水线，fuzzy、obsolete、换行结尾不一致仍报错。译文由 AI agent（大语言模型）直接完成，无需额外的人工校对步骤；禁用传统机器翻译引擎（Google 翻译、DeepL 等）。
 
 ## 批量修改译文
 
