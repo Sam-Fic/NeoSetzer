@@ -671,27 +671,68 @@ textview.GtkSourceMap > slider {
     min-height: 0;
 }
 
-/* Errors and warnings of the last build. No vertical padding: the status bar
- * keeps its height. */
-.editor-statusbar > button.build-status-pill {
-    padding: 0 8px;
+/*
+ * 构建结果大胶囊：由 StatusBar 挂到编辑器 DocumentView.overlay 上，
+ * halign=START / valign=END 悬浮在左下角（同预览页码指示器胶囊），
+ * 不在 .editor-statusbar 内。46px 高、999px 圆角，配 @setzer_shadow_deep
+ * 浮层投影（§3.4）。用实色语义底 + 对应前景语义色，明暗主题下各自保证
+ * 对比且不透出底层编辑器文字（§3.2）。
+ */
+button.build-status-pill {
+    /* 46px：同预览页码指示器胶囊外高，圆角半径 23px。 */
+    min-height: 46px;
+    min-width: 0;
+    /* 左 15px 由图标中心落在圆角圆心推出：(46 - 16) / 2 = 15，于是图标中心
+       x = 15 + 16/2 = 23px = 左端圆角圆心 x；上下 padding 0 使 border-box
+       高度精确为 46px，图标垂直居中使中心 y = 23px = 圆角圆心 y。右 18px
+       为 --setzer-spacing-lg 档收尾留白（同页码指示器）。 */
+    padding: 0 18px 0 15px;
+    border: none;
     border-radius: 999px;
-    color: @warning_color;
-    background-color: alpha(@warning_bg_color, 0.35);
+    background-color: @warning_bg_color;
+    color: @warning_fg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep;
 }
 
-.editor-statusbar > button.build-status-pill.error {
+button.build-status-pill.error {
+    background-color: @error_bg_color;
     color: @error_fg_color;
+}
+
+/* 悬停/按下保留实色底与浮层投影，只叠一层 currentColor 轻填充表示可点击
+ *（在浅色文字上提亮、深色文字上压暗，黄/红胶囊都向正确方向反馈）。 */
+button.build-status-pill:hover {
+    background-color: @warning_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep,
+        inset 0 0 0 99px alpha(currentColor, 0.10);
+}
+
+button.build-status-pill.error:hover {
     background-color: @error_bg_color;
 }
 
-.editor-statusbar > button.build-status-pill:hover {
-    box-shadow: inset 0 0 0 99px alpha(currentColor, 0.10);
+button.build-status-pill:active {
+    background-color: @warning_bg_color;
+    box-shadow: 0 1px 3px @setzer_shadow_deep,
+        inset 0 0 0 99px alpha(currentColor, 0.18);
 }
 
-.editor-statusbar > button.build-status-pill image {
-    -gtk-icon-size: 12px;
-    margin-right: 4px;
+button.build-status-pill.error:active {
+    background-color: @error_bg_color;
+}
+
+button.build-status-pill > box {
+    /* 偶数最小高度：46px 胶囊中心 y=23 落在整数像素，若内盒由 19px 文本行高
+     * 撑成奇数高，16px 偶数图标在盒内居中会有 0.5px 半像素偏移并在整数分配
+     * 后偏离圆心 1px；min-height 22px（偶数）使图标盒内偏移 (22-16)/2=3 为
+     * 整数，图标圆心精确落在圆角圆心 (23, 23)。 */
+    min-height: 22px;
+}
+
+button.build-status-pill image {
+    /* 图标只用 16px 档（§3.3）；与文字间距由内层 Box spacing 给，这里不加
+     * margin，保证图标左缘严格从 padding-left 起算。 */
+    -gtk-icon-size: 16px;
 }
 
 /*
@@ -1586,6 +1627,9 @@ list.git-remote-list > row {
         box-shadow: inset 0 0 0 1px @borders;
     }
     .collab-presence-capsule {
+        box-shadow: inset 0 0 0 1px @borders;
+    }
+    button.build-status-pill {
         box-shadow: inset 0 0 0 1px @borders;
     }
     scrolledwindow.git-commit-message:focus-within {

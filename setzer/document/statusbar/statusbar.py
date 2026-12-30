@@ -37,6 +37,43 @@ from setzer.app.ui_zoom import UIZoomManager
 # 语言显示名映射：document.language ('latex'/'bibtex') → 展示名
 _LANGUAGE_LABELS = {'latex': 'LaTeX', 'bibtex': 'BibTeX', 'typst': 'Typst'}
 
+# 左下角悬浮构建结果大胶囊的基准底边距（md 档 12px，与预览页码指示器一致；
+# margin_start 18px 在 StatusBarView 里设置）。
+_BUILD_STATUS_MARGIN_BOTTOM = 12
+# 监听文档 BottomSheet 宿主的这些属性：peek 摘要条或展开面板出现时按高度
+# 顶起胶囊，收起/摘离时回落到默认底边距。与 BuildLogPlacement 监听预览
+# 宿主的属性清单一致。
+_BUILD_LOG_HOST_INSET_SIGNALS = (
+    'notify::open', 'notify::sheet-height',
+    'notify::bottom-bar-height', 'notify::reveal-bottom-bar',
+)
+
+
+def build_status_bottom_inset(build_log_host):
+    '''构建日志 BottomSheet 当前遮挡编辑器底部的高度（当前设备像素）。
+
+    - hidden（open=False, reveal_bottom_bar=False）：0，胶囊贴编辑器左下角；
+    - peek 摘要条（reveal_bottom_bar=True, open=False）：bottom-bar-height；
+    - 展开日志（open=True）：sheet-height。
+    与 BuildLogPlacement.update_zoom_inset 对预览缩放胶囊的避让口径一致。
+    '''
+    if build_log_host.get_open():
+        return max(0, int(build_log_host.get_sheet_height()))
+    if build_log_host.get_reveal_bottom_bar():
+        return max(0, int(build_log_host.get_bottom_bar_height()))
+    return 0
+
+
+def sync_build_status_bottom_inset(button, build_log_host):
+    '''把胶囊 margin_bottom 同步为「12px 基准边距 + 底部日志遮挡高度」。
+
+    仅在值变化时写入，避免 notify::sheet-height 连续触发时产生冗余布局失效。
+    '''
+    margin = (UIZoomManager.scale_px(_BUILD_STATUS_MARGIN_BOTTOM)
+              + build_status_bottom_inset(build_log_host))
+    if button.get_margin_bottom() != margin:
+        button.set_margin_bottom(margin)
+
 
 class StatusBar(object):
 
@@ -86,7 +123,32 @@ class StatusBar(object):
         if self._build_log is not None:
             self._build_log.connect('build_log_finished_adding', self.on_build_log_changed)
             self.view.build_status_button.connect('clicked', self.on_build_status_clicked)
+        self._mount_build_status_capsule()
         self.update_build_status_field()
+
+    def _mount_build_status_capsule(self):
+        '''把构建结果大胶囊挂到编辑器 overlay 左下角，并连接底部日志高度避让。
+
+        overlay 位于 content_stack 内，切到「文件不可用」页时胶囊随之隐藏。
+        BottomSheet 的摘要条/面板画在 content 之上，需同步底部避让高度把胶囊
+        顶到日志上方（与预览缩放胶囊同机制）。
+        '''
+        view = self.document.view
+        button = self.view.build_status_button
+        self._build_log_host = view.build_log_host
+        self._build_log_host_handlers = [
+            self._build_log_host.connect(
+                signal, self._on_build_log_host_inset_changed)
+            for signal in _BUILD_LOG_HOST_INSET_SIGNALS
+        ]
+        view.overlay.add_overlay(button)
+        view.overlay.set_measure_overlay(button, False)
+        sync_build_status_bottom_inset(button, self._build_log_host)
+
+    def _on_build_log_host_inset_changed(self, *args):
+        '''底部构建日志摘要条/面板的开合或高度变化时同步胶囊底边距。'''
+        sync_build_status_bottom_inset(
+            self.view.build_status_button, self._build_log_host)
 
     def on_cursor_position_changed(self, document):
         self.update_cursor_fields()
@@ -288,9 +350,13 @@ class StatusBar(object):
 
     def shutdown(self):
         '''文档关闭时由 document.shutdown 调用：断开与进程级 build_log
-        单例的连接，否则单例持有本状态栏回调引用，已关闭文档无法 GC。'''
+        单例及 BottomSheet 宿主的信号连接，否则单例持有本状态栏回调引用，
+        已关闭文档无法 GC。'''
         if self._build_log is not None:
             self._build_log.disconnect('build_log_finished_adding', self.on_build_log_changed)
+        for handler_id in self._build_log_host_handlers:
+            self._build_log_host.disconnect(handler_id)
+        self._build_log_host_handlers = []
 
     def update_labels_todos_count(self):
         '''更新状态栏中的 Labels/Todos 计数标签。

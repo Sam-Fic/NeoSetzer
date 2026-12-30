@@ -255,21 +255,25 @@ class StatusBarNarrowCollapseTest(unittest.TestCase):
                          '分配宽度未变（折叠只能来自 request_reflow）')
 
     def test_adjacent_right_fields_have_spacing(self):
-        '''构建结果与选区相邻时必须有间距（不再显示成 "3 warnings1 line selected"）。'''
-        self.view.build_status_label.set_text('3 warnings')
-        self.view.build_status_button.set_visible(True)
+        '''磁盘警告与选区相邻时必须有间距（右侧相邻字段不粘在一起）。
+
+        构建结果大胶囊已改为悬浮在编辑器左下角 overlay（不在状态栏行内），
+        行内右侧相邻项用磁盘警告按钮与选区标签检验。
+        '''
+        self.view.disk_warning_label.set_text('Changed on Disk')
+        self.view.disk_warning_button.set_visible(True)
         self.view.selection_label.set_text('1 line selected')
         self.view.selection_label.set_visible(True)
         self._set_width(700)
         pump(60)
         self.assertGreater(self.view.get_spacing(), 0)
-        ok_build, build_bounds = self.view.build_status_button.compute_bounds(
+        ok_disk, disk_bounds = self.view.disk_warning_button.compute_bounds(
             self.view)
         ok_selection, selection_bounds = self.view.selection_label.compute_bounds(
             self.view)
-        self.assertTrue(ok_build and ok_selection)
+        self.assertTrue(ok_disk and ok_selection)
         gap = (selection_bounds.origin.x
-               - (build_bounds.origin.x + build_bounds.size.width))
+               - (disk_bounds.origin.x + disk_bounds.size.width))
         self.assertGreaterEqual(
             gap, self.view.get_spacing() - 1,
             '相邻右侧项之间没有间距：gap=%s spacing=%s'
