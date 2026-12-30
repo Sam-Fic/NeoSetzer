@@ -327,6 +327,7 @@ class PageGeneral(object):
             self.texwerk_web_compile_values.index(wc))
         self.view.option_texwerk_web_compile.connect(
             'notify::selected', self.on_texwerk_web_compile_changed)
+        self._update_texwerk_tooltips()
         self.view.option_collab_enabled.set_active(
             bool(self.settings.get_value('preferences', 'collab_enabled')))
         self.view.option_collab_enabled.connect(
@@ -748,12 +749,34 @@ class PageGeneral(object):
         if preference_name == 'texwerk_directory':
             self._schedule_texwerk_probe()
 
+    def _update_texwerk_tooltips(self):
+        '''下拉框当前值可能因行宽不足被截断：tooltip 给出完整说明。'''
+        scope_row = self.view.option_texwerk_share_scope
+        scope_tips = [
+            _('LAN / Same Network (local-only if no LAN IP is found)'),
+            _('Tailscale Network (falls back to LAN if Tailscale is unavailable)'),
+            _('This Computer Only (127.0.0.1)'),
+        ]
+        scope_index = scope_row.get_selected()
+        if 0 <= scope_index < len(scope_tips):
+            scope_row.set_tooltip_text(scope_tips[scope_index])
+        wc_row = self.view.option_texwerk_web_compile
+        wc_tips = [
+            _('NeoSetzer on this computer compiles automatically for browser requests'),
+            _('You approve or reject each compile request from browsers'),
+            _('Browser compile requests are rejected; only NeoSetzer on this computer compiles'),
+        ]
+        wc_index = wc_row.get_selected()
+        if 0 <= wc_index < len(wc_tips):
+            wc_row.set_tooltip_text(wc_tips[wc_index])
+
     def on_texwerk_scope_changed(self, row, pspec):
         index = row.get_selected()
         if 0 <= index < len(self.texwerk_scope_values):
             self.settings.set_value(
                 'preferences', 'texwerk_share_scope',
                 self.texwerk_scope_values[index])
+        self._update_texwerk_tooltips()
 
     def on_texwerk_port_changed(self, row, pspec):
         port = int(round(row.get_value()))
@@ -767,6 +790,7 @@ class PageGeneral(object):
             self.settings.set_value(
                 'preferences', 'texwerk_web_compile',
                 self.texwerk_web_compile_values[index])
+        self._update_texwerk_tooltips()
 
     def on_texwerk_browse_clicked(self, button):
         dialog = Gtk.FileDialog()
@@ -1799,11 +1823,13 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_texwerk_share_scope = Adw.ComboRow()
         self.option_texwerk_share_scope.set_title(_('Share Link Reachability'))
         self.option_texwerk_share_scope.set_subtitle(
-            _('Anyone with the link can edit without a password. LAN for Wi-Fi/Ethernet sharing.'))
+            _('Anyone with the link can edit without a password'))
         scope_model = Gtk.StringList()
-        scope_model.append(_('LAN / Same Network (local-only if no LAN IP is found)'))
-        scope_model.append(_('Tailscale Network (falls back to LAN if Tailscale is unavailable)'))
-        scope_model.append(_('This Computer Only (127.0.0.1)'))
+        # 选项文案必须短到能在行尾完整显示：下拉框值列宽度由选中项决定，
+        # 文案过长会被省略号截断（完整语义见行 tooltip）。
+        scope_model.append(_('LAN / Same Network'))
+        scope_model.append(_('Tailscale Network'))
+        scope_model.append(_('This Computer Only'))
         self.option_texwerk_share_scope.set_model(scope_model)
         group_texwerk.add(self.option_texwerk_share_scope)
 
@@ -1821,11 +1847,12 @@ class PageGeneralView(Adw.PreferencesPage):
         self.option_texwerk_web_compile = Adw.ComboRow()
         self.option_texwerk_web_compile.set_title(_('Web Compile Requests (Fork)'))
         self.option_texwerk_web_compile.set_subtitle(
-            _('Only NeoSetzer on this computer compiles; choose how browser compile clicks are handled'))
+            _('How browser compile requests are handled'))
         wc_model = Gtk.StringList()
-        wc_model.append(_('Auto: NeoSetzer Compiles on Request'))
-        wc_model.append(_('Ask Me Before Compiling'))
-        wc_model.append(_('Disabled: Host NeoSetzer Only'))
+        # 短标签 + tooltip 说明：值列宽度有限，长文案会被省略号截断。
+        wc_model.append(_('Automatic'))
+        wc_model.append(_('Ask me first'))
+        wc_model.append(_('Disabled'))
         self.option_texwerk_web_compile.set_model(wc_model)
         group_texwerk.add(self.option_texwerk_web_compile)
 

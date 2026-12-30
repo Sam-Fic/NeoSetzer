@@ -59,10 +59,15 @@ class CollabShareDialog(DialogView):
 
     def __init__(self, main_window):
         DialogView.__init__(self, main_window)
-        # 宽度 M 档 600（§6.5 preferences 风格）；高度 700：共享中二维码卡（约 240）
-        # + 表单分组卡 + 链接行 + 状态与底部按钮区的自然总高，超出在滚动区滚动。
+        # 宽度 M 档 600（§6.5 preferences 风格）。
+        # 高度跟随内容：follows_content_size 让弹窗随共享状态收缩或展开——未共享
+        # （只有表单卡）时贴着内容高度，不再留出大片空白；共享中（二维码卡 + 成员
+        # 列表 + 说明区）自然撑到 700 的上限，超出在滚动区滚动。
+        # 700 是内容上限（共享中二维码卡约 240 + 表单卡 + 链接行 + 说明区），
+        # 不是固定高度：set_content_height 在 follows_content_size 下只作上限用。
         self.set_content_width(UIZoomManager.scale_px(600))
         self.set_content_height(UIZoomManager.scale_px(700))
+        self.set_follows_content_size(True)
         self.set_can_focus(False)
         self.headerbar.set_title_widget(Adw.WindowTitle(title=_('Live Collaboration')))
 
@@ -89,6 +94,10 @@ class CollabShareDialog(DialogView):
         scrolled_window = Gtk.ScrolledWindow()
         scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled_window.set_vexpand(True)
+        # 高度跟随内容：natural height 交给内容本身（弹窗才能跟着收缩），
+        # 超过 700 才滚动。
+        scrolled_window.set_propagate_natural_height(True)
+        scrolled_window.set_max_content_height(UIZoomManager.scale_px(700))
         scrolled_window.set_child(content_clamp)
         self.topbox.append(scrolled_window)
 
@@ -591,8 +600,10 @@ class CollabHeaderController(object):
         self._scope_row = Adw.ComboRow()
         self._scope_row.set_title(_('Link Reachability'))
         model = Gtk.StringList()
+        # 选项文案必须短到能在行尾完整显示：下拉框的当前值宽度由选中项决定，
+        # 文案过长会被省略号截断（完整语义见行 tooltip）。
         model.append(_('LAN (Same Network)'))
-        model.append(_('Tailscale Network (LAN fallback)'))
+        model.append(_('Tailscale Network'))
         model.append(_('This Computer Only'))
         self._scope_row.set_model(model)
         scope_values = ('lan', 'tailscale', 'local')
@@ -621,9 +632,10 @@ class CollabHeaderController(object):
         self._web_compile_row = Adw.ComboRow()
         self._web_compile_row.set_title(_('Web Compile Requests'))
         wc_model = Gtk.StringList()
-        wc_model.append(_('Auto: NeoSetzer Compiles'))
-        wc_model.append(_('Ask Me Before Compiling'))
-        wc_model.append(_('Disabled: Host NeoSetzer Only'))
+        # 短标签 + 副标题解释语义：值列宽度有限，长文案会被截断。
+        wc_model.append(_('Automatic'))
+        wc_model.append(_('Ask me first'))
+        wc_model.append(_('Disabled'))
         self._web_compile_row.set_model(wc_model)
         wc_values = ('auto', 'ask', 'deny')
         wc = self.settings.get_value('preferences', 'texwerk_web_compile')
@@ -637,6 +649,7 @@ class CollabHeaderController(object):
         for row in (self._user_entry, self._scope_row, self._port_row):
             row.set_sensitive(not disabled)
         self._content.append(listbox)
+        self._update_combo_tooltips()
 
     @staticmethod
     def _web_compile_subtitle(policy):
@@ -645,6 +658,32 @@ class CollabHeaderController(object):
         if policy == 'deny':
             return _('Browser compile requests are rejected; only NeoSetzer on this computer compiles')
         return _('NeoSetzer on this computer compiles automatically for browser requests')
+
+    @staticmethod
+    def _set_combo_tooltip(row, texts):
+        '''把当前值的完整说明写进行 tooltip（下拉框里的值被截断时仍可读全）。'''
+        if row is None:
+            return
+        index = row.get_selected()
+        if 0 <= index < len(texts):
+            row.set_tooltip_text(texts[index])
+
+    def _update_combo_tooltips(self):
+        '''下拉框当前值可能因行宽不足被截断：tooltip 给出完整说明。'''
+        self._set_combo_tooltip(self._scope_row, [
+            _('LAN (Same Network)'),
+            _('Tailscale Network (falls back to LAN)'),
+            _('This Computer Only (127.0.0.1)'),
+        ])
+        if self._web_compile_row is not None:
+            policy = self.settings.get_value('preferences', 'texwerk_web_compile')
+            if policy not in ('auto', 'ask', 'deny'):
+                policy = 'auto'
+            self._set_combo_tooltip(self._web_compile_row, [
+                self._web_compile_subtitle('auto'),
+                self._web_compile_subtitle('ask'),
+                self._web_compile_subtitle('deny'),
+            ])
 
     @staticmethod
     def _new_boxed_list():
@@ -752,6 +791,7 @@ class CollabHeaderController(object):
             if policy not in ('auto', 'ask', 'deny'):
                 policy = 'auto'
             self._web_compile_row.set_subtitle(self._web_compile_subtitle(policy))
+            self._update_combo_tooltips()
         if self._pending_box is not None and session is not None:
             pending = (session.get_pending_compile_requests()
                        if hasattr(session, 'get_pending_compile_requests') else [])
@@ -1095,6 +1135,7 @@ class CollabHeaderController(object):
         index = row.get_selected()
         if 0 <= index < len(values):
             self.settings.set_value('preferences', 'texwerk_share_scope', values[index])
+        self._update_combo_tooltips()
 
     def _on_web_compile_changed(self, row, pspec):
         values = ('auto', 'ask', 'deny')
@@ -1106,6 +1147,7 @@ class CollabHeaderController(object):
             session = self._observed_session
             if session is not None and hasattr(session, 'set_web_compile_policy'):
                 session.set_web_compile_policy(policy)
+        self._update_combo_tooltips()
 
     def _on_copy_prompt_clicked(self, button):
         clipboard = Gdk.Display.get_default().get_clipboard()
