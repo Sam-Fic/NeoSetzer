@@ -379,11 +379,24 @@ class _GestureUnitHarness:
 
         view = SimpleNamespace(
             handle=self.handle,
+            get_height=lambda: 600.0,
             _source_view=SimpleNamespace(
                 get_vadjustment=lambda: self.adjustment),
             _drag_start_value=None,
             _drag_value_per_px=None,
+            _drag_value_span=None,
+            _drag_box_height=None,
+            _value_span_cache=None,
+            _slider_height_cache=None,
+            _slider_refresh_id=None,
             _get_slider_area=lambda: self.area,
+            _live_value_span=lambda: self.adjustment.get_upper()
+            - self.adjustment.get_page_size() - self.adjustment.get_lower(),
+            _compute_slider_height=lambda: self.area[1],
+            _scroll_value_span=lambda: OverviewMapView._scroll_value_span(
+                view),
+            _slider_height=lambda: OverviewMapView._slider_height(view),
+            _schedule_slider_cache_refresh=lambda: None,
             _editor_value_per_map_pixel=lambda: self.per_px,
             _jump_to=jump,
             pick=lambda *a: None,
@@ -561,13 +574,20 @@ class MappingUnitTest(unittest.TestCase):
         )
         view = SimpleNamespace(
             _buffer=buffer, _source_view=source_view, map=map_widget,
-            _size_mode=size_mode, get_height=lambda: view_h)
+            _size_mode=size_mode, get_height=lambda: view_h,
+            _slider_height_cache=None, _value_span_cache=None,
+            _drag_box_height=None, _drag_value_span=None,
+            _drag_start_value=None, _drag_value_per_px=None,
+            _slider_refresh_id=None)
         for name in ('_line_span', '_editor_y_to_map_y', '_map_y_to_editor_y',
-                     '_viewport_layout_bounds',
+                     '_viewport_layout_bounds', '_has_fixed_picture',
+                     '_compute_slider_height', '_slider_height',
+                     '_live_value_span', '_scroll_value_span',
                      '_map_widget_y_for_layout', '_box_frac',
                      '_map_view_transform', '_map_layout_to_view_y',
                      '_view_y_to_map_layout',
-                     '_viewport_area', '_editor_value_per_map_pixel',
+                     '_viewport_area', '_box_view_top_at_value',
+                     '_editor_value_per_map_pixel',
                      '_jump_to'):
             setattr(view, name, getattr(OverviewMapView, name).__get__(view))
         return view, ed_adj, source_view, state
@@ -582,17 +602,23 @@ class MappingUnitTest(unittest.TestCase):
         # Line 1 has editor span 60 and map span 9: local interpolation.
         self.assertAlmostEqual(view._editor_y_to_map_y(50.0), 7.5, places=8)
 
-    def test_viewport_area_brackets_editor_visible_span(self):
+    def test_viewport_area_has_stable_height_and_linear_top(self):
         view, ed_adj, _sv, state = self.make_view()
         state['map_yoffset'] = 4.0
-        # visible.y = value - 10; choose value = 90 -> visible.y = 80 (line 2 start).
-        ed_adj.set_value(90.0)
-        top, box_h = view._viewport_area()
-        # Canonical slider position: max_box_top * box_frac (box is 9 map px tall).
-        expected_top = (600.0 - 9.0) * (90.0 / 210.0)
-        self.assertAlmostEqual(top, expected_top, delta=1.0)
-        expected_bot = view._map_layout_to_view_y(view._editor_y_to_map_y(80.0 + 120.0))
-        self.assertAlmostEqual(top + box_h, expected_bot, delta=1e-6)
+        # C = k_max - k_min = 33 map px; ed_total = upper - lower = 260;
+        # visible_h = 120 -> box_h = 33 * (120 / 260).
+        expected_h = 33.0 * (120.0 / 260.0)
+        for value in (100.0, 0.0, 30.0, 90.0, 150.0, 210.0):
+            ed_adj.set_value(value)
+            top, box_h = view._viewport_area()
+            self.assertAlmostEqual(box_h, expected_h, places=9)
+            self.assertAlmostEqual(
+                top, (600.0 - expected_h) * (value / 210.0), places=9)
+            # Top edge still sits on the map position of editor visible top.
+            k_top = view._editor_y_to_map_y(
+                view._source_view.get_visible_rect().y)
+            self.assertAlmostEqual(
+                top, view._map_layout_to_view_y(k_top), places=9)
 
     def test_jump_maps_clicked_minimap_point_to_editor_top_directly(self):
         view, ed_adj, source_view, state = self.make_view()
@@ -624,6 +650,38 @@ class MappingUnitTest(unittest.TestCase):
         value_span = ed_adj.get_upper() - ed_adj.get_page_size() - ed_adj.get_lower()
         self.assertAlmostEqual(ratio, value_span / max_box_top, places=9)
         self.assertGreater(ratio, 0.0)
+
+    def test_wrap_mismatch_drag_tracks_pointer_exactly_and_monotonically(self):
+        ed_h = [16.0, 16.0, 140.0, 170.0, 16.0, 186.0] * 10
+        map_h = [1.0, 3.0, 21.0, 24.0, 3.0, 28.0] * 10
+        view, ed_adj, _sv, _state = self.make_view(
+            ed_h=ed_h, map_h=map_h, view_h=600.0, visible_h=120.0)
+        gesture = SimpleNamespace(set_state=Mock())
+        view.handle = None
+        view.pick = lambda *a: None
+        view.queue_draw_marks = lambda *a: None
+        view._schedule_slider_cache_refresh = lambda: None
+        view._get_slider_area = lambda: view._viewport_area()
+        for name in ('_is_in_handle', '_reset_scroll_drag',
+                     '_on_scroll_drag_begin', '_on_scroll_drag_update',
+                     '_on_scroll_drag_end'):
+            setattr(view, name,
+                    getattr(OverviewMapView, name).__get__(view))
+
+        value_span = (ed_adj.get_upper() - ed_adj.get_page_size()
+                      - ed_adj.get_lower())
+        ed_adj.set_value(ed_adj.get_lower() + value_span * 0.4)
+        box0, box_h0 = view._viewport_area()
+        view._on_scroll_drag_begin(gesture, 20.0, box0 + box_h0 * 0.5)
+        prev_top = box0
+        for off in range(0, 241, 2):
+            view._on_scroll_drag_update(None, 0.0, float(off))
+            top, box_h = view._viewport_area()
+            self.assertAlmostEqual(box_h, box_h0, places=9)
+            self.assertAlmostEqual(top, box0 + off, places=6)
+            self.assertGreaterEqual(top, prev_top)
+            prev_top = top
+        view._on_scroll_drag_end(gesture)
 
     def _assert_box_frames_visible_lines(self, view, source_view, delta=1):
         top, box_h = view._viewport_area()
@@ -728,6 +786,32 @@ class MappingUnitTest(unittest.TestCase):
         self.assertAlmostEqual(
             view._map_view_transform()[0], origin0, places=9)
         self._assert_box_frames_visible_lines(view, source_view)
+
+    def test_fixed_picture_drag_ratio_matches_total_box_travel(self):
+        for mode, ed_h, map_h, view_h in (
+                ('fit', [20.0] * 200, [4.0] * 200, 400.0),
+                ('fill', [20.0] * 100, [2.0] * 100, 600.0)):
+            view, ed_adj, _sv, _state = self.make_view(
+                ed_h=ed_h, map_h=map_h, size_mode=mode, view_h=view_h)
+            lower = ed_adj.get_lower()
+            span = ed_adj.get_upper() - ed_adj.get_page_size() - lower
+            ratio = view._editor_value_per_map_pixel()
+            travel = (view._box_view_top_at_value(lower + span)
+                      - view._box_view_top_at_value(lower))
+            self.assertGreater(travel, 0.0)
+            self.assertAlmostEqual(ratio * travel, span, places=6)
+
+    def test_box_view_top_at_value_matches_viewport_area(self):
+        for mode in ('proportional', 'fit', 'fill'):
+            view, ed_adj, _sv, _state = self.make_view(size_mode=mode)
+            lower = ed_adj.get_lower()
+            span = ed_adj.get_upper() - ed_adj.get_page_size() - lower
+            for frac in (0.0, 0.25, 0.5, 0.8, 1.0):
+                value = lower + span * frac
+                ed_adj.set_value(value)
+                self.assertAlmostEqual(
+                    view._box_view_top_at_value(value),
+                    view._viewport_area()[0], places=6)
 
     def test_transform_guards_nonpositive_height(self):
         view, _adj, _sv, _state = self.make_view(size_mode='fit', view_h=0.0)
@@ -1046,6 +1130,27 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
                          self.omv.map.get_vadjustment().get_upper()))
         _pump(80)
 
+    def _wait_for_upper_settled(self, max_ms=8000):
+        # GtkTextView validates wrapped layout lazily in idle chunks; until it
+        # converges vadjustment.upper is an estimate that still changes.
+        stable = 0
+        last_up = None
+        elapsed = 0
+        while elapsed < max_ms:
+            _pump(120)
+            elapsed += 120
+            up = self.vadj.get_upper()
+            if last_up is not None and abs(up - last_up) < 0.5:
+                stable += 1
+                if stable >= 3:
+                    self.vadj.set_value(self.vadj.get_value())
+                    return
+            else:
+                stable = 0
+            last_up = up
+        self.fail('editor vadjustment.upper did not settle: %r -> %r' % (
+            last_up, self.vadj.get_upper()))
+
     def _render_rgb_rows(self):
         '''Render window offscreen; return callback matching pixels in omv.'''
         import cairo
@@ -1154,6 +1259,7 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
         self._build_view(
             lines, wrap=True, font_size=0.75, ed_width=ed_width,
             line_spacing=8, bottom_margin=200)
+        self._wait_for_upper_settled()
         target = {'line': 0}
         omv = self.omv
         omv.get_marks = lambda a, b: [(target['line'] + 1, 'error')]
@@ -1161,6 +1267,33 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
         native = omv._get_slider()
         if native is not None:
             self.assertFalse(native.get_visible())
+
+        # Across dense scroll positions the box height never changes and
+        # its top is a pure linear function of the scroll fraction.
+        heights = []
+        max_bottom_line_delta = 0
+        for i in range(21):
+            frac = i / 20.0
+            self.vadj.set_value(
+                (self.vadj.get_upper() - self.vadj.get_page_size()) * frac)
+            _pump(40)
+            box_top, box_h = omv._viewport_area()
+            heights.append(box_h)
+            self.assertAlmostEqual(
+                box_top,
+                (omv.get_height() - box_h) * omv._box_frac(), delta=0.05)
+            vis = self.sv.get_visible_rect()
+            top_line = self.sv.get_line_at_y(int(vis.y))[0].get_line()
+            bot_line = self.sv.get_line_at_y(
+                int(vis.y + vis.height - 2))[0].get_line()
+            self.assertAlmostEqual(
+                self._line_at_box_edge(box_top), top_line, delta=1)
+            max_bottom_line_delta = max(
+                max_bottom_line_delta,
+                abs(self._line_at_box_edge(box_top + box_h) - bot_line))
+        self.assertAlmostEqual(
+            max(heights), min(heights), delta=1e-6, msg=str(heights))
+        self.assertLessEqual(max_bottom_line_delta, 6, max_bottom_line_delta)
 
         for frac in (0.1, 0.35, 0.6, 0.85):
             self.vadj.set_value(
@@ -1170,14 +1303,10 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
             top_line = self.sv.get_line_at_y(int(vis.y))[0].get_line()
             target['line'] = self.sv.get_line_at_y(
                 int(vis.y + vis.height * 0.5))[0].get_line()
-            bot_line = self.sv.get_line_at_y(
-                int(vis.y + vis.height - 2))[0].get_line()
             box_top, box_h = omv._viewport_area()
 
             self.assertAlmostEqual(
                 self._line_at_box_edge(box_top), top_line, delta=1)
-            self.assertAlmostEqual(
-                self._line_at_box_edge(box_top + box_h), bot_line, delta=2)
 
             box_rows, green_rows = self._check_box_and_mark_pixels(omv)
             self.assertAlmostEqual(min(box_rows), box_top, delta=2.0)
@@ -1553,6 +1682,7 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
         self._build_view(
             lines, wrap=True, font_size=0.75, ed_width=ed_width,
             line_spacing=8, bottom_margin=200)
+        self._wait_for_upper_settled()
         omv = self.omv
 
         # Track click outside the box puts that minimap line at editor top,
@@ -1585,7 +1715,7 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
         area = omv._viewport_area()
         sx = omv.get_width() * 0.6
         sy = area[0] + area[1] / 2
-        box0 = area[0]
+        box0, box_h0 = area
         omv._on_scroll_drag_begin(gesture, sx, sy)
         v0 = self.vadj.get_value()
         prev_off, prev_v = 0.0, v0
@@ -1594,7 +1724,9 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
                 omv._on_scroll_drag_update(None, 0, off)
                 _pump(50)
                 self.assertAlmostEqual(
-                    omv._viewport_area()[0], box0 + off, delta=2.5)
+                    omv._viewport_area()[0], box0 + off, delta=0.2)
+                self.assertAlmostEqual(
+                    omv._viewport_area()[1], box_h0, delta=1e-6)
                 val = self.vadj.get_value()
                 if off > prev_off:
                     self.assertGreater(val, prev_v)
@@ -1607,6 +1739,22 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     self._line_at_box_edge(box_t), ed_top, delta=1)
             self.assertAlmostEqual(self.vadj.get_value(), v0, delta=1.0)
+
+            # Fine monotonic sweep: every 2px of pointer movement moves the
+            # box by 2px (no backward steps, jumps or rubber-banding).
+            prev_top = omv._viewport_area()[0]
+            for step in range(1, 41):
+                off = step * 2.0
+                omv._on_scroll_drag_update(None, 0, off)
+                _pump(15)
+                top, box_h = omv._viewport_area()
+                self.assertAlmostEqual(top, box0 + off, delta=0.2)
+                self.assertAlmostEqual(box_h, box_h0, delta=1e-6)
+                self.assertGreater(top, prev_top)
+                prev_top = top
+            omv._on_scroll_drag_update(None, 0, 0.0)
+            _pump(40)
+            self.assertAlmostEqual(omv._viewport_area()[0], box0, delta=0.2)
 
             omv._on_scroll_drag_update(None, 0, 12.0)
             _pump(40)
@@ -1626,6 +1774,110 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
 
     def test_wrap_mismatch_click_and_drag_wide_editor(self):
         self._check_wrap_click_and_drag(1150)
+
+    def _check_default_font_wrap_slider(self, ed_width):
+        lines = []
+        for i in range(1500):
+            m = i % 10
+            if m == 0:
+                lines.append(
+                    '\\section{Section %d: Introduction to methods}' % i)
+            elif m in (1, 2, 3):
+                lines.append(
+                    'This is a normal source line of LaTeX text ~75ch %d.' % i)
+            elif m in (4, 5, 6):
+                lines.append(
+                    'Long paragraph %d: ' % i
+                    + 'some words here and there ' * (12 + (i % 7) * 6))
+            elif m == 7:
+                lines.append(
+                    '\\begin{equation} E = mc^2 + \\sum x_i \\end{equation}')
+            else:
+                lines.append('')
+
+        self._build_view(
+            lines, wrap=True, font_size=1.0, ed_width=ed_width,
+            line_spacing=0, bottom_margin=150)
+        omv = self.omv
+        gesture = SimpleNamespace(set_state=Mock())
+
+        # Phase A: layout may still be estimating upper; active drag and the
+        # instant of release must stay frozen and pointer-exact regardless.
+        self.vadj.set_value(0.0)
+        _pump(20)
+        box0, box_h0 = omv._viewport_area()
+        omv._on_scroll_drag_begin(
+            gesture, omv.get_width() * 0.5, box0 + box_h0 * 0.5)
+        last_top = box0
+        try:
+            for step in range(1, 31):
+                off = step * 4.0
+                omv._on_scroll_drag_update(None, 0, off)
+                _pump(20)
+                top, box_h = omv._viewport_area()
+                self.assertAlmostEqual(top, box0 + off, delta=0.2)
+                self.assertAlmostEqual(box_h, box_h0, delta=1e-6)
+                last_top = top
+        finally:
+            omv._on_scroll_drag_end(gesture)
+        self.assertAlmostEqual(
+            omv._viewport_area()[0], last_top, delta=1e-6)
+        self.assertAlmostEqual(
+            omv._viewport_area()[1], box_h0, delta=1e-6)
+        # Let deferred post-release refresh run before Phase B.
+        _pump(200)
+
+        # Phase B: settled layout -> pure linear, constant-height slider over
+        # the whole scroll range.
+        self._wait_for_upper_settled()
+        span = self.vadj.get_upper() - self.vadj.get_page_size()
+        self.vadj.set_value(0.0)
+        _pump(40)
+        heights, tops = [], []
+        for i in range(41):
+            self.vadj.set_value(span * (i / 40.0))
+            _pump(25)
+            top, box_h = omv._viewport_area()
+            heights.append(box_h)
+            tops.append(top)
+            self.assertAlmostEqual(
+                top, (omv.get_height() - box_h) * omv._box_frac(),
+                delta=0.05)
+        self.assertAlmostEqual(max(heights), min(heights), delta=1e-6)
+        self.assertEqual(tops, sorted(tops))
+        self.assertLess(tops[0], 0.5)
+        self.assertAlmostEqual(
+            tops[-1], omv.get_height() - heights[-1], delta=0.5)
+
+        # Long continuous drag sweep from mid-document (no clamping).
+        self.vadj.set_value(span * 0.5)
+        _pump(40)
+        box0, box_h0 = omv._viewport_area()
+        omv._on_scroll_drag_begin(
+            gesture, omv.get_width() * 0.5, box0 + box_h0 * 0.5)
+        try:
+            prev_top = box0
+            for step in range(1, 61):
+                off = step * 3.0
+                omv._on_scroll_drag_update(None, 0, off)
+                _pump(15)
+                top, box_h = omv._viewport_area()
+                self.assertAlmostEqual(top, box0 + off, delta=0.2)
+                self.assertAlmostEqual(box_h, box_h0, delta=1e-6)
+                self.assertGreater(top, prev_top)
+                prev_top = top
+            omv._on_scroll_drag_update(None, 0, -120.0)
+            _pump(40)
+            self.assertAlmostEqual(
+                omv._viewport_area()[0], box0 - 120.0, delta=0.2)
+        finally:
+            omv._on_scroll_drag_end(gesture)
+
+    def test_default_font_wrap_slider_stable_narrow_editor(self):
+        self._check_default_font_wrap_slider(520)
+
+    def test_default_font_wrap_slider_stable_wide_editor(self):
+        self._check_default_font_wrap_slider(1250)
 
     def test_track_click_immediate_top_alignment_and_no_drift(self):
         self._build_view(

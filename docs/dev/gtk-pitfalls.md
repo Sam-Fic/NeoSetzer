@@ -618,21 +618,23 @@ False——可"栈位对上了"并不等于"内容等于磁盘"：未命名文�
 
 `GtkSource.Map`（5.18）内部是一个**自己也会滚动**的 `Gtk.TextView`：`update_child_vadjustment` 在 tick 里按 `(value / (upper - page)) * (child_upper - child_page)` 改 `map` 自己的 `vadjustment`，而原生滑块位置 `get_slider_position` 用的是全局线性比例 `them_visible_rect.y / them_height * us_height - us_visible_rect.y`（`them_height`/`us_height` 取自两端 `end_iter` 位置）。一旦编辑器与窄 minimap 折行宽度不同（编辑器宽、minimap 约 50px 文字宽），某行在 map 里的 layout y 与编辑器 layout y 不成全局比例，原生滑块会整段偏离编辑器可见行（实测可见行在 minimap `y=437..564`，滑块却画在 `y=281..412`），而按真实行位置画的标记自然也跟着「对不上」。
 
-三条实测边界：
+四条实测边界：
 
 - **不要在 `map` `vadjustment` 的 `value-changed` 里回写它的值去抢滚动控制权**：C 侧 `gtk_text_view_value_changed` / `set_vadjustment_values` 会按 `first_para` 锚点再次写值，与外部纠正叠加造成每帧重排/信号风暴，主循环被高优先级源占满（实测测试主循环卡死超时）。
-- **不要在拖动 update 里重读实时滑块高度/行程当比例分母**：滑块高度取整与布局校验随滚动微变，分母变化让同一指针位置算出不同滚动值（反馈抖动）。
+- **不要拿编辑器实时 `vadjustment.upper` 或未校验行 `y` 当滑块行程分母/总高**：`source_view` 的折行布局是 GTK 惰性 + idle 分块校验的——开启自动换行后初始 `upper` 是估计值（实测某 1500 行混合文档 `ed_width=520` 初值约 6.2 万，idle 校验约 1.4s 后收敛到 99.2 万；`ed_width=1250` 从 8.9 万涨到 40.7 万），滚动或拖拽快速进入未校验区域时 `changed` 不断触发、分母成段跳变；未校验行的 `get_line_yrange` y（含末行 `e_max`）同样随校验上移。一旦缓存/冻结了拖拽 `per_px` 而框顶公式仍读实时 `upper`，框顶就不再等于 `box0 + offset_y`。对照之下，`map` 因被分配全内容高度，其所有行 `get_line_yrange` 已完整校验、跨滚动恒定（但 `map` 自己的 `vadjustment.upper` 估计值仍会跳变，别混用）。GTK4 已移除 `TextIter.forward_display_line`，`GtkSource.View.forward_display_line` 虽可按视图折行走 Pango 断行但全篇 Python 逐行循环是 O(显示行数)（实测 1500 行约 130ms），不能放进逐帧几何计算。
+- **不要每帧用瞬时可见区 map 跨度当框高，也不要在 update 里重读实时滑块高度/行程当比例分母**：短行与长段落在窄 map 里折出的显示行数不同（实测同为 16px 高的编辑器逻辑行，在 1pt map 里可占 1px 或 3px，高度比相差约 3 倍），瞬时 `k_bot - k_top` 随可见段落构成来回变（框「呼吸」）；底部 margin 处可见文本跨度还会被 `e_max` 钳小而缩水。分母/框高随滚动变会让同一指针位置算出不同滚动值（反馈抖动、框顶倒退）。
 - **取消滚动动画用 `adjustment.set_value(get_value())`**：`scroll_to_iter` 走的是 `gtk_adjustment_animate_to_value`（默认约 200ms 逐帧写值），非动画 `set_value` 会无条件调用 `gtk_adjustment_end_updating` 取消该动画，即使数值不变；`set_value` 不会触发居中或横向对齐（`scroll_to_iter(..., use_align=True, xalign=1.0, yalign=0.5)` 两者都会改）。
 
-**可行结构（VS Code 模型映射到 `GtkSourceMap`）**：VS Code 是「`sliderTop = scrollTop * ratio` 线性框位置 + 按框位置摆画布起始行（`startLineNumber`）」。对应到本项目：
+**可行结构（线性轨道滑块 + 行位置锚定画布）**：对应到本项目：
 
-1. 隐藏原生 `slider`，自绘全宽视口框，标记与框统一画在**外层视图坐标**（经 `_map_layout_to_view_y` = `origin + scale * widget_y` 换算，`widget_y` 由 `buffer_to_window_coords` 给出）。
-2. 逻辑行 knots（`get_line_yrange` 的行顶 y）在编辑器 layout y 与 map layout y 之间做**分段线性互逆映射**；框内容位置由编辑器 `vis` 经正映射得到，保证框与 minimap 行、标记永远贴合。
+1. 隐藏原生 `slider`，自绘全宽视口框，标记与框统一画在**外层视图坐标**（经 `_map_layout_to_view_y` = `origin + scale * widget_y` 换算，`widget_y` 由 `buffer_to_window_coords` 给出）。`_viewport_layout_bounds` 直接把 `visible.y` 与 `visible.y + visible.height` 交给 `_editor_y_to_map_y`（内部夹逻辑行号与行内 `frac`），不再用未校验末行 `e_max` 预钳位。
+2. 逻辑行 knots（`get_line_yrange` 的行顶 y）在编辑器 layout y 与 map layout y 之间做**分段线性互逆映射**（`_editor_y_to_map_y` / `_map_y_to_editor_y`），供画布锚定、轨道点击跳转和固定画面框定位使用。
 3. `map` 放进 `Overflow.HIDDEN` 的 `_MinimapCanvas`，用自定义 `Gtk.LayoutManager` 把 `map` 从 `(0, 0)` 按**全内容高度**分配（`page_size >= upper`，GTK 自己把 `map` `vadjustment` 钳到 0，`GtkSourceMap` tick 也无法滚动它）。平移与纵向缩放**不在 `do_allocate` 改 `rect.y`**，而由 `_MinimapCanvas.do_snapshot` 用同一 `_map_view_transform()` 施加 `push_clip` + `Gsk.Transform(translate(0, origin).scale(1, scale))`（先 scale 后 translate）再 `snapshot_child`——`map` 自身排版不变、纯滚动不重分配子件，框/标记/字形严格同一映射、零信号回写。
-4. 拖动沿用按下时固定的 `(start_value, per_px)` 增量公式 `value = start_value + offset_y * per_px`（`per_px = value_span / (H - box_height)`），幂等、回原点精确归零。
-5. 垂直大小模式（`preferences['overview_map_size']`，缩略图/正文右键菜单经 `win.set-overview-map-size` 切换，与 VS Code `editor.minimap.size` 对齐）只影响 `_map_view_transform()` 的 `(origin, scale)`（`C = k_max - k_min` 为首末行自然内容高，`H` 为视图高）：`proportional` 恒 `scale=1`、`origin` 使框顶落在 `max_box_top * frac`；`fill` 取 `scale=max(1, H/C)`（短文件纵向拉伸铺满 `H` 且画面原点固定 `origin=-scale*widget_y(k_min)`，长文件同 `proportional`）；`fit` 取 `scale=min(1, H/C)`（长文件缩到 `H` 整篇可见且画面原点固定，短文件 `scale=1` 不放大）。固定画面分支 `map` 不滚动，框仍由 `_viewport_layout_bounds` 框住编辑器可见行。注意不要把字号当缩放用（会改字宽与折行），也不要靠 `pixels-above/below-lines` 做 `fit`（间距不能为负，压不到字高以下）。
+4. **线性轨道模式（`proportional`、长文件 `fill`，`_has_fixed_picture()` 为 False）**：框高取 `_slider_height()`（`_slider_height_cache`：全局平均跨度 `(k_max-k_min) * visible.height / (upper-lower)`，夹到 `[MIN_VIEWPORT_HEIGHT, H]`，只在非拖拽的 `vadjustment.changed` 或 wrap/字号/尺寸模式变更缓存失效时重算，普通滚动 `value-changed` 不重算）；框顶 `top = (H - box_h) * box_frac`，`box_frac` 分母用 `_scroll_value_span()`（拖拽冻结值 > `_value_span_cache` > 实时值），不用未缓存实时 `upper`。画布 `origin = target_top - widget_y(k_top)` 保持浮点不取整，使编辑器顶部可见点 `k_top` 正好画在框顶——框高与框顶轨迹完全稳定/线性，同时框顶行始终对准编辑器可见首行、标记贴合 minimap 行（底边因局部折行差与固定框高允许数行内偏差，且画面与框整体同步平移不撕裂）。
+5. **拖动与松手连续性**：按下时冻结 `_drag_value_span`、`_drag_box_height`（取当前缓存值保证按下前后公式分母一致）和 `per_px = value_span / (H - box_h)`，更新公式 `value = start_value + offset_y * per_px`，幂等、回原点精确归零；拖拽期间 `_on_editor_vadj_changed` 不刷新缓存，故即使拖动穿过未校验区触发 `upper` 跳变，`box_top` 仍严格等于 `box0 + offset_y`、框高不变。`_reset_scroll_drag` 先把 `_drag_*` 写回 `_value_span_cache` / `_slider_height_cache` 再清空拖拽字段——松手瞬间公式分母不变、零跳变；随后 150ms 单次定时器 `_on_slider_refresh_timeout` 在无新拖拽时刷新缓存到最新 `upper`（新拖拽按下取消该定时器，`shutdown` 移除）。
+6. **垂直大小模式（固定画面分支：`_has_fixed_picture()` 为 True，即 `fit` 恒成立、`fill` 且 `H > C` 短文件拉伸）**：`origin = -scale*widget_y(k_min)`、`scale = min/max(1, H/C)`（`C = k_max - k_min`），画面静止；框仍由 `_viewport_layout_bounds` 经 `_map_layout_to_view_y` 映射紧贴可见行（便于框与标记精确框住画面上的行），拖拽 `per_px` 取 `_box_view_top_at_value` 在 `[lower, lower+value_span]` 上的总行程比值，避免拿 `H - box_h` 近似静止画面行程。注意不要把字号当缩放用（会改字宽与折行），也不要靠 `pixels-above/below-lines` 做 `fit`（间距不能为负，压不到字高以下）。
 
-先例：[overview_map_viewgtk.py](../../setzer/document/overview_map/overview_map_viewgtk.py)；回归测试：[test_overview_map.py](../../tests/python/test_overview_map.py)（窄/宽编辑器折行失配下的框行号对应、框像素行对比、标记像素顶边与行位置一致、拖动跟手与幂等、XTest 真实事件流，以及 `fill`/`fit` 的像素级拉伸/缩放与画面静止校验、右键菜单动作链路）。
+先例：[overview_map_viewgtk.py](../../setzer/document/overview_map/overview_map_viewgtk.py)；回归测试：[test_overview_map.py](../../tests/python/test_overview_map.py)（窄/宽编辑器折行失配下的框行号对应、框高跨滚动恒定与框顶线性、拖拽精确跟手无倒退且松手无跳变、布局 idle 校验未收敛期拖拽冻结稳定、框像素行与标记像素位置一致、XTest 真实事件流，以及 `fill`/`fit` 的像素级拉伸/缩放与画面静止校验、右键菜单动作链路）。
 
 ## 5 事件与动画
 
