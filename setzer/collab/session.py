@@ -1593,6 +1593,9 @@ class CollabSession(object):
         document._collab_applying_remote = False
         if binding.undo_was_enabled is None:
             binding.undo_was_enabled = buffer.get_enable_undo()
+        # Changing enable-undo empties the undo history. An undo group that is
+        # still open then crashes GTK when its timer closes it.
+        document._close_undo_group()
         buffer.set_enable_undo(False)
         binding.handlers.append((
             buffer, buffer.connect('changed', self._on_buffer_changed, binding)))
@@ -1643,6 +1646,8 @@ class CollabSession(object):
             document._collab_managed = False
             document._collab_applying_remote = False
             if binding.undo_was_enabled is not None:
+                # Edits from others open undo groups too, see _enable_managed_doc.
+                document._close_undo_group()
                 document.source_buffer.set_enable_undo(binding.undo_was_enabled)
             document.update_save_date()
             if not keep_dirty:
