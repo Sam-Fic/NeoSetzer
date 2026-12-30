@@ -97,12 +97,6 @@ class PreviewPanelView(Gtk.Box):
     FLOATING_OVERLAY_INSET = 14
     # 卡片底边距：目标提示条滑入时由 set_target_bar_progress 收拢到 0。
     CARD_BOTTOM_MARGIN = 6
-    # 底部悬浮胶囊的固定高度：34px 圆按钮 + 上下各 6px 内距（与 CSS
-    # .preview-page-indicator / .preview-zoom-controls 及 §5.5 46px 基线一致）。
-    # 胶囊浮在卡片底部的让位带里，滚动内容在它上方结束、不被压住。
-    FLOATING_CAPSULE_HEIGHT = 46
-    # 滚动内容底边与胶囊顶边之间的间隙（--setzer-spacing-sm）。
-    FLOATING_CAPSULE_CLEARANCE = 6
 
     # 收起顺序：先隐藏瞬时状态与低频操作，再隐藏演示按钮。Diff 导航
     # 已迁到 PDF 画布右侧悬浮（不参与工具栏收起）；页码胶囊也在悬浮层，
@@ -137,8 +131,6 @@ class PreviewPanelView(Gtk.Box):
         # 避免被盖住。
         self._floating_bottom_inset = 0
         self._floating_bottom_margin = _scaled_px(self.ZOOM_CONTROLS_MARGIN)
-        # 为底部悬浮胶囊预留的滚动内容让位带高度（0 = 无可见胶囊，不预留）。
-        self._bottom_clearance = 0
         # 悬浮胶囊窄宽适配状态：先收掉 of N 文本，再整体让位隐藏页码胶囊。
         self._floating_measuring = False
         self._page_label_compact = False
@@ -603,7 +595,6 @@ class PreviewPanelView(Gtk.Box):
         # 页码胶囊与右下缩放胶囊对称，贴内容区左下角。放在同一 overlay 层，
         # 同样不参与工具栏宽度分配。
         self.stack_overlay.add_overlay(self.page_indicator)
-        self._sync_bottom_clearance()
 
         # Build Log 底部宿主放进预览内容区：BottomSheet 的覆盖范围就是
         # 圆角卡片内部（而不是整个右栏），面板使用库默认外观。外框卡片
@@ -756,7 +747,6 @@ class PreviewPanelView(Gtk.Box):
             return
         self._floating_widths_cache = None
         self._last_reflow_width = None
-        self._sync_bottom_clearance()
         self.request_reflow()
 
     def _on_core_item_visibility_changed(self, widget, parameter):
@@ -782,26 +772,6 @@ class PreviewPanelView(Gtk.Box):
                         or self.paging_of_label.get_visible()))
         if self.page_indicator.get_visible() != visible:
             self.page_indicator.set_visible(visible)
-        self._sync_bottom_clearance()
-
-    def _sync_bottom_clearance(self):
-        '''底部胶囊可见时为滚动内容预留让位带，避免压住 PDF 正文。
-
-        胶囊仍是浮在卡片底角的控件，只让 stack 在胶囊上方结束；胶囊全部
-        隐藏（无 PDF、片段未就绪、窄宽让位）时让位带归零，内容重新贴满。'''
-        inset = getattr(self, 'stack_inset', None)
-        if inset is None:
-            return
-        visible = (self.zoom_controls.get_visible()
-                   or self.page_indicator.get_visible())
-        clearance = (_scaled_px(
-            self.ZOOM_CONTROLS_MARGIN
-            + self.FLOATING_CAPSULE_HEIGHT
-            + self.FLOATING_CAPSULE_CLEARANCE) if visible else 0)
-        if clearance == self._bottom_clearance:
-            return
-        self._bottom_clearance = clearance
-        inset.set_margin_bottom(clearance)
 
     def _notify_core_width_changed(self):
         '''通知主窗口重算 inline 侧栏下限与三栏折叠阈值。'''
