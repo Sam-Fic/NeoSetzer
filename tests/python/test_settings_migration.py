@@ -120,6 +120,13 @@ class TestMigrateAutoBuildLogPreference(unittest.TestCase):
         settings._migrate_auto_build_log_preference()
         self.assertEqual(settings.data['preferences']['auto_build_autoshow_log'], 'errors')
 
+    def test_log_opens_only_on_errors_by_default(self):
+        settings = Settings.__new__(Settings)
+        settings.defaults = {}
+        settings.set_defaults()
+        for key in ('autoshow_build_log', 'auto_build_autoshow_log'):
+            self.assertEqual(settings.defaults['preferences'][key], 'errors')
+
     def test_no_legacy_key_is_noop(self):
         settings = self._settings({'autoshow_build_log': 'all'})
         settings._migrate_auto_build_log_preference()

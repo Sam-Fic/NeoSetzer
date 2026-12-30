@@ -43,11 +43,9 @@ class BuildLogPanelController(object):
         # 首次点修复按钮时才创建；后续复用同一实例。
         self._preview_dialog = None
 
-        # Copy All 按钮
-        self.view.copy_all_button.connect('clicked', self.on_copy_all_clicked)
-
-        # Save Log As 按钮
-        self.view.save_log_button.connect('clicked', self.on_save_log_clicked)
+        # 「更多」菜单：Copy All 与 Save Log As
+        self.view.copy_all_action.connect('activate', self.on_copy_all_clicked)
+        self.view.save_log_action.connect('activate', self.on_save_log_clicked)
 
         # AI Fix All 按钮（顶栏批量）：把当前可见的 Error 项批量发给 Agent CLI
         self.view.ai_fix_all_button.connect('clicked', self.on_ai_fix_all_clicked)
@@ -180,7 +178,7 @@ class BuildLogPanelController(object):
                 end.forward_to_line_end()
             target_document.highlight_section(start, end)
 
-    def on_copy_all_clicked(self, button):
+    def on_copy_all_clicked(self, action, parameter=None):
         '''Copy 所有当前显示的 items（按设置项过滤后），格式 file:line: description per line。'''
         if not self.build_log.has_items():
             self.view.toast_overlay.add_toast(Adw.Toast.new(_('The log is empty, nothing to copy')))
@@ -189,7 +187,7 @@ class BuildLogPanelController(object):
         Gdk.Display.get_default().get_clipboard().set('\n'.join(lines))
         self.view.toast_overlay.add_toast(Adw.Toast.new(_('Copied to clipboard')))
 
-    def on_save_log_clicked(self, button):
+    def on_save_log_clicked(self, action, parameter=None):
         '''Save Log As：将过滤后的日志保存到文件。'''
         if not self.build_log.has_items():
             self.view.toast_overlay.add_toast(Adw.Toast.new(_('The log is empty, nothing to save')))
