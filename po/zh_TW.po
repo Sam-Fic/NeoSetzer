@@ -744,11 +744,11 @@ msgstr "無法啟動 Agent。"
 #: setzer/collab/agent_mirror.py:328
 #, python-brace-format
 msgid "{author} mentioned @agent in Chat, but no Agent is running for this project."
-msgstr ""
+msgstr "{author} 在聊天中提及了 @agent，但此專案沒有正在執行的 Agent。"
 
 #: setzer/collab/agent_mirror.py:329
 msgid "Someone"
-msgstr ""
+msgstr "某人"
 
 #: setzer/collab/agent_mirror.py:343 setzer/collab/agent_mirror_dialog.py:122
 #: setzer/collab/agent_mirror_dialog.py:389
@@ -765,7 +765,7 @@ msgstr "無法將聊天訊息傳送給 Agent。"
 
 #: setzer/collab/agent_mirror.py:762
 msgid "Failed to prepare chat context: {}"
-msgstr ""
+msgstr "準備聊天上下文失敗：{}"
 
 #: setzer/collab/agent_mirror.py:1063
 msgid "Could not deliver message to {} terminal: {}"
@@ -1057,11 +1057,11 @@ msgstr "對本專案中所有人共用"
 #: setzer/collab/comment_prompt_dialog.py:95
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:376
 msgid "Project"
-msgstr ""
+msgstr "專案"
 
 #: setzer/collab/comment_prompt_dialog.py:95
 msgid "Shared project whose prompt presets are used"
-msgstr ""
+msgstr "使用其提示詞預設的共用專案"
 
 #: setzer/collab/comment_prompt_dialog.py:99
 msgid "New Preset Name"
@@ -1316,12 +1316,12 @@ msgstr "訊息…（@名字 提及，Enter 傳送）"
 #: setzer/collab/discuss_window.py:401
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:86
 msgid "Cancel reply"
-msgstr ""
+msgstr "取消回覆"
 
 #: setzer/collab/discuss_window.py:419
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:128
 msgid "Launch Agent…"
-msgstr ""
+msgstr "啟動 Agent…"
 
 #: setzer/collab/discuss_window.py:428
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:175
@@ -1383,7 +1383,7 @@ msgstr "請先寫一則留言。"
 #: setzer/collab/discuss_window.py:882
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:380
 msgid "Reply to this message"
-msgstr ""
+msgstr "回覆此訊息"
 
 #: setzer/collab/discuss_window.py:886
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:385
@@ -1393,28 +1393,28 @@ msgstr "為所有人收回此訊息"
 #: setzer/collab/discuss_window.py:898
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:398
 msgid "↪ Original message (not loaded)"
-msgstr ""
+msgstr "↪ 原始訊息（未載入）"
 
 #: setzer/collab/discuss_window.py:1023
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:740
 #, python-brace-format
 msgid "Reply to {author}: {preview}"
-msgstr ""
+msgstr "回覆 {author}：{preview}"
 
 #: setzer/collab/discuss_window.py:1105
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:823
 #, python-brace-format
 msgid "Agent is replying to {names}…"
-msgstr ""
+msgstr "Agent 正在回覆 {names}…"
 
 #: setzer/collab/discuss_window.py:1106
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:824
 msgid "Agent is replying to @agent message…"
-msgstr ""
+msgstr "Agent 正在回覆 @agent 訊息…"
 
 #: setzer/collab/discuss_window.py:1121
 msgid "To talk to @agent, launch an Agent in this project first."
-msgstr ""
+msgstr "若要與 @agent 交談，請先在此專案中啟動 Agent。"
 
 #: setzer/collab/host_build.py:494
 msgid "No buildable LaTeX document found for collaboration compile."
@@ -1456,7 +1456,7 @@ msgstr "分享連結 QR 碼"
 #: setzer/collab/session.py:872
 #, python-brace-format
 msgid "Live collaboration for {project} has stopped."
-msgstr ""
+msgstr "{project} 的即時協作已停止。"
 
 #: setzer/collab/session.py:1547
 #, python-brace-format
@@ -1471,7 +1471,7 @@ msgstr "共用編譯請求失敗：{reason}"
 #: setzer/collab/session.py:2387
 #, python-brace-format
 msgid "{author} mentioned you: {preview}"
-msgstr ""
+msgstr "{author} 提及了你：{preview}"
 
 #: setzer/collab/session.py:2424
 #, python-brace-format
@@ -1650,7 +1650,7 @@ msgstr "區域網路（同一網路）"
 #: setzer/collab/ui.py:606
 #: setzer/dialogs/preferences/pages/page_appearance.py:1831
 msgid "Tailscale Network"
-msgstr ""
+msgstr "Tailscale 網路"
 
 #: setzer/collab/ui.py:607
 #: setzer/dialogs/preferences/pages/page_appearance.py:1832
@@ -1678,12 +1678,12 @@ msgstr "自動"
 #: setzer/collab/ui.py:637
 #: setzer/dialogs/preferences/pages/page_appearance.py:1854
 msgid "Ask me first"
-msgstr ""
+msgstr "先詢問我"
 
 #: setzer/collab/ui.py:638
 #: setzer/dialogs/preferences/pages/page_appearance.py:1855
 msgid "Disabled"
-msgstr ""
+msgstr "已停用"
 
 #: setzer/collab/ui.py:657
 #: setzer/dialogs/preferences/pages/page_appearance.py:766
@@ -1702,7 +1702,7 @@ msgstr "本機上的 NeoSetzer 會自動為瀏覽器請求編譯"
 
 #: setzer/collab/ui.py:675
 msgid "Tailscale Network (falls back to LAN)"
-msgstr ""
+msgstr "Tailscale 網路（回退到區域網路）"
 
 #: setzer/collab/ui.py:676
 #: setzer/dialogs/preferences/pages/page_appearance.py:758
@@ -6580,11 +6580,11 @@ msgstr "分享連結可達範圍"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1826
 msgid "Anyone with the link can edit without a password"
-msgstr ""
+msgstr "擁有連結的任何人都可以免密碼編輯"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1830
 msgid "LAN / Same Network"
-msgstr ""
+msgstr "區域網路 / 同一網路"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1837
 msgid "Fixed Share Port"
@@ -6600,7 +6600,7 @@ msgstr "網頁編譯請求（分支版）"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1850
 msgid "How browser compile requests are handled"
-msgstr ""
+msgstr "瀏覽器編譯請求的處理方式"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1868
 msgid "Open the Flatpak Setup Guide"
@@ -12069,7 +12069,7 @@ msgstr "即時協作…"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:331
 msgid "No messages yet. Write to everyone across all shared projects, or mention @agent."
-msgstr ""
+msgstr "尚無訊息。向所有共用專案中的每個人傳送訊息，或提及 @agent。"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:333
 msgid "No messages yet. Write to everyone working on this project, or mention @agent to talk to your AI agent."
@@ -12077,7 +12077,7 @@ msgstr "尚無訊息。可寫給所有參與此專案的人，或提及 @agent �
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:408
 msgid "Jump to the replied message"
-msgstr ""
+msgstr "跳至被回覆的訊息"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:444
 msgid "Open the comment thread"
@@ -12089,7 +12089,7 @@ msgstr "前往此行"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:845
 msgid "No Agent is listening in this project yet. Launch one so @agent can read context and reply."
-msgstr ""
+msgstr "此專案中尚無監聽中的 Agent。請啟動一個，讓 @agent 讀取上下文並回覆。"
 
 #: setzer/workspace/sidebar/collab_page/collab_page.py:202
 msgid "Live Collaboration Active"
@@ -12196,7 +12196,7 @@ msgstr "沒有留言"
 
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:611
 msgid "No comments yet across shared projects. Select text in a project file and click “Comment on Selection”."
-msgstr ""
+msgstr "共用專案中尚無留言。在專案檔案中選取文字，然後按一下「在選取範圍留言」。"
 
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:662
 #, python-brace-format
@@ -12211,7 +12211,7 @@ msgstr "留言操作 · 已選取 {count} 項"
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:742
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:760
 msgid "Project root is not available."
-msgstr ""
+msgstr "專案根目錄不可用。"
 
 #: setzer/workspace/sidebar/collab_page/history_panel.py:85
 msgid "Collaboration History"
@@ -12606,20 +12606,20 @@ msgstr "正在測試連線"
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:381
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:382
 msgid "Filter by shared project"
-msgstr ""
+msgstr "依共用專案篩選"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:410
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:1356
 msgid "All projects"
-msgstr ""
+msgstr "所有專案"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:568
 msgid "This message will be removed from the chat for everyone. This cannot be undone."
-msgstr ""
+msgstr "此訊息將從所有人的聊天中移除，且無法復原。"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:571
 msgid "Recall Message"
-msgstr ""
+msgstr "收回訊息"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:573
 msgid "Recall"

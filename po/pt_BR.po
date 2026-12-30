@@ -744,11 +744,11 @@ msgstr "Não foi possível iniciar o agente."
 #: setzer/collab/agent_mirror.py:328
 #, python-brace-format
 msgid "{author} mentioned @agent in Chat, but no Agent is running for this project."
-msgstr ""
+msgstr "{author} mencionou @agent no chat, mas nenhum agente está em execução para este projeto."
 
 #: setzer/collab/agent_mirror.py:329
 msgid "Someone"
-msgstr ""
+msgstr "Alguém"
 
 #: setzer/collab/agent_mirror.py:343 setzer/collab/agent_mirror_dialog.py:122
 #: setzer/collab/agent_mirror_dialog.py:389
@@ -765,7 +765,7 @@ msgstr "Não foi possível entregar a mensagem do chat ao agente."
 
 #: setzer/collab/agent_mirror.py:762
 msgid "Failed to prepare chat context: {}"
-msgstr ""
+msgstr "Falha ao preparar o contexto do chat: {}"
 
 #: setzer/collab/agent_mirror.py:1063
 msgid "Could not deliver message to {} terminal: {}"
@@ -1057,11 +1057,11 @@ msgstr "Compartilhado com todos neste projeto"
 #: setzer/collab/comment_prompt_dialog.py:95
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:376
 msgid "Project"
-msgstr ""
+msgstr "Projeto"
 
 #: setzer/collab/comment_prompt_dialog.py:95
 msgid "Shared project whose prompt presets are used"
-msgstr ""
+msgstr "Projeto compartilhado cujos presets de prompt são usados"
 
 #: setzer/collab/comment_prompt_dialog.py:99
 msgid "New Preset Name"
@@ -1316,12 +1316,12 @@ msgstr "Mensagem… (@nome para mencionar, Enter para enviar)"
 #: setzer/collab/discuss_window.py:401
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:86
 msgid "Cancel reply"
-msgstr ""
+msgstr "Cancelar resposta"
 
 #: setzer/collab/discuss_window.py:419
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:128
 msgid "Launch Agent…"
-msgstr ""
+msgstr "Iniciar agente…"
 
 #: setzer/collab/discuss_window.py:428
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:175
@@ -1383,7 +1383,7 @@ msgstr "Escreva um comentário primeiro."
 #: setzer/collab/discuss_window.py:882
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:380
 msgid "Reply to this message"
-msgstr ""
+msgstr "Responder a esta mensagem"
 
 #: setzer/collab/discuss_window.py:886
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:385
@@ -1393,28 +1393,28 @@ msgstr "Revogar esta mensagem para todos"
 #: setzer/collab/discuss_window.py:898
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:398
 msgid "↪ Original message (not loaded)"
-msgstr ""
+msgstr "↪ Mensagem original (não carregada)"
 
 #: setzer/collab/discuss_window.py:1023
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:740
 #, python-brace-format
 msgid "Reply to {author}: {preview}"
-msgstr ""
+msgstr "Responder a {author}: {preview}"
 
 #: setzer/collab/discuss_window.py:1105
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:823
 #, python-brace-format
 msgid "Agent is replying to {names}…"
-msgstr ""
+msgstr "O agente está respondendo a {names}…"
 
 #: setzer/collab/discuss_window.py:1106
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:824
 msgid "Agent is replying to @agent message…"
-msgstr ""
+msgstr "O agente está respondendo à mensagem @agent…"
 
 #: setzer/collab/discuss_window.py:1121
 msgid "To talk to @agent, launch an Agent in this project first."
-msgstr ""
+msgstr "Para falar com @agent, inicie primeiro um agente neste projeto."
 
 #: setzer/collab/host_build.py:494
 msgid "No buildable LaTeX document found for collaboration compile."
@@ -1456,7 +1456,7 @@ msgstr "Código QR do link de compartilhamento"
 #: setzer/collab/session.py:872
 #, python-brace-format
 msgid "Live collaboration for {project} has stopped."
-msgstr ""
+msgstr "A colaboração ao vivo de {project} foi interrompida."
 
 #: setzer/collab/session.py:1547
 #, python-brace-format
@@ -1471,7 +1471,7 @@ msgstr "Falha na solicitação de compilação compartilhada: {reason}"
 #: setzer/collab/session.py:2387
 #, python-brace-format
 msgid "{author} mentioned you: {preview}"
-msgstr ""
+msgstr "{author} mencionou você: {preview}"
 
 #: setzer/collab/session.py:2424
 #, python-brace-format
@@ -1650,7 +1650,7 @@ msgstr "LAN (mesma rede)"
 #: setzer/collab/ui.py:606
 #: setzer/dialogs/preferences/pages/page_appearance.py:1831
 msgid "Tailscale Network"
-msgstr ""
+msgstr "Rede Tailscale"
 
 #: setzer/collab/ui.py:607
 #: setzer/dialogs/preferences/pages/page_appearance.py:1832
@@ -1678,12 +1678,12 @@ msgstr "Automático"
 #: setzer/collab/ui.py:637
 #: setzer/dialogs/preferences/pages/page_appearance.py:1854
 msgid "Ask me first"
-msgstr ""
+msgstr "Perguntar primeiro"
 
 #: setzer/collab/ui.py:638
 #: setzer/dialogs/preferences/pages/page_appearance.py:1855
 msgid "Disabled"
-msgstr ""
+msgstr "Desativado"
 
 #: setzer/collab/ui.py:657
 #: setzer/dialogs/preferences/pages/page_appearance.py:766
@@ -1702,7 +1702,7 @@ msgstr "O NeoSetzer neste computador compila automaticamente para as solicitaç�
 
 #: setzer/collab/ui.py:675
 msgid "Tailscale Network (falls back to LAN)"
-msgstr ""
+msgstr "Rede Tailscale (recai para LAN)"
 
 #: setzer/collab/ui.py:676
 #: setzer/dialogs/preferences/pages/page_appearance.py:758
@@ -6585,11 +6585,11 @@ msgstr "Alcance do link de compartilhamento"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1826
 msgid "Anyone with the link can edit without a password"
-msgstr ""
+msgstr "Qualquer pessoa com o link pode editar sem senha"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1830
 msgid "LAN / Same Network"
-msgstr ""
+msgstr "LAN / Mesma rede"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1837
 msgid "Fixed Share Port"
@@ -6605,7 +6605,7 @@ msgstr "Solicitações de compilação web (fork)"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1850
 msgid "How browser compile requests are handled"
-msgstr ""
+msgstr "Como as solicitações de compilação do navegador são tratadas"
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:1868
 msgid "Open the Flatpak Setup Guide"
@@ -12096,7 +12096,7 @@ msgstr "Colaboração ao vivo…"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:331
 msgid "No messages yet. Write to everyone across all shared projects, or mention @agent."
-msgstr ""
+msgstr "Ainda não há mensagens. Escreva para todos em todos os projetos compartilhados ou mencione @agent."
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:333
 msgid "No messages yet. Write to everyone working on this project, or mention @agent to talk to your AI agent."
@@ -12104,7 +12104,7 @@ msgstr "Nenhuma mensagem ainda. Escreva para todos que trabalham neste projeto o
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:408
 msgid "Jump to the replied message"
-msgstr ""
+msgstr "Ir para a mensagem respondida"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:444
 msgid "Open the comment thread"
@@ -12116,7 +12116,7 @@ msgstr "Ir para esta linha"
 
 #: setzer/workspace/sidebar/collab_page/chat_panel.py:845
 msgid "No Agent is listening in this project yet. Launch one so @agent can read context and reply."
-msgstr ""
+msgstr "Ainda não há nenhum agente escutando neste projeto. Inicie um para que @agent possa ler o contexto e responder."
 
 #: setzer/workspace/sidebar/collab_page/collab_page.py:202
 msgid "Live Collaboration Active"
@@ -12223,7 +12223,7 @@ msgstr "Nenhum comentário"
 
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:611
 msgid "No comments yet across shared projects. Select text in a project file and click “Comment on Selection”."
-msgstr ""
+msgstr "Ainda não há comentários nos projetos compartilhados. Selecione um texto em um arquivo do projeto e clique em «Comentar a seleção»."
 
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:662
 #, python-brace-format
@@ -12238,7 +12238,7 @@ msgstr "Ações de comentário · {count} selecionados"
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:742
 #: setzer/workspace/sidebar/collab_page/comments_panel.py:760
 msgid "Project root is not available."
-msgstr ""
+msgstr "A raiz do projeto não está disponível."
 
 #: setzer/workspace/sidebar/collab_page/history_panel.py:85
 msgid "Collaboration History"
@@ -12633,20 +12633,20 @@ msgstr "Testando a conexão"
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:381
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:382
 msgid "Filter by shared project"
-msgstr ""
+msgstr "Filtrar por projeto compartilhado"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:410
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:1356
 msgid "All projects"
-msgstr ""
+msgstr "Todos os projetos"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:568
 msgid "This message will be removed from the chat for everyone. This cannot be undone."
-msgstr ""
+msgstr "Esta mensagem será removida do chat para todos. Esta ação não pode ser desfeita."
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:571
 msgid "Recall Message"
-msgstr ""
+msgstr "Revogar mensagem"
 
 #: setzer/workspace/sidebar/collab_page/panel_helpers.py:573
 msgid "Recall"
