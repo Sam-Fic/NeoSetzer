@@ -1,4 +1,4 @@
-# generated on Wed Dec 30 09:23:20 AM UTC 2026
+# generated on Wed Dec 30 10:26:43 AM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -264,6 +264,8 @@
 ./setzer/document/preview/preview_viewgtk.py
 ./setzer/document/preview/preview_zoom_manager.py
 ./setzer/document/preview/single_page_scrolling.py
+./setzer/document/same_word_highlight/__init__.py
+./setzer/document/same_word_highlight/same_word_highlight.py
 ./setzer/document/search/__init__.py
 ./setzer/document/search/search_history_popup.py
 ./setzer/document/search/search.py
