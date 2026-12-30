@@ -54,11 +54,15 @@ class StructureSectionView(structure_widget.StructureWidget):
         self._collect_signature(self.model.nodes, 0, acc)
         signature = (id(doc), tuple(acc), tuple(sorted(self.model.collapsed)))
         if not self.populate_if_changed(signature):
+            self._move_rows_to_new_nodes()
             return
         # 重建前记下当前过滤查询（clear_rows 会清空它），重建后对新建行重新应用，
         # 保证展开/收起时新出现的行也遵循活跃搜索过滤。
         filter_query = self._last_filter_query
         self.clear_rows()
+        # clear_rows() forgets the signature; without this every edit would
+        # rebuild all rows.
+        self._last_signature = signature
         # 行全部销毁：(文档, offset) 键的登记随之失效，先清空再由 add_nodes
         # 对新行重新登记，避免已销毁行的残留键被 highlight_current_section 命中。
         self.model._row_map.clear()
@@ -74,8 +78,29 @@ class StructureSectionView(structure_widget.StructureWidget):
     def _collect_signature(self, nodes, level, acc):
         for node in nodes:
             item = node['item']
-            acc.append((level, item[2], item[3]))
+            acc.append((level, item[2], item[3],
+                        node['offset'] in self.model.collapsed))
             self._collect_signature(node['children'], level + 1, acc)
+
+    def _visible_nodes(self, nodes):
+        '''The nodes that have a row, in the order of the rows.'''
+        for node in nodes:
+            yield node
+            if node['offset'] not in self.model.collapsed:
+                yield from self._visible_nodes(node['children'])
+
+    def _move_rows_to_new_nodes(self):
+        '''Connect the rows that stay to the nodes of the latest parse.
+
+        Every edit moves the offsets and lines of the sections below it, so
+        rows found by their old offset would jump to the wrong place.'''
+        self.model._row_map.clear()
+        row = self.list_box.get_first_child()
+        for node in self._visible_nodes(self.model.nodes):
+            row.item_data = node
+            row.node_offset = node['offset']
+            self.model.register_row(row, node)
+            row = row.get_next_sibling()
 
     def add_nodes(self, nodes, level):
         for node in nodes:
@@ -133,8 +158,8 @@ class StructureSectionView(structure_widget.StructureWidget):
             expander.append(arrow)
             gesture = Gtk.GestureClick()
             gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-            gesture.connect('pressed', self._on_expander_pressed, node)
-            gesture.connect('released', self._on_expander_released, node)
+            gesture.connect('pressed', self._on_expander_pressed, row)
+            gesture.connect('released', self._on_expander_released, row)
             expander.add_controller(gesture)
             try:
                 expander.set_cursor(Gdk.Cursor.new_from_name('pointer'))
@@ -383,12 +408,12 @@ class StructureSectionView(structure_widget.StructureWidget):
     def _on_action_demote(self, action, parameter):
         self.model.demote_section(self._ctx_node)
 
-    def _on_expander_pressed(self, gesture, n_press, x, y, node):
+    def _on_expander_pressed(self, gesture, n_press, x, y, row):
         # 截断事件传播，避免点击展开器时激活行（跳转）。
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
-    def _on_expander_released(self, gesture, n_press, x, y, node):
-        self.model.toggle_node(node['offset'])
+    def _on_expander_released(self, gesture, n_press, x, y, row):
+        self.model.toggle_node(row.node_offset)
 
     def _on_list_box_key_pressed(self, controller, keyval, keycode, state):
         """Extend base handler with Left/Right for tree expand/collapse.
