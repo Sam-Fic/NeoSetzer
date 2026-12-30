@@ -533,6 +533,9 @@ class Settings(Observable):
         self.defaults['preferences']['line_spacing'] = 0
         self.defaults['preferences']['enable_code_folding'] = True
         self.defaults['preferences']['enable_sticky_scroll'] = True
+        self.defaults['preferences']['show_overview_map'] = False
+        # Points. The width of the map follows from it.
+        self.defaults['preferences']['overview_map_font_size'] = 1.0
         # 编辑器软换行只是显示层行为（document_presenter 调 set_wrap_mode），
         # 不会改写文件内容，也不影响 verbatim 等环境的实际文本。默认关闭以保持
         # 「显示行 = 源文件行」一一对应：构建日志/警告行号、SyncTeX 跳转与

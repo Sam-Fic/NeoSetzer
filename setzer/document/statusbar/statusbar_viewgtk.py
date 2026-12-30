@@ -31,6 +31,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib, Pango
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.helpers import a11y
 
 
 class _StatusbarLayout(Gtk.BoxLayout):
@@ -222,6 +223,14 @@ class StatusBarView(Gtk.Box):
         self.selection_label.set_visible(False)
         self.selection_label.connect('notify::label', self._on_field_text_changed)
 
+        # Switches the overview map. At the end of the bar, below the map.
+        self.overview_map_button = Gtk.ToggleButton()
+        self.overview_map_button.set_icon_name('builder-view-right-pane-symbolic')
+        self.overview_map_button.add_css_class('flat')
+        self.overview_map_button.set_margin_start(UIZoomManager.scale_px(6))
+        self.overview_map_button.set_tooltip_text(_('Show Overview Map'))
+        a11y.label_widget(self.overview_map_button, _('Show Overview Map'))
+
         # 右侧项不参与折叠：构建结果与磁盘警告是可操作入口，选区行数是
         # presenter 控制的瞬时信息。它们的宽度作为折叠判定的固定开销，
         # 可见性变化时补一次折叠。本视图只改左侧字段可见性，不回环。
@@ -229,7 +238,8 @@ class StatusBarView(Gtk.Box):
                                    self.disk_warning_button,
                                    self.build_status_button,
                                    self.tabstop_label,
-                                   self.selection_label)
+                                   self.selection_label,
+                                   self.overview_map_button)
         for widget in self._fixed_right_items:
             widget.connect('notify::visible', lambda *_: self.request_reflow())
         # 右侧按钮内嵌的标签变化不会经由按钮自身的 notify 暴露；内容一变
@@ -249,6 +259,7 @@ class StatusBarView(Gtk.Box):
         self.append(self.build_status_button)
         self.append(self.tabstop_label)
         self.append(self.selection_label)
+        self.append(self.overview_map_button)
 
     # ------- 窄宽度折叠 -------
 

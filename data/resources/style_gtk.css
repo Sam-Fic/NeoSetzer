@@ -638,6 +638,20 @@ tabbar.agent-session-tabs tabbox.single-tab tab:selected {
     padding: 2px 12px;
 }
 
+/* Overview map beside the text. The window sets a line height that the map
+   would inherit: its tiny lines were then as far apart as in the editor. */
+textview.GtkSourceMap {
+    line-height: 2.25;
+}
+/* The part of the file that is in view. It is drawn below the text, whose
+   background would hide it. */
+textview.GtkSourceMap > text {
+    background-color: transparent;
+}
+textview.GtkSourceMap > slider {
+    background-color: @setzer_accent_selected;
+}
+
 /*
  * 编辑器底部状态栏：位于卡片下方，独立于圆角矩形。
  * 与卡片共享左右 margin（6px），文字 dimmed 灰化，caption 小字号。

@@ -476,6 +476,7 @@ class Gutter(object):
             pass
         self.git_repo = None
         self.git_marks = None
+        self.document.add_change_code('git_marks_changed')
 
     def _git_diff_enabled(self):
         return (self.settings.get_value('preferences', 'git_integration')
@@ -528,6 +529,7 @@ class Gutter(object):
                 self.git_marks = marks
         self._gutter_cache = None
         self.drawing_area.queue_draw()
+        self.document.add_change_code('git_marks_changed')
 
     def _get_git_colors(self):
         '''三类 diff 标记色（新增绿/修改蓝/删除红），经 ColorManager 从
