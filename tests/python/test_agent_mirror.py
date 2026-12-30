@@ -691,6 +691,78 @@ class AgentMirrorDialogTest(unittest.TestCase):
             win.destroy()
 
 
+class MultiProjectAgentRelayTests(unittest.TestCase):
+    '''多项目 Chat `@agent` 转发：项目隔离、失败 toast 带项目前缀并按项目节流。'''
+
+    def _session(self, dir1, dir2):
+        return SimpleNamespace(
+            state='active',
+            project_id='proj-a',
+            root_dir=dir1,
+            _extra_channels={'proj-b': SimpleNamespace(root_dir=dir2)},
+            shared_projects=[
+                {'id': 'proj-a', 'name': '论文初稿'},
+                {'id': 'proj-b', 'name': '开题报告'},
+            ],
+            project_directories=[dir1, dir2],
+            _agent_chat_target=None,
+            _agent_chat_targets={},
+            _agent_chat_seen_ids=set(),
+            chat_messages=[],
+        )
+
+    def _agent(self):
+        agent = SimpleNamespace(sent=[])
+        agent.is_alive = lambda: True
+
+        def send(prompt, cwd):
+            agent.sent.append((prompt, cwd))
+            return True, ''
+
+        agent.send = send
+        return agent
+
+    def test_relay_scoped_to_project_and_error_toast_throttled(self):
+        from unittest import mock
+        from setzer.collab import agent_mirror
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dir1 = os.path.join(tmp, 'p1')
+            dir2 = os.path.join(tmp, 'p2')
+            os.makedirs(dir1)
+            os.makedirs(dir2)
+            session = self._session(dir1, dir2)
+            agent1, agent2 = self._agent(), self._agent()
+            session._agent_chat_targets = {
+                'proj-a': (agent1, dir1),
+                'proj-b': (agent2, dir2),
+            }
+            session._agent_chat_target = (agent2, dir2)
+            session.chat_messages = [
+                {'id': 'm1', '_project_id': 'proj-b', 'author': 'U',
+                 'text': '@agent from B', 'mentions': ['agent']},
+            ]
+            agent_mirror.relay_agent_chat_mentions(session, set(), project_id='proj-b')
+            self.assertEqual(len(agent1.sent), 0)
+            self.assertEqual(len(agent2.sent), 1)
+
+            # 失败 toast：带项目名前缀，5 秒内同项目同内容只弹一次，不同项目互不节流。
+            shown = []
+            with mock.patch('gi.repository.GLib.idle_add', side_effect=lambda fn, *a: fn()), \
+                    mock.patch('gi.repository.Adw.Toast.new', side_effect=lambda s: s), \
+                    mock.patch('setzer.app.service_locator.ServiceLocator.get_main_window',
+                               return_value=SimpleNamespace(
+                                   toast_overlay=SimpleNamespace(
+                                       add_toast=lambda t: shown.append(t)))):
+                agent_mirror._notify_agent_chat_error(session, 'fail A', project_id='proj-a')
+                agent_mirror._notify_agent_chat_error(session, 'fail A', project_id='proj-a')
+                agent_mirror._notify_agent_chat_error(session, 'fail A', project_id='proj-b')
+            self.assertEqual(len(session._agent_chat_error_throttle), 2)
+            self.assertEqual(len(shown), 2)
+            self.assertIn('[proj-a] fail A', shown[0])
+            self.assertIn('[proj-b] fail A', shown[1])
+
+
 class BwrapAgentBridgeEnvTest(unittest.TestCase):
 
     def test_agent_bridge_token_passed_via_setenv_not_positional(self):

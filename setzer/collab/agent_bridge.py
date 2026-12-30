@@ -10,10 +10,16 @@
 TeXWerk 服务端持有 URL 与 token（由 bwrap ``--setenv`` 注入，不暴露给浏览器），
 在收到浏览器带编辑权限的 ``/api/agent/launch`` 请求后转发到这里；这里切回 GTK
 主线程，直接在原项目目录准备 ``tw`` 助手并复用 ``AgentSessions`` 拉起内置 CLI。
+
+``GET /context?project=<pid>&message=<mid>``（同样校验 Bearer token）供 TeXWerk
+服务端的 ``/api/agent/context?fresh=1`` 代理调用：在主线程读取当前编辑器选区、
+评论线程与聊天记录，返回宿主侧打包的完整 Markdown 上下文（含编辑器状态，
+并严格限定在对应共享项目根目录内）。
 '''
 
 import hmac
 import json
+import os
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -89,6 +95,16 @@ class CollabAgentBridge(object):
 
             def do_GET(self):
                 parsed = urlsplit(self.path or '')
+                if parsed.path == '/context':
+                    if not self._authorized():
+                        self._send_json(403, {'ok': False, 'error': 'forbidden'})
+                        return
+                    qs = parse_qs(parsed.query or '')
+                    project = (qs.get('project') or [''])[0]
+                    message_id = (qs.get('message') or [''])[0]
+                    status, payload = bridge._context_on_main_thread(project, message_id)
+                    self._send_json(status, payload)
+                    return
                 if parsed.path != '/status' or not self._authorized():
                     self._send_json(403 if not self._authorized() else 404, {'ok': False})
                     return
@@ -221,6 +237,87 @@ class CollabAgentBridge(object):
                 'message': msg,
             }
         return 400, {'ok': False, 'error': result.get('message') or _('Could not launch the agent.')}
+
+    def build_context_payload(self, project_id, message_id=''):
+        '''在主线程同步构建宿主侧上下文（只读，不改状态）。'''
+        from setzer.collab import chat_context
+        from setzer.collab.agent_mirror import (
+            chat_list_for_project, threads_list_for_project)
+
+        session = self.session
+        resolved = _resolve_shared_project(session, project_id)
+        if resolved is None:
+            return 404, {'ok': False, 'error': 'unknown project'}
+        pid, root_dir = resolved[0], os.path.realpath(resolved[1])
+        chat_list = chat_list_for_project(session, pid)
+        trigger = None
+        if message_id:
+            for m in chat_list:
+                if isinstance(m, dict) and m.get('id') == message_id:
+                    trigger = m
+                    break
+            if trigger is None:
+                return 404, {'ok': False, 'error': 'message not found'}
+        else:
+            humans = [m for m in chat_list if isinstance(m, dict) and not chat_context.is_agent_author(m)]
+            for m in reversed(humans):
+                if chat_context.is_agent_mention(m):
+                    trigger = m
+                    break
+            if trigger is None and humans:
+                trigger = humans[-1]
+            if trigger is None:
+                return 404, {'ok': False, 'error': 'no messages'}
+
+        threads = threads_list_for_project(session, pid)
+        editor_state = None
+        try:
+            editor_state = session.get_chat_context_editor_state(pid)
+        except Exception:
+            editor_state = None
+        get_peers = getattr(session, 'get_presence_for_project', None)
+        peers = get_peers(pid) if callable(get_peers) else getattr(session, 'peers', None)
+
+        def text_provider(rel_path):
+            try:
+                return session._text_for_rel(rel_path, pid=pid)
+            except TypeError:
+                if pid == getattr(session, 'project_id', None):
+                    return session._text_for_rel(rel_path)
+                return None
+            except Exception:
+                return None
+
+        markdown = chat_context.build_chat_context(
+            pid, root_dir, [trigger], threads=threads, chat_messages=chat_list,
+            peers=peers, editor_state=editor_state, text_provider=text_provider)
+        return 200, {
+            'ok': True, 'markdown': markdown, 'triggerId': trigger.get('id') or '',
+            'project': pid,
+        }
+
+    def _context_on_main_thread(self, project_id, message_id=''):
+        if self._closed:
+            return 503, {'ok': False, 'error': 'bridge closed'}
+        done = threading.Event()
+        result = {}
+
+        def run():
+            try:
+                if self._closed:
+                    result.update(status=503, payload={'ok': False, 'error': 'bridge closed'})
+                else:
+                    status, payload = self.build_context_payload(project_id, message_id)
+                    result.update(status=status, payload=payload)
+            except Exception as error:
+                result.update(status=500, payload={'ok': False, 'error': str(error)})
+            done.set()
+            return False
+
+        GLib.idle_add(run)
+        if not done.wait(timeout=8):
+            return 504, {'ok': False, 'error': 'context timeout'}
+        return result.get('status', 500), result.get('payload', {'ok': False})
 
     def _dispatch_compile_request(self, project_id, req):
         session = self.session
