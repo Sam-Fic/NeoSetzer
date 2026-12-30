@@ -109,6 +109,26 @@ class PreviewPresentationReparentTest(unittest.TestCase):
     def _patch_fade(self):
         return mock.patch.object(animation_prefs, 'fade_widget')
 
+    def test_build_log_works_after_leaving_fullscreen(self):
+        # The log is taken out of the editor column while in fullscreen. GTK
+        # keeps the disabled state of the old parent on a widget that is
+        # removed, so it has to be removed before the column is disabled.
+        log = Gtk.Button()
+        self.mode_stack.append(log)
+
+        def refresh():
+            if log.get_parent() is not None:
+                self.mode_stack.remove(log)
+            else:
+                self.mode_stack.append(log)
+
+        self.host.build_log_placement = types.SimpleNamespace(refresh=refresh)
+        MainWindow.show_preview_presentation(self.host, self.panel)
+        self.assertIsNone(log.get_parent())
+        MainWindow.hide_preview_presentation(self.host)
+        self.assertIs(log.get_parent(), self.mode_stack)
+        self.assertTrue(log.is_sensitive())
+
     def test_enter_moves_panel_into_presentation_surface(self):
         MainWindow.show_preview_presentation(self.host, self.panel)
 

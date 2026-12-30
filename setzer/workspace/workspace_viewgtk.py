@@ -1311,13 +1311,15 @@ class MainWindow(Adw.ApplicationWindow):
             surface.set_opacity(0.0)
             surface.set_visible(True)
         # surface 已可见（进入淡入中途重复进入）时保留当前 opacity 继续淡向 1。
-        # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
-        # 不会落回不可见区域（应用级快捷键不受影响）。
-        self.mode_stack.set_sensitive(False)
         # 演示层占满全窗：把构建日志面板从列宿主上摘下（不改三态）。
+        # 必须早于下面的 insensitive：GTK 的 unparent 不清除从父控件继承的
+        # 禁用状态，否则退出演示后面板仍是灰的，按钮点不动。
         placement = getattr(self, 'build_log_placement', None)
         if placement is not None:
             placement.refresh()
+        # 遮住的编辑器仍会参与焦点链：整体设为 insensitive，键盘/指针都
+        # 不会落回不可见区域（应用级快捷键不受影响）。
+        self.mode_stack.set_sensitive(False)
 
     def hide_preview_presentation(self):
         '''把预览面板从演示层收回右栏。
