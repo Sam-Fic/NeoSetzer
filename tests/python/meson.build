@@ -30,6 +30,7 @@ exclusive_tests = [
   'test_ai_page_view_toggle',
   'test_context_menu_compliance',
   'test_git_file_context_menu',
+  'test_overview_map',
   'test_preview_toolbar_narrow_reflow',
   'test_search_bar_narrow_reflow',
   'test_session_scroll_restore',
