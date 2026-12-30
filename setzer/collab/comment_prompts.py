@@ -9,6 +9,7 @@
 ``commentPrompts`` 映射。这里只做纯函数计算，不依赖 GTK，便于无显示环境测试。
 '''
 
+import os
 import re
 from datetime import datetime, timezone
 
@@ -29,22 +30,44 @@ def sort_comment_threads(threads):
     return sorted(list(threads or []), key=thread_sort_key)
 
 
-def select_comment_threads(threads, ids=None, file=None, include_all=False):
-    '''显式 ids 优先（包含已解决）；否则按文件过滤，默认只取未解决线程。'''
-    clean_ids = [str(item).strip() for item in (ids or []) if str(item).strip()]
-    if clean_ids:
-        by_id = {thread.get('id'): thread for thread in threads or []}
+def select_comment_threads(threads, ids=None, file=None, include_all=False, project_id=None):
+    '''显式 ids 优先（包含已解决）；否则按文件过滤，默认只取未解决线程。
+
+    传入 ``project_id`` 时只在对应共享项目的线程内选取（不同项目同名文件或
+    相同 id 不会串选）；``ids`` 也可传 ``(project_id, id)`` 二元组消歧。
+    '''
+    pool = [t for t in (threads or []) if isinstance(t, dict)]
+    if project_id is not None:
+        pool = [t for t in pool if t.get('_project_id') == project_id]
+    raw_ids = [item for item in (ids or [])
+               if (str(item).strip() if not isinstance(item, (tuple, list)) else bool(item))]
+    if raw_ids:
+        by_key = {}
+        for thread in pool:
+            by_key[(thread.get('_project_id'), str(thread.get('id')))] = thread
+            if project_id is None:
+                by_key.setdefault(('', str(thread.get('id'))), thread)
         selected = []
         seen = set()
-        for thread_id in clean_ids:
-            thread = by_id.get(thread_id)
+        for item in raw_ids:
+            if isinstance(item, (tuple, list)) and len(item) == 2:
+                key = (item[0], str(item[1]))
+                disp = key[1]
+            else:
+                disp = str(item).strip()
+                key = (project_id, disp) if project_id is not None else ('', disp)
+            thread = by_key.get(key)
+            if thread is None and project_id is None and isinstance(item, str):
+                matches = [t for t in pool if str(t.get('id')) == disp]
+                thread = matches[0] if matches else None
             if thread is None:
-                raise ValueError('no such comment: {id}'.format(id=thread_id))
-            if thread_id not in seen:
-                seen.add(thread_id)
+                raise ValueError('no such comment: {id}'.format(id=disp))
+            tid = (thread.get('_project_id'), thread.get('id'))
+            if tid not in seen:
+                seen.add(tid)
                 selected.append(thread)
         return sort_comment_threads(selected)
-    selected = [thread for thread in (threads or [])
+    selected = [thread for thread in pool
                 if include_all or not thread.get('resolved')]
     if file:
         selected = [thread for thread in selected if thread.get('path') == file]
@@ -58,9 +81,27 @@ def _format_stamp(ts_ms):
         return '1970-01-01 00:00'
 
 
-def thread_markdown_lines(thread):
-    '''单个评论线程的 markdown 行（对应 threadMarkdownLines）。'''
+def project_label_for_pair(pid, path):
+    '''与侧栏项目下拉一致的显示名：``pid`` 与 ``pid (目录名)``。'''
+    pid_str = str(pid or '')
+    base = os.path.basename((path or '').rstrip(os.sep)) if path else pid_str
+    return base if base == pid_str else '{pid} ({base})'.format(pid=pid_str, base=base)
+
+
+def threads_span_projects(threads):
+    '''选中线程是否横跨多个带 ``_project_id`` 标记的共享项目。'''
+    pids = {t.get('_project_id') for t in (threads or []) if isinstance(t, dict) and t.get('_project_id')}
+    return len(pids) > 1
+
+
+def thread_markdown_lines(thread, project_label=None):
+    '''单个评论线程的 markdown 行（对应 threadMarkdownLines）。
+
+    ``project_label`` 非空时在 ``where`` 前加 ``{label}/``，供跨项目提示词区分同名文件。
+    '''
     path = thread.get('path') or ''
+    if project_label:
+        path = '{label}/{path}'.format(label=project_label, path=path)
     line = thread.get('line')
     where = ('{path}:{line}'.format(path=path, line=line)
              if line is not None else '{path} (commented text was deleted)'.format(path=path))
@@ -80,18 +121,50 @@ def thread_markdown_lines(thread):
     return lines
 
 
-def render_comment_prompt(template, project, threads):
-    '''用模板渲染选中线程；模板不含 {{comments}} 时把摘要追加到末尾。'''
-    ordered = sort_comment_threads(threads)
-    digest = '\n\n'.join('\n'.join(thread_markdown_lines(thread)) for thread in ordered).strip()
+def render_comment_prompt(template, project, threads, project_labels=None):
+    '''用模板渲染选中线程；模板不含 {{comments}} 时把摘要追加到末尾。
+
+    单项目时输出与原行为完全一致；线程跨多个 ``_project_id`` 时按项目分组排序，
+    并在线程路径与 ``{{files}}`` 前加项目标签（``project_labels`` 给出 pid→显示名），
+    ``{{project}}`` 列出涉及的项目显示名。
+    '''
+    labels = project_labels or {}
+    multi = threads_span_projects(threads)
+    if multi:
+        ordered = sorted(
+            list(threads or []),
+            key=lambda t: (str(t.get('_project_id') or ''), thread_sort_key(t)))
+    else:
+        ordered = sort_comment_threads(threads)
+
+    def _label_for(thread):
+        pid = str(thread.get('_project_id') or '')
+        return labels.get(pid) or pid
+
+    def _qualify_path(thread):
+        path = str(thread.get('path') or '')
+        return '{label}/{path}'.format(label=_label_for(thread), path=path) if multi else path
+
+    digest = '\n\n'.join(
+        '\n'.join(thread_markdown_lines(thread, project_label=_label_for(thread) if multi else None))
+        for thread in ordered).strip()
     files = []
     for thread in ordered:
-        path = str(thread.get('path') or '')
+        path = _qualify_path(thread)
         if path not in files:
             files.append(path)
+    if multi:
+        project_names = []
+        for thread in ordered:
+            name = _label_for(thread) or str(project or '')
+            if name and name not in project_names:
+                project_names.append(name)
+        project_display = ', '.join(project_names) or str(project or '')
+    else:
+        project_display = str(project or '')
     variables = {
         'comments': digest,
-        'project': str(project or ''),
+        'project': project_display,
         'count': str(len(ordered)),
         'ids': ', '.join(str(thread.get('id') or '') for thread in ordered),
         'files': ', '.join(files),

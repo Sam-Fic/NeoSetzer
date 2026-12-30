@@ -36,6 +36,26 @@ from setzer.helpers.observable import Observable
 from setzer.collab.history_timeline import build_timeline, group_file_versions
 
 
+def find_alert_dialog():
+    """找出当前呈现的 Adw.AlertDialog（确认框）。"""
+    def search(node):
+        if isinstance(node, Adw.AlertDialog):
+            return node
+        child = node.get_first_child()
+        while child is not None:
+            found = search(child)
+            if found is not None:
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    for toplevel in Gtk.Window.list_toplevels():
+        found = search(toplevel)
+        if found is not None:
+            return found
+    return None
+
+
 def _pump(ms=120):
     ctx = GLib.MainContext.default()
     end = time.time() + ms / 1000.0
@@ -180,7 +200,7 @@ class TestCollabSidebarPage(unittest.TestCase):
             setattr(ws, name, getattr(Workspace, name).__get__(ws, FakeWorkspace))
         return ws
 
-    def test_collab_page_builds_five_subpanels_and_navigates(self):
+    def test_collab_page_builds_four_subpanels_and_navigates(self):
         import tempfile
         from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
 
@@ -188,14 +208,16 @@ class TestCollabSidebarPage(unittest.TestCase):
             ws = self._make_workspace(root)
             page = CollabPage(ws)
             page.set_active(True)
-            for name in ('history', 'git', 'comments', 'ai', 'chat'):
+            for name in ('history', 'git', 'comments', 'chat'):
                 page.show_tab(name)
                 self.assertEqual(page.current_tab(), name)
                 self.assertEqual(page.subview_switch_group.get_active_name(), name)
             self.assertNotIn('overview', page.views)
+            # AI 批注由侧栏 AI Agent 页统一承载，Collaboration 不再重复设子页
+            self.assertNotIn('ai', page.views)
             # 别名跳转（toast / 胶囊 / 原 discuss 窗口 tab）
             page.show_tab('comments')
-            self.assertIn('t1', page.comments_view._cards)
+            self.assertIn(('proj', 't1'), page.comments_view._cards)
             page.show_tab('chat')
             self.assertEqual(len(page.chat_view._chat_rows), 1)
             self.assertEqual(page.session.unread_chat_count, 0)
@@ -206,18 +228,8 @@ class TestCollabSidebarPage(unittest.TestCase):
             self.assertNotIn('boxed-list', page.chat_view.suggest_box.get_css_classes())
             self.assertTrue(page.chat_view._accept_suggestion())
 
-            # AI 面板：添加、编辑、发送计数
-            doc = ws.get_active_document()
-            ann = doc.ai_annotations.add_at_range(0, 5, comment='Rewrite', preset=None)
-            page.show_tab('ai')
-            self.assertIn(ann['id'], page.ai_view._cards)
-            doc.ai_annotations.mark_sent(ann['id'], True)
-            page.ai_view.rebuild()
-            self.assertNotIn(ann['id'], page.ai_view._cards)  # pending 过滤隐藏已发送
-            page.ai_view.filter_group.set_active_name('all')
-            self.assertIn(ann['id'], page.ai_view._cards)
             page.history_view.set_active(False)
-            for sub in (page.history_view, page.comments_view, page.ai_view, page.chat_view):
+            for sub in (page.history_view, page.comments_view, page.chat_view):
                 # git_widget 共用 history_view 的会话引用，不需要重复 set_session
                 sub.set_active(False)
 
@@ -293,6 +305,193 @@ class TestCollabSidebarPage(unittest.TestCase):
         self.assertEqual(posted[3][0][3], '/api/chat')
         self.assertEqual(posted[3][1]['body'], {'op': 'delete', 'id': 'c9'})
 
+    def test_history_follows_active_document_project_across_shared_projects(self):
+        """切换活动文档时，History 要跟着该文档所属的共享项目切换并刷新。"""
+        import tempfile
+        from types import SimpleNamespace
+        from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root_a = os.path.join(tmp, 'proj_a')
+            root_b = os.path.join(tmp, 'proj_b')
+            os.makedirs(root_a)
+            os.makedirs(root_b)
+            with open(os.path.join(root_a, 'main.tex'), 'w', encoding='utf-8') as fh:
+                fh.write('a\n')
+            open_path = os.path.join(root_b, 'thesis.tex')
+            with open(open_path, 'w', encoding='utf-8') as fh:
+                fh.write('b\n')
+
+            ws = self._make_workspace(root_a)
+            session = ws._collab_session
+            session.shared_projects = [('proj', root_a), ('proj_b', root_b)]
+            doc_b = SimpleNamespace(
+                filename=open_path, get_filename=lambda: open_path, ai_annotations=None)
+            ws.open_documents = [ws.active_document, doc_b]
+
+            calls = []
+
+            def fake_api(_session, _method, _path, pid=None, timeout=30, **kwargs):
+                calls.append(pid)
+                path = 'main.tex' if pid == 'proj' else 'thesis.tex'
+                return {'entries': [{'id': 1, 'path': path, 'ts': 1000, 'op': 'edit',
+                                     'hash': 'h', 'authors': ['A']}], 'labels': []}
+
+            with mock.patch('setzer.workspace.sidebar.collab_page.history_panel.api_call',
+                            side_effect=fake_api):
+                page = CollabPage(ws)
+                page.set_active(True)
+                hv = page.history_view
+                try:
+                    _pump(300)
+                    self.assertTrue(hv.project_dropdown.get_visible())
+                    self.assertEqual(hv._selected_project_id(), 'proj')
+                    self.assertEqual(hv._items[0]['files'], ['main.tex'])
+
+                    # 旧项目的请求还在路上（面板 busy）时切到另一项目的文档：
+                    # 这次刷新不能被 _busy 吞掉，旧请求结束后要自动重拉新项目。
+                    hv._busy = True
+                    ws.active_document = doc_b
+                    ws.add_change_code('new_active_document', doc_b)
+                    self.assertEqual(hv._selected_project_id(), 'proj_b')
+                    self.assertEqual(hv.project_dropdown.get_selected(), 1)
+                    self.assertEqual(hv._items, [])
+                    hv.set_busy(False)
+                    _pump(400)
+                    self.assertIn('proj_b', calls)
+                    self.assertEqual(hv._items[0]['files'], ['thesis.tex'])
+
+                    # 切回第一个项目的文档，同样自动跟随。
+                    ws.active_document = ws.open_documents[0]
+                    ws.add_change_code('new_active_document', ws.open_documents[0])
+                    _pump(300)
+                    self.assertEqual(hv._selected_project_id(), 'proj')
+                    self.assertEqual(hv._items[0]['files'], ['main.tex'])
+                finally:
+                    # 清理可能挂起的主循环重试定时器
+                    if hv._pending_refresh_id is not None:
+                        GLib.source_remove(hv._pending_refresh_id)
+                        hv._pending_refresh_id = None
+
+    def test_git_panel_follows_active_document_project_and_clears_previous_remote(self):
+        import tempfile
+        from types import SimpleNamespace
+        from setzer.workspace.sidebar.collab_page.collab_page import CollabPage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root_a = os.path.join(tmp, 'proj_a')
+            root_b = os.path.join(tmp, 'proj_b')
+            os.makedirs(root_a)
+            os.makedirs(root_b)
+            with open(os.path.join(root_a, 'main.tex'), 'w', encoding='utf-8') as fh:
+                fh.write('a\n')
+            open_path = os.path.join(root_b, 'thesis.tex')
+            with open(open_path, 'w', encoding='utf-8') as fh:
+                fh.write('b\n')
+
+            ws = self._make_workspace(root_a)
+            session = ws._collab_session
+            session.shared_projects = [('proj', root_a), ('proj_b', root_b)]
+            doc_b = SimpleNamespace(
+                filename=open_path, get_filename=lambda: open_path, ai_annotations=None)
+            ws.open_documents = [ws.active_document, doc_b]
+
+            def fake_api(_session, _method, path, pid=None, timeout=30, **kwargs):
+                if path == '/api/git':
+                    return {
+                        'status': {
+                            'branch': 'main', 'hasCommits': True, 'dirty': False,
+                            'remote': 'https://{}.example/repo'.format(pid),
+                        },
+                        'deployKey': None, 'host': 'github.com',
+                    }
+                return {'entries': [], 'labels': []}
+
+            with mock.patch('setzer.workspace.sidebar.collab_page.history_panel.api_call',
+                            side_effect=fake_api):
+                page = CollabPage(ws)
+                page.set_active(True)
+                page.show_tab('git')
+                hv = page.history_view
+                try:
+                    _pump(400)
+                    self.assertEqual(hv._selected_project_id(), 'proj')
+                    self.assertEqual(hv.git_remote_row.get_text(), 'https://proj.example/repo')
+
+                    ws.active_document = doc_b
+                    ws.add_change_code('new_active_document', doc_b)
+                    _pump(400)
+                    self.assertEqual(hv._selected_project_id(), 'proj_b')
+                    # 旧项目远端地址不能被"只在空时才写入"的逻辑保留下来
+                    self.assertEqual(hv.git_remote_row.get_text(), 'https://proj_b.example/repo')
+                finally:
+                    if hv._pending_refresh_id is not None:
+                        GLib.source_remove(hv._pending_refresh_id)
+                        hv._pending_refresh_id = None
+
+    def test_history_session_switch_clears_busy_and_fetches_new_session(self):
+        import tempfile
+        from types import SimpleNamespace
+        from setzer.workspace.sidebar.collab_page.history_panel import CollabHistoryView
+
+        class FakeSession:
+            def __init__(self, pid, root):
+                self.state = 'active'
+                self.project_id = pid
+                self.root_dir = root
+                self.base_url = 'http://127.0.0.1:5810'
+                self.share_url = self.base_url + '/?project=' + pid
+                self.user_name = 'Host'
+                self._stopping = False
+                self.shared_projects = []
+                self._listeners = []
+
+            def connect_listener(self, cb):
+                self._listeners.append(cb)
+
+            def disconnect_listener(self, cb):
+                if cb in self._listeners:
+                    self._listeners.remove(cb)
+
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, 'main.tex')
+            with open(path, 'w', encoding='utf-8') as fh:
+                fh.write('a\n')
+            doc = SimpleNamespace(filename=path, get_filename=lambda: path, ai_annotations=None)
+            ws = SimpleNamespace(
+                settings=SimpleNamespace(get_value=lambda *a: [], connect=lambda *a: None),
+                open_documents=[doc], connect=lambda *a: None,
+                get_active_document=lambda: doc)
+            hv = CollabHistoryView(ws)
+            calls = []
+
+            def fake_api(_session, _method, _path, pid=None, timeout=30, **kwargs):
+                calls.append(pid)
+                return {'entries': [{'id': 1, 'path': pid + '.tex', 'ts': 1000,
+                                     'op': 'edit', 'hash': 'h', 'authors': ['A']}],
+                        'labels': []}
+
+            with mock.patch('setzer.workspace.sidebar.collab_page.history_panel.api_call',
+                            side_effect=fake_api):
+                s1 = FakeSession('p1', root)
+                hv.set_session(s1)
+                _pump(300)
+                self.assertEqual(hv._items[0]['files'], ['p1.tex'])
+                # 模拟旧会话请求在途时切换会话（旧回调会因 session 不一致被丢弃）
+                hv._busy = True
+                s2 = FakeSession('p2', root)
+                try:
+                    hv.set_session(s2)
+                    # set_session 不应被旧会话的 _busy 卡住：应立刻为 p2 发起新请求
+                    self.assertIn('p2', calls)
+                    _pump(300)
+                    self.assertFalse(hv._busy)
+                    self.assertEqual(hv._items[0]['files'], ['p2.tex'])
+                finally:
+                    if hv._pending_refresh_id is not None:
+                        GLib.source_remove(hv._pending_refresh_id)
+                        hv._pending_refresh_id = None
+
     def test_comments_view_subscribes_late_bound_session_and_refreshes_on_resolve(self):
         import tempfile
         from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
@@ -310,7 +509,7 @@ class TestCollabSidebarPage(unittest.TestCase):
             self.assertEqual(session._listeners.count(view._on_session_changed), 1)
             view.refresh()
             self.assertEqual(session._listeners.count(view._on_session_changed), 1)
-            self.assertIn('t1', view._cards)
+            self.assertIn(('proj', 't1'), view._cards)
 
             # 服务端 resolve 后 discuss 快照到达并通知 listener，Open 列表应立即移除该卡片
             session.comment_threads[0]['resolved'] = True
@@ -318,7 +517,7 @@ class TestCollabSidebarPage(unittest.TestCase):
             for callback in list(session._listeners):
                 callback(session)
             _pump()
-            self.assertNotIn('t1', view._cards)
+            self.assertNotIn(('proj', 't1'), view._cards)
 
     def test_comment_filter_all_keeps_resolved_threads(self):
         """All 档必须把 resolved 线程也渲染成卡片（只有默认的 Open 档隐藏它）。
@@ -356,16 +555,18 @@ class TestCollabSidebarPage(unittest.TestCase):
             # 默认档位是 Open：resolved 线程不出现
             self.assertEqual(view.filter_group.get_active_name(), 'open')
             self.assertEqual(view._comment_filter, 'open')
-            self.assertEqual(sorted(view._cards), ['t1', 't2'])
+            self.assertEqual(sorted(view._cards), [('proj', 't1'), ('proj', 't2')])
 
             # 切到 All：三张卡片都要出来，resolved 卡片排在最后
             view.filter_group.set_active_name('all')
             _pump()
             self.assertEqual(view.filter_group.get_active_name(), 'all')
             self.assertEqual(view._comment_filter, 'all')
-            self.assertEqual(sorted(view._cards), ['t1', 't2', 't3'])
+            self.assertEqual(sorted(view._cards), [('proj', 't1'), ('proj', 't2'), ('proj', 't3')])
             rows = list(view.cards_box)
-            self.assertEqual(rows, [view._cards['t1'], view._cards['t2'], view._cards['t3']])
+            self.assertEqual(
+                rows,
+                [view._cards[('proj', 't1')], view._cards[('proj', 't2')], view._cards[('proj', 't3')]])
             # 「建出来但没挂上 / 挂上却不可见」同样表现为少一条，一并锁住
             self.assertEqual([r.get_parent() for r in rows], [view.cards_box] * 3)
             self.assertTrue(all(r.get_visible() for r in rows))
@@ -374,12 +575,13 @@ class TestCollabSidebarPage(unittest.TestCase):
             # 档位来回切换不应该丢卡片
             view.filter_group.set_active_name('open')
             _pump()
-            self.assertEqual(sorted(view._cards), ['t1', 't2'])
+            self.assertEqual(sorted(view._cards), [('proj', 't1'), ('proj', 't2')])
             view.filter_group.set_active_name('all')
             _pump()
-            self.assertEqual(sorted(view._cards), ['t1', 't2', 't3'])
-            self.assertEqual(list(view.cards_box),
-                             [view._cards['t1'], view._cards['t2'], view._cards['t3']])
+            self.assertEqual(sorted(view._cards), [('proj', 't1'), ('proj', 't2'), ('proj', 't3')])
+            self.assertEqual(
+                list(view.cards_box),
+                [view._cards[('proj', 't1')], view._cards[('proj', 't2')], view._cards[('proj', 't3')]])
 
 
 @unittest.skipUnless(gtk_ready, 'GTK display unavailable')
@@ -438,7 +640,7 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
                 hv._selected_item = item
                 hv._render_detail()
                 hv.history_stack.set_visible_child_name('detail')
-            for name in ('history', 'git', 'comments', 'ai', 'chat'):
+            for name in ('history', 'git', 'comments', 'chat'):
                 page.show_tab(name)
                 self.assertLessEqual(view.measure_minimum_width(), max(225, baseline),
                                      'tab %s inflated sidebar minimum width' % name)
@@ -450,63 +652,13 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         finally:
             win.close()
 
-    def test_ai_tool_row_never_ellipsizes_pending_at_sidebar_minimum_width(self):
-        win, view, page = self._build_page_and_sidebar()
-        try:
-            view.set_visible_child_name('collaboration')
-            page.show_tab('ai')
-            _pump(200)
-            ai = page.ai_view
-            tools = ai.get_first_child()
-            # 侧栏可以拖到自身最小宽度（= 当前页工具栏最小宽）；该宽度下 AI 工具行
-            # 必须整行放得下，否则等宽档位 + 文字主按钮会把「Pending」挤成「Pendi…」。
-            sidebar_min = view.measure_minimum_width()
-            natural = tools.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
-            self.assertLessEqual(
-                natural, sidebar_min,
-                'AI tool row natural width %dpx exceeds sidebar minimum %dpx'
-                % (natural, sidebar_min))
-            # 宽度来源：档位非等宽、主操作是 34×34 纯图标按钮（文字放不进整行）
-            self.assertFalse(ai.filter_group.get_homogeneous())
-            self.assertIsNone(ai.send_all_btn.get_label())
-            self.assertEqual(ai.send_all_btn.get_icon_name(), 'mail-send-symbolic')
-            self.assertTrue(ai.send_all_btn.get_tooltip_text())
-            self.assertEqual((ai.send_all_btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0],
-                              ai.send_all_btn.measure(Gtk.Orientation.VERTICAL, -1)[0]), (34, 34))
-
-            win.set_default_size(sidebar_min, 900)
-            _pump(200)
-            pending = None
-            child = ai.filter_group.get_first_child()
-            while child is not None and pending is None:
-                pending = self._find_label(child, 'Pending')
-                child = child.get_next_sibling()
-            self.assertIsNotNone(pending, '未找到 Pending 档位标签')
-            self.assertGreaterEqual(
-                pending.get_width(), pending.measure(Gtk.Orientation.HORIZONTAL, -1)[1],
-                '侧栏最小宽度下 Pending 被 ellipsize 了')
-        finally:
-            win.close()
-
-    @staticmethod
-    def _find_label(root, text):
-        if isinstance(root, Gtk.Label) and root.get_label() == text:
-            return root
-        child = root.get_first_child()
-        while child is not None:
-            found = TestCollabSidebarUiGuidelines._find_label(child, text)
-            if found is not None:
-                return found
-            child = child.get_next_sibling()
-        return None
-
     def test_standalone_icon_buttons_are_34x34_square_and_labelled(self):
         import time
         win, view, page = self._build_page_and_sidebar()
         try:
             win.set_default_size(360, 900)
             page.set_visible(True)
-            # 填充一张评论卡、一条 AI 批注，覆盖卡片内的行尾/菜单按钮
+            # 填充一张评论卡，覆盖卡片内的行尾/菜单按钮
             cview = page.comments_view
             cview.cards_box.append(self._make_comment_card(cview))
             page.chat_view.stack.set_visible_child_name('active')
@@ -528,7 +680,7 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
                         ctx.iteration(False)
                     time.sleep(0.005)
 
-            for tag in ('history', 'git', 'comments', 'ai', 'chat'):
+            for tag in ('history', 'git', 'comments', 'chat'):
                 page.show_tab(tag)
                 if tag == 'comments':
                     cview.filter_group.set_active_name('all')
@@ -660,11 +812,8 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             cview = page.comments_view
             # 与兄弟页一致：过滤用 Adw.ToggleGroup，列表用 boxed-list，卡片是 ListBoxRow
             self.assertIsInstance(cview.filter_group, Adw.ToggleGroup)
-            self.assertIsInstance(page.ai_view.filter_group, Adw.ToggleGroup)
             self.assertTrue(cview.filter_group.has_css_class('round'), '互斥过滤组应为胶囊式 ToggleGroup')
-            self.assertTrue(page.ai_view.filter_group.has_css_class('round'))
             self.assertIn('boxed-list', cview.cards_box.get_css_classes())
-            self.assertIn('boxed-list', page.ai_view.list_box.get_css_classes())
             self.assertIsInstance(self._make_comment_card(cview), Gtk.ListBoxRow)
             # Prompt 已从三点菜单移出为独立按钮；三点菜单只保留全选 / 清除选择
             self.assertIsInstance(cview.prompt_btn, Gtk.Button)
@@ -799,6 +948,45 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             with mock.patch.object(win, 'get_focus', return_value=card):
                 card.activate_jump()
             self.assertEqual(events, [('jump', 't1')])
+        finally:
+            win.close()
+
+    def test_comment_card_tooltip_matches_activation_state(self):
+        """编辑态整卡不再可跳转，tooltip 不得继续承诺「点击卡片跳转」。"""
+        from setzer.workspace.sidebar.collab_page.comments_panel import CommentThreadCard
+        thread = {'id': 't1', 'path': 'a.tex', 'line': 1, 'from': 0, 'to': 3,
+                  'quote': 'quoted text', 'resolved': False,
+                  'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'first', 'ts': 0}]}
+        card = CommentThreadCard(
+            thread, lambda *_: None, lambda *_: None, lambda *_: True, lambda *_: True,
+            lambda *_: None, lambda *_: None)
+        jump_tip = _('Click anywhere in the card to jump to this comment in the editor')
+        self.assertEqual(card.get_tooltip_text(), jump_tip)
+        win = Gtk.Window()
+        win.set_default_size(360, 600)
+        win.set_child(card)
+        win.present()
+        try:
+            _pump(80)
+            card._start_edit(thread['messages'][0])
+            _pump(80)
+            # 编辑态：不可激活 → 跳转 tooltip 必须撤掉
+            self.assertFalse(card.get_activatable())
+            self.assertIsNone(card.get_tooltip_text())
+            # 取消编辑：恢复可激活与 tooltip
+            card._force_render()
+            _pump(80)
+            self.assertTrue(card.get_activatable())
+            self.assertEqual(card.get_tooltip_text(), jump_tip)
+            # 会话刷新重绘消息区时同样退出编辑态，tooltip 一并恢复
+            card._start_edit(thread['messages'][0])
+            _pump(80)
+            self.assertIsNone(card.get_tooltip_text())
+            card.update_from(dict(thread, messages=[
+                {'id': 'm1', 'author': 'Alice', 'text': 'edited elsewhere', 'ts': 0}]))
+            _pump(80)
+            self.assertTrue(card.get_activatable())
+            self.assertEqual(card.get_tooltip_text(), jump_tip)
         finally:
             win.close()
 
@@ -1006,6 +1194,57 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         finally:
             win.close()
 
+    def test_chat_project_filter_row_spacing_matches_sm_rhythm(self):
+        """Chat 项目过滤行：上方只留工具栏 6px 底距，下方与输入行隔 sm 档 6px（§2.2 / §5.5）。"""
+        win, view, page = self._build_page_and_sidebar()
+        try:
+            class _Session:
+                state = 'active'
+                _stopping = False
+                base_url = 'https://collab.example.test'
+                user_name = 'me'
+                root_dir = '/home/user/proj_a'
+                project_id = 'proj_a'
+                shared_projects = [('proj_a', '/home/user/proj_a'),
+                                   ('proj_b', '/home/user/proj_b')]
+                chat_messages = []
+                comment_threads = []
+                peers = [{'name': 'Alice'}]
+
+                def connect_listener(self, *_a):
+                    pass
+
+                def disconnect_listener(self, *_a):
+                    pass
+
+                def mark_chat_read(self):
+                    pass
+
+            session = _Session()
+            page.chat_view.set_session(session)
+            page.show_tab('chat')
+            _pump(120)
+            cv = page.chat_view
+            self.assertTrue(cv._project_filter_row.get_visible())
+            compose = cv.chat_entry.get_parent().get_parent()
+            _ok, toolbar_bounds = page.subview_toolbar.compute_bounds(win)
+            _ok, switch_bounds = page.subview_switch_group.compute_bounds(win)
+            _ok, row_bounds = cv._project_filter_row.compute_bounds(win)
+            _ok, compose_bounds = compose.compute_bounds(win)
+            # 过滤行顶边贴住子视图工具栏盒下沿：视觉空隙只来自工具栏的 6px 底距。
+            self.assertAlmostEqual(
+                row_bounds.origin.y,
+                toolbar_bounds.origin.y + toolbar_bounds.size.height, delta=0.5)
+            self.assertAlmostEqual(
+                row_bounds.origin.y - (switch_bounds.origin.y + switch_bounds.size.height),
+                6.0, delta=0.5)
+            # 过滤行与输入行之间隔 sm 档 6px，不贴在一起。
+            self.assertAlmostEqual(
+                compose_bounds.origin.y - (row_bounds.origin.y + row_bounds.size.height),
+                6.0, delta=0.5)
+        finally:
+            win.close()
+
     def test_chat_input_uses_standard_entry_and_enter_sends(self):
         """Chat 输入框使用原生 Gtk.Entry（无自绘卡片类），回车发送，@ 补全回车先补全。"""
         from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
@@ -1172,8 +1411,7 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         def find_recall(widget):
             child = widget.get_first_child()
             while child is not None:
-                if isinstance(child, Gtk.Button) and isinstance(child.get_child(), Gtk.Label) \
-                        and child.get_child().get_text() == 'Recall':
+                if isinstance(child, Gtk.Button) and child.get_icon_name() == 'chat-bubble-x-symbolic':
                     return child
                 found = find_recall(child)
                 if found is not None:
@@ -1190,10 +1428,26 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
         try:
             view.refresh()
             _pump(50)
-            self.assertIsNone(find_recall(view._chat_rows['c1']))
-            own_btn = find_recall(view._chat_rows['c2'])
+            key1 = (view.get_project_filter(), 'c1')
+            key2 = (view.get_project_filter(), 'c2')
+            self.assertIsNone(find_recall(view._chat_rows[key1]))
+            own_btn = find_recall(view._chat_rows[key2])
             self.assertIsNotNone(own_btn)
+            # 撤回对所有参与方立即生效且不可撤销：单击只弹确认框，不直接撤回
             own_btn.emit('clicked')
+            _pump(120)
+            self.assertEqual(recalled, [])
+            dialog = find_alert_dialog()
+            self.assertIsNotNone(dialog, '撤回前应弹出确认对话框')
+            # 取消：什么都不发生
+            dialog.emit('response', 'cancel')
+            self.assertEqual(recalled, [])
+            # 确认：才真正撤回
+            own_btn.emit('clicked')
+            _pump(120)
+            dialog = find_alert_dialog()
+            self.assertIsNotNone(dialog)
+            dialog.emit('response', 'recall')
             self.assertEqual(recalled, ['c2'])
         finally:
             win.close()
@@ -1241,19 +1495,25 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             # 输入区与列表只隔父容器 sm(6px) 一档，compose 不再叠底距
             self.assertEqual(compose.get_margin_bottom(), 0)
             self.assertEqual(chat_page.get_spacing(), 6)
-            self.assertEqual(list(compose), [view.chat_entry.get_parent(), view.suggest_box])
+            self.assertEqual(
+                list(compose),
+                [view.chat_entry.get_parent(), view.suggest_box])
+            self.assertFalse(view.project_dropdown.get_visible())
 
             box = view.chat_list_box
-            self.assertIs(box.get_first_child(), view._chat_rows['c3'])
-            self.assertIs(box.get_last_child(), view._chat_rows['c1'])
-            old_c3 = view._chat_rows['c3']
+            r3 = (view.get_project_filter(), 'c3')
+            r1 = (view.get_project_filter(), 'c1')
+            self.assertIs(box.get_first_child(), view._chat_rows[r3])
+            self.assertIs(box.get_last_child(), view._chat_rows[r1])
+            old_c3 = view._chat_rows[r3]
 
             session.chat_messages.append({'id': 'c4', 'author': 'Alice', 'text': 'newest', 'ts': 4000})
             view.refresh()
             _pump(30)
-            self.assertIs(box.get_first_child(), view._chat_rows['c4'])
-            self.assertIs(view._chat_rows['c4'].get_next_sibling(), old_c3)
-            self.assertIs(box.get_last_child(), view._chat_rows['c1'])
+            r4 = (view.get_project_filter(), 'c4')
+            self.assertIs(box.get_first_child(), view._chat_rows[r4])
+            self.assertIs(view._chat_rows[r4].get_next_sibling(), old_c3)
+            self.assertIs(box.get_last_child(), view._chat_rows[r1])
 
             # 空态提示只出现在无消息时，收到首条消息后撤掉
             session.chat_messages = []
@@ -1265,8 +1525,9 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             view.refresh()
             _pump(30)
             self.assertIsNone(view._chat_empty_hint)
-            self.assertIs(box.get_first_child(), view._chat_rows['c5'])
-            self.assertIs(box.get_last_child(), view._chat_rows['c5'])
+            r5 = (view.get_project_filter(), 'c5')
+            self.assertIs(box.get_first_child(), view._chat_rows[r5])
+            self.assertIs(box.get_last_child(), view._chat_rows[r5])
         finally:
             win.close()
 
@@ -1311,7 +1572,7 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
             for callback in list(session.listeners):
                 callback(session)
             _pump(80)
-            self.assertIn('c1', view._chat_rows)
+            self.assertIn((view.get_project_filter(), 'c1'), view._chat_rows)
         finally:
             win.close()
 
@@ -1434,6 +1695,449 @@ class TestContextMenuHelperActions(unittest.TestCase):
         menu_actions = set(self._collect_actions(helper._model))
         self.assertEqual(menu_actions, {'win.' + helper._action_id(name)
                                         for name, _label in self.AI_SPEC})
+
+
+@unittest.skipUnless(gtk_ready, 'GTK display unavailable')
+class TestCollabMultiProjectSidebar(unittest.TestCase):
+    """多共享项目下 Comments / Chat 子面板的合并展示、过滤与按项目路由。"""
+
+    def _make_env(self, tmp):
+        dir1 = os.path.join(tmp, 'proj-alpha')
+        dir2 = os.path.join(tmp, 'proj-beta')
+        os.makedirs(dir1)
+        os.makedirs(dir2)
+        path1 = os.path.join(dir1, 'main.tex')
+        path2 = os.path.join(dir2, 'main.tex')
+        for path in (path1, path2):
+            with open(path, 'w', encoding='utf-8') as fh:
+                fh.write('alpha beta gamma\ndelta\n')
+
+        def make_doc(path):
+            return SimpleNamespace(
+                get_filename=lambda p=path: p,
+                source_buffer=Gtk.TextBuffer(),
+                settings=None)
+
+        doc1 = make_doc(path1)
+        doc2 = make_doc(path2)
+
+        class FakeSession:
+            state = 'active'
+            _stopping = False
+            base_url = 'http://127.0.0.1:5810'
+            share_url = base_url + '/?project=p1'
+            user_name = 'Host'
+            peers = []
+
+            def __init__(self):
+                self.project_id = 'p1'
+                self.root_dir = dir1
+                self.shared_projects = [('p1', dir1), ('p2', dir2)]
+                self._listeners = []
+                self.comment_threads = [
+                    {'id': 't1', '_project_id': 'p1', 'path': 'main.tex', 'line': 1,
+                     'from': 0, 'to': 5, 'quote': 'alpha', 'author': 'Alice',
+                     'createdAt': 1000, 'resolved': False,
+                     'messages': [{'id': 'm1', 'author': 'Alice', 'text': 'one', 'ts': 1000}]},
+                    {'id': 't1', '_project_id': 'p2', 'path': 'main.tex', 'line': 1,
+                     'from': 0, 'to': 5, 'quote': 'alpha', 'author': 'Bob',
+                     'createdAt': 2000, 'resolved': False,
+                     'messages': [{'id': 'm1', 'author': 'Bob', 'text': 'two', 'ts': 2000}]},
+                    {'id': 't2', '_project_id': 'p2', 'path': 'other.tex', 'line': 3,
+                     'from': None, 'to': None, 'quote': '', 'author': 'Bob',
+                     'createdAt': 3000, 'resolved': True,
+                     'messages': []},
+                ]
+                self.chat_messages = [
+                    {'id': 'c1', '_project_id': 'p1', 'author': 'Alice', 'text': 'in p1', 'ts': 1000},
+                    {'id': 'c1', '_project_id': 'p2', 'author': 'Bob', 'text': 'in p2', 'ts': 2000},
+                ]
+                self.comment_prompt_presets = [
+                    {'id': 'pr1', '_project_id': 'p1', 'name': 'Fix p1', 'template': 'fix {{project}}'},
+                    {'id': 'pr1', '_project_id': 'p2', 'name': 'Fix p2', 'template': 'fix {{project}}'},
+                ]
+                self.open_comment_count = 2
+                self.unread_chat_count = 1
+                self.unread_mention_count = 0
+                self.calls = []
+
+            def connect_listener(self, cb):
+                if cb not in self._listeners:
+                    self._listeners.append(cb)
+
+            def disconnect_listener(self, cb):
+                if cb in self._listeners:
+                    self._listeners.remove(cb)
+
+            def get_project_root(self, pid):
+                return dict(self.shared_projects).get(pid)
+
+            def get_project_id_for_filename(self, filename):
+                real = os.path.realpath(filename)
+                for pid, root in self.shared_projects:
+                    if real.startswith(os.path.realpath(root) + os.sep):
+                        return pid
+                return None
+
+            def get_active_selection_anchor(self):
+                doc = self.active_doc
+                rel = os.path.relpath(doc.get_filename(), self.root_dir if doc is doc1 else dir2)
+                return (rel, 0, 5, 1, 'alpha', doc)
+
+            def mark_chat_read(self, project_id=None):
+                self.calls.append(('mark_chat_read', project_id))
+
+            def set_comment_resolved(self, tid, resolved, project_id=None):
+                self.calls.append(('resolve', tid, resolved, project_id))
+                for t in self.comment_threads:
+                    if t['id'] == tid and t['_project_id'] == (project_id or self.project_id):
+                        t['resolved'] = resolved
+                return True
+
+            def reply_comment(self, tid, text, project_id=None):
+                self.calls.append(('reply', tid, text, project_id))
+                return True
+
+            def create_comment(self, rel, a, b, text, line=None, project_id=None):
+                self.calls.append(('create', rel, a, b, text, line, project_id))
+                return True
+
+            def recall_chat_message(self, mid, project_id=None):
+                self.calls.append(('recall', mid, project_id))
+
+            def send_chat_message(self, text, ref=None, mentions=None, project_id=None):
+                self.calls.append(('chat', text, ref, project_id))
+                return True
+
+        session = FakeSession()
+        session.active_doc = doc1
+        ws = SimpleNamespace(
+            _collab_session=session,
+            active_document=doc1,
+            open_documents=[doc1, doc2],
+            open_document_by_filename=mock.Mock(side_effect=lambda p: doc1 if p == path1 else (doc2 if p == path2 else None)),
+            get_active_document=lambda: ws.active_document,
+            open_collab_sidebar=mock.Mock(),
+            open_collab_discuss_window=mock.Mock(),
+            main_window=None,
+            settings=None)
+        return ws, session, dir1, dir2, path1, path2, doc1, doc2
+
+    def test_comments_multi_project_filter_routing_and_jump(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, dir1, dir2, path1, path2, doc1, doc2 = self._make_env(tmp)
+            view = CollabCommentsView(ws)
+            view.set_session(session)
+            win = Gtk.Window()
+            win.set_default_size(420, 640)
+            win.set_child(view)
+            win.present()
+            try:
+                view.refresh()
+                _pump()
+                # 默认 all：两个项目同 id 的 t1 同时在列表里（键互不冲突）
+                self.assertTrue(view.project_dropdown.get_visible())
+                self.assertEqual(view.get_project_filter(), 'all')
+                self.assertEqual(set(view._cards), {('p1', 't1'), ('p2', 't1')})
+                self.assertIn('proj-beta', view._cards[('p2', 't1')]._loc_label.get_label())
+
+                # 只过滤 p2：仅显示 p2 的卡片，且不显示前缀
+                view.set_project_filter('p2')
+                _pump()
+                self.assertEqual(view.get_project_filter(), 'p2')
+                self.assertEqual(set(view._cards), {('p2', 't1')})
+                self.assertEqual(view._cards[('p2', 't1')]._loc_label.get_label(), 'main.tex:1')
+
+                # 选中 p2 的 t1 构建 prompt：传给对话框的是 p2 的 thread，而非主项目同名 id
+                captured = {}
+
+                class FakeDialog:
+                    def __init__(self, parent, sess, selected):
+                        captured['threads'] = selected
+
+                    def connect(self, *_a):
+                        pass
+
+                    def present(self, *_a):
+                        pass
+
+                view._selected_ids = {('p2', 't1')}
+                with mock.patch(
+                        'setzer.collab.comment_prompt_dialog.CommentPromptDialog', FakeDialog):
+                    view.open_prompt_dialog()
+                self.assertEqual(len(captured['threads']), 1)
+                self.assertEqual(captured['threads'][0]['_project_id'], 'p2')
+                self.assertEqual(captured['threads'][0]['messages'][0]['text'], 'two')
+
+                # resolve / reply 路由到 p2（调用 session 时带上 project_id）
+                card = view._cards[('p2', 't1')]
+                view._resolve_thread(('p2', 't1'), True, project_id='p2')
+                self.assertIn(('resolve', 't1', True, 'p2'), session.calls)
+                self.assertIsNotNone(card)
+
+                # 跳转：显式 project_id='p2' 时即使 p1 也有 main.tex 也只打开 p2 的
+                ws.open_document_by_filename.reset_mock()
+                view.open_project_location('main.tex', line_1=1, project_id='p2')
+                opened = [c.args[0] for c in ws.open_document_by_filename.call_args_list]
+                self.assertIn(path2, opened)
+                self.assertNotIn(path1, opened)
+
+                # 显式指定 p2 但文件只在 p1 存在时不回退去打开 p1 的文件
+                ws.open_document_by_filename.reset_mock()
+                view.open_project_location('only-in-p1.tex', line_1=1, project_id='p2')
+                self.assertEqual(ws.open_document_by_filename.call_args_list, [])
+
+                # focus_comment 带 project_id 时跨过滤定位到 p2 的同名 t1
+                view.set_project_filter('p1')
+                view.focus_comment('t1', project_id='p2')
+                _pump()
+                self.assertEqual(view.get_project_filter(), 'all')
+                self.assertIn(('p2', 't1'), view._cards)
+
+                # 选区新建评论：anchor 文档在 p2 目录下 → create_comment 带 project_id='p2'
+                session.active_doc = doc2
+                view.start_comment_composer()
+                buf = view.composer_view.get_buffer()
+                buf.set_text('p2 comment', -1)
+                view._on_composer_post()
+                creates = [c for c in session.calls if c[0] == 'create']
+                self.assertEqual(creates[-1][1], 'main.tex')
+                self.assertEqual(creates[-1][-1], 'p2')
+            finally:
+                win.close()
+
+    def test_chat_multi_project_follow_filter_and_send_target(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, _d1, _d2, _p1, _p2, doc1, doc2 = self._make_env(tmp)
+            # 活动文档在 p2 → Chat 首次刷新自动跟随到 p2
+            ws.active_document = doc2
+            view = CollabChatView(ws)
+            view.set_session(session)
+            win = Gtk.Window()
+            win.set_default_size(420, 640)
+            win.set_child(view)
+            view.set_active(True)
+            win.present()
+            try:
+                view.refresh()
+                _pump()
+                self.assertTrue(view.project_dropdown.get_visible())
+                self.assertEqual(view.get_project_filter(), 'p2')
+                self.assertEqual(set(view._chat_rows), {('p2', 'c1')})
+
+                # 手动切到 p1 后，活动文档切回 p2 也不再强制跟随
+                view.set_project_filter('p1')
+                _pump()
+                self.assertEqual(view.get_project_filter(), 'p1')
+                self.assertEqual(set(view._chat_rows), {('p1', 'c1')})
+                ws.active_document = doc2
+                view.refresh()
+                _pump()
+                self.assertEqual(view.get_project_filter(), 'p1')
+
+                # 发送消息投递到当前查看的 p1
+                view.chat_entry.set_text('hello p1')
+                view._send_chat()
+                chats = [c for c in session.calls if c[0] == 'chat']
+                self.assertEqual(chats[-1][1], 'hello p1')
+                self.assertIsNone(chats[-1][2])  # 未开启 attach 不附 ref
+                # 开启 attach：选区在 p2 而当前聊天在 p1 → 不附跨项目 ref
+                session.active_doc = doc2
+                view.attach_btn.set_active(True)
+                view.chat_entry.set_text('no cross ref')
+                view._send_chat()
+                chats = [c for c in session.calls if c[0] == 'chat']
+                self.assertIsNone(chats[-1][2])
+
+                # 切到 p2 后 attach 才附 p2 相对路径 ref
+                view.set_project_filter('p2')
+                view.chat_entry.set_text('with p2 ref')
+                view._send_chat()
+                chats = [c for c in session.calls if c[0] == 'chat']
+                self.assertEqual(chats[-1][2], {'file': 'main.tex', 'line': 1})
+                self.assertEqual(chats[-1][3], 'p2')
+
+                # 传 None 恢复跟随活动文档（当前活动文档在 dir1 → p1）
+                session.active_doc = doc1
+                ws.active_document = doc1
+                view.set_project_filter(None)
+                _pump()
+                self.assertEqual(view.get_project_filter(), 'p1')
+            finally:
+                win.close()
+
+    def test_single_project_hides_both_project_dropdowns(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, dir1, _dir2, _p1, _p2, doc1, _doc2 = self._make_env(tmp)
+            session.shared_projects = [('p1', dir1)]
+            for t in session.comment_threads:
+                t['_project_id'] = 'p1'
+            cv = CollabCommentsView(ws)
+            cv.set_session(session)
+            cv.refresh()
+            chat = CollabChatView(ws)
+            chat.set_session(session)
+            chat.refresh()
+            self.assertFalse(cv.project_dropdown.get_visible())
+            self.assertFalse(chat.project_dropdown.get_visible())
+            self.assertEqual(set(cv._cards), {('p1', 't1')})
+
+    def test_prompt_dialog_scopes_presets_and_routes_writes_to_selected_project(self):
+        import tempfile
+        from setzer.collab.comment_prompt_dialog import CommentPromptDialog
+        from setzer.collab.comment_prompts import render_comment_prompt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, dir1, dir2, path1, path2, doc1, doc2 = self._make_env(tmp)
+            session.create_prompt_preset = mock.Mock(return_value=True)
+            session.update_prompt_preset = mock.Mock(return_value=True)
+            session.delete_prompt_preset = mock.Mock(return_value=True)
+            p2_thread = session.comment_threads[1]
+
+            win = Gtk.Window()
+            dlg = CommentPromptDialog(win, session, [p2_thread])
+            try:
+                self.assertTrue(dlg.preset_project_row.get_visible())
+                # 单项目线程初始选中其所属项目 p2
+                self.assertEqual(dlg._preset_project_id, 'p2')
+                self.assertEqual([p['template'] for p in dlg._presets], ['fix {{project}}'])
+                self.assertEqual(dlg._presets[0]['_project_id'], 'p2')
+
+                # 单个附加项目线程的 {{project}} 用该项目显示名而非主项目 id
+                dlg.template_view.get_buffer().set_text(
+                    'Project: {{project}}\n{{comments}}', -1)
+                rendered = dlg._render_prompt()
+                self.assertIn('Project: p2 (proj-beta)', rendered)
+                # 跨项目多线程渲染时路径带项目标签消歧
+                both = render_comment_prompt(
+                    '{{files}}', 'p1', [session.comment_threads[0], p2_thread],
+                    project_labels={'p1': 'proj-alpha', 'p2': 'proj-beta'})
+                self.assertIn('proj-alpha', both)
+                self.assertIn('proj-beta', both)
+
+                # 发到 Chat（@agent）时路由到当前预设目标项目 p2
+                dlg.template_view.get_buffer().set_text('fix {{comments}}', -1)
+                dlg._on_chat_clicked()
+                chat_calls = [c for c in session.calls if c[0] == 'chat']
+                self.assertTrue(chat_calls)
+                self.assertEqual(chat_calls[-1][3], 'p2')
+
+                # 切换到 p1 预设项目后，新增预设落到 p1
+                dlg._closed = False
+                ids = list(dlg._preset_project_ids)
+                idx_p1 = ids.index('p1')
+                dlg.preset_project_row.set_selected(idx_p1)
+                _pump(60)
+                self.assertEqual(dlg._preset_project_id, 'p1')
+                self.assertEqual([p['_project_id'] for p in dlg._presets], ['p1'])
+
+                # 新建预设：清空当前选中，输入名字并保存
+                dlg.preset_row.set_selected(0)
+                _pump(30)
+                dlg.name_row.set_text('My p1 preset')
+                dlg.template_view.get_buffer().set_text('Do X on {{files}}', -1)
+                dlg._on_save_preset()
+                session.create_prompt_preset.assert_called_once()
+                args, kwargs = session.create_prompt_preset.call_args
+                self.assertEqual(args[0], 'My p1 preset')
+                self.assertEqual(kwargs.get('project_id'), 'p1')
+            finally:
+                try:
+                    dlg._closed = True
+                    dlg.close()
+                except Exception:
+                    pass
+                win.close()
+                _pump()
+
+    def test_comments_selection_pruned_by_filter_and_missing_root_jump_safe(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, dir1, dir2, path1, path2, doc1, doc2 = self._make_env(tmp)
+            view = CollabCommentsView(ws)
+            view.set_session(session)
+            try:
+                view.refresh()
+                view._on_thread_selected(('p1', 't1'), True)
+                view._on_thread_selected(('p2', 't1'), True)
+                self.assertEqual(set(view._selected_ids), {('p1', 't1'), ('p2', 't1')})
+
+                # 切到只看 p2：隐藏的 p1 选中项被裁剪
+                view.set_project_filter('p2')
+                self.assertEqual(set(view._selected_ids), {('p2', 't1')})
+
+                # 目标项目根目录不存在时不抛 IndexError、不打开文件
+                ws.open_document_by_filename.reset_mock()
+                view.open_project_location('main.tex', project_id='gone-project')
+                ws.open_document_by_filename.assert_not_called()
+            finally:
+                view.set_session(None)
+
+    def test_session_switch_resets_manual_filter_and_chat_passes_explicit_primary_pid(self):
+        import tempfile
+        from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws, session, dir1, dir2, path1, path2, doc1, doc2 = self._make_env(tmp)
+            view = CollabChatView(ws)
+            view.set_session(session)
+            view.set_active(True)
+            win = Gtk.Window()
+            win.set_child(view)
+            win.present()
+            try:
+                view.refresh()
+                # 手动选到 p2
+                view.set_project_filter('p2')
+                self.assertEqual(view.get_project_filter(), 'p2')
+
+                # 选中主项目时 mark_chat_read 传显式 'p1' 而非 None（None 会清全部项目未读）
+                session.calls.clear()
+                view.set_project_filter('p1')
+                view.refresh()
+                mr = [c for c in session.calls if c[0] == 'mark_chat_read']
+                self.assertTrue(mr)
+                self.assertTrue(all(c[1] == 'p1' for c in mr), mr)
+
+                # 手动选回 p2 后切换到新会话实例 → 恢复跟随活动文档（活动文档在 p1）
+                view.set_project_filter('p2')
+                self.assertEqual(view.get_project_filter(), 'p2')
+                new_session = type(session)()
+                ws._collab_session = new_session
+                view.set_session(new_session)
+                self.assertEqual(view.get_project_filter(), 'p1')
+            finally:
+                win.set_child(None)
+                win.close()
+                _pump()
+
+    def test_call_with_project_id_signature_check_never_double_executes(self):
+        from setzer.workspace.sidebar.collab_page.panel_helpers import call_with_project_id
+
+        # 旧式无 project_id 参数函数只执行一次、不带 project_id
+        seen = []
+        self.assertTrue(call_with_project_id(lambda x: seen.append(x) or True, 'a', project_id='p2'))
+        self.assertEqual(seen, ['a'])
+
+        # 内部抛含 project_id 字样的 TypeError 时不重试
+        def broken(project_id=None):
+            seen.append('called')
+            raise TypeError('project_id bad')
+        with self.assertRaises(TypeError):
+            call_with_project_id(broken, project_id='p2')
+        self.assertEqual(seen.count('called'), 1)
 
 
 if __name__ == '__main__':

@@ -21,8 +21,11 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
-    ContextMenuHelper, copy_text, build_action_menu, clear_box, make_icon_button, make_list_scroller,
-    make_menu_button, session_usable, set_menu_action_handler, show_toast)
+    ContextMenuHelper, ProjectFilterMixin, build_action_menu, call_with_supported_kwargs,
+    call_with_pid_kw, clear_box, copy_text, make_icon_button, make_list_scroller,
+    make_menu_button, project_id_for_filename, project_label, session_usable,
+    set_menu_action_handler, show_toast, thread_project_id, threads_for_project,
+    shared_project_pairs, ProjectItemDict, project_root_for_id)
 
 
 def _format_time(ts_ms):
@@ -122,8 +125,22 @@ class CommentThreadCard(Gtk.ListBoxRow):
         reply_row.append(self.send_btn)
         inner.append(reply_row)
         self.set_focusable(True)
-        self.set_tooltip_text(_('Click anywhere in the card to jump to this comment in the editor'))
+        self._set_editing(False)
         self.update_from(thread)
+
+    def _set_editing(self, editing):
+        """切换编辑态：编辑期间整卡不可激活，tooltip 必须同步撤掉。
+
+        不可激活时整卡点击不再跳转（见 _start_edit 的说明），tooltip 若还留着
+        「点击卡片跳转到编辑器」，就是在承诺一个做不到的动作。
+        """
+        self._editing = bool(editing)
+        self.set_activatable(not self._editing)
+        if self._editing:
+            self.set_tooltip_text(None)
+        else:
+            self.set_tooltip_text(
+                _('Click anywhere in the card to jump to this comment in the editor'))
 
     def _on_select_toggled(self, *_a):
         if not self._updating_select:
@@ -169,8 +186,7 @@ class CommentThreadCard(Gtk.ListBoxRow):
         self._sig = sig
         if self._editing:
             # 会话刷新重绘了消息区，编辑框已随之移除，恢复正常整行激活。
-            self._editing = False
-            self.set_activatable(True)
+            self._set_editing(False)
         while True:
             child = self.messages_box.get_first_child()
             if child is None:
@@ -259,10 +275,9 @@ class CommentThreadCard(Gtk.ListBoxRow):
         self._on_jump(self._thread)
 
     def _start_edit(self, message):
-        self._editing = True
         # 编辑期间整卡暂不可激活：否则点输入框会被 GtkListBox 当成整行点击，
-        # 触发跳转并把焦点抢回编辑器。
-        self.set_activatable(False)
+        # 触发跳转并把焦点抢回编辑器。_set_editing 同时撤掉跳转 tooltip。
+        self._set_editing(True)
         self._msg_slots = []
         for child in list(self.messages_box):
             self.messages_box.remove(child)
@@ -293,8 +308,7 @@ class CommentThreadCard(Gtk.ListBoxRow):
         view.grab_focus()
 
     def _force_render(self):
-        self._editing = False
-        self.set_activatable(True)
+        self._set_editing(False)
         self._sig = None
         self.update_from(self._thread)
 
@@ -313,20 +327,22 @@ class CommentThreadCard(Gtk.ListBoxRow):
         alert.present(root if isinstance(root, Gtk.Window) else None)
 
 
-class CollabCommentsView(Gtk.Box):
+class CollabCommentsView(ProjectFilterMixin, Gtk.Box):
     """Collaboration 侧栏的 Comments 子页。"""
 
     def __init__(self, workspace):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._pf_state()
         self.workspace = workspace
         self.session = None
         self._listened_session = None
         self._active = False
         self._comment_filter = 'open'
-        self._cards = {}
+        self._cards = ProjectItemDict()
         self._selected_ids = set()
         self._prompt_dialog = None
         self._anchor = None
+        self._anchor_pid = None
         self.main_window = None
 
         # 工具行：Open / All 图标过滤档 + 新建评论图标 + 生成 Prompt 图标 + 更多菜单（全选 / 清除选择）。
@@ -366,6 +382,11 @@ class CollabCommentsView(Gtk.Box):
         set_menu_action_handler(self._more_actions, 'clear-selection', self._clear_selection)
         row1.append(self.more_btn)
         toolbar.append(row1)
+        self._project_filter_row = self._build_project_filter_row(show_label=False)
+        self._project_filter_row.set_margin_start(0)
+        self._project_filter_row.set_margin_end(0)
+        self._project_filter_row.set_margin_top(0)
+        toolbar.append(self._project_filter_row)
         self.append(toolbar)
 
         # 新建评论输入卡片（默认隐藏，点击展开）
@@ -427,6 +448,9 @@ class CollabCommentsView(Gtk.Box):
         return session
 
     def set_session(self, session):
+        if getattr(self, 'session', None) is not session:
+            self._pf_last_eff_pid = None
+            self._anchor_pid = None
         self.session = session
         self.refresh()
 
@@ -444,9 +468,6 @@ class CollabCommentsView(Gtk.Box):
             self.refresh()
 
     def refresh(self):
-        # set_session() 会先把 self.session 赋值再调用这里，若跟随 self.session 判断
-        # 是否迁移监听，晚于面板创建才建立的会话永远不会被订阅，resolve/新评论后
-        # 列表只能等手动切换页签才刷新。单独记录已订阅的会话对象。
         session = self._current_session()
         if session is not self._listened_session:
             if self._listened_session is not None:
@@ -454,12 +475,16 @@ class CollabCommentsView(Gtk.Box):
                     self._listened_session.disconnect_listener(self._on_session_changed)
                 except Exception:
                     pass
-            self._listened_session = session
-            if session is not None:
-                session.connect_listener(self._on_session_changed)
+            self._listened_session = session if callable(getattr(session, 'connect_listener', None)) else None
+            if self._listened_session is not None:
+                try:
+                    self._listened_session.connect_listener(self._on_session_changed)
+                except Exception:
+                    self._listened_session = None
         self.session = session
 
         active = session_usable(session)
+        self._sync_project_dropdown()
         for w in (self.filter_group, self.new_comment_btn):
             w.set_sensitive(active)
         self._update_prompt_button()
@@ -471,6 +496,8 @@ class CollabCommentsView(Gtk.Box):
             self._cards.clear()
             clear_box(self.cards_box)
             self.composer_box.set_visible(False)
+            self._anchor = None
+            self._anchor_pid = None
             self.cards_scroller.set_visible(False)
             self.empty_status.set_visible(True)
             return
@@ -500,10 +527,10 @@ class CollabCommentsView(Gtk.Box):
         self.start_comment_composer()
 
     def _select_all_shown(self):
-        for tid, card in self._cards.items():
+        for key, card in self._cards.items():
             if card.get_parent() is self.cards_box and card.get_visible():
                 card.set_selected(True)
-                self._selected_ids.add(tid)
+                self._selected_ids.add(key)
         self._update_prompt_button()
 
     def _clear_selection(self):
@@ -513,8 +540,11 @@ class CollabCommentsView(Gtk.Box):
         self._update_prompt_button()
 
     def _render_comments(self, session):
+        eff_pid = self.effective_project_id()
+        source_threads = threads_for_project(session, eff_pid)
+        multi_all = (eff_pid == 'all' and len(shared_project_pairs(session)) > 1)
         threads = []
-        for t in session.comment_threads:
+        for t in source_threads:
             if self._comment_filter == 'open' and t.get('resolved'):
                 continue
             threads.append(t)
@@ -522,12 +552,15 @@ class CollabCommentsView(Gtk.Box):
             bool(t.get('resolved')), t.get('path') or '',
             t.get('from') if t.get('from') is not None else 10 ** 15))
 
-        desired_ids = [t.get('id') for t in threads]
-        all_ids = {t.get('id') for t in session.comment_threads}
-        self._selected_ids.intersection_update(all_ids)
-        for tid in list(self._cards.keys()):
-            if tid not in desired_ids:
-                widget = self._cards.pop(tid)
+        desired_keys = [
+            (thread_project_id(session, t) or getattr(session, 'project_id', None), t.get('id'))
+            for t in threads]
+        all_keys = {
+            (thread_project_id(session, t), t.get('id')) for t in source_threads}
+        self._selected_ids.intersection_update(all_keys)
+        for key in list(self._cards.keys()):
+            if key not in desired_keys and (not isinstance(key, tuple) or key not in desired_keys):
+                widget = self._cards.pop(key)
                 if widget.get_parent() is self.cards_box:
                     self.cards_box.remove(widget)
 
@@ -535,17 +568,32 @@ class CollabCommentsView(Gtk.Box):
             if card.get_parent() is self.cards_box:
                 self.cards_box.remove(card)
         clear_box(self.cards_box)
+        multi = len(shared_project_pairs(session)) > 1
         for t in threads:
             tid = t.get('id')
-            card = self._cards.get(tid)
+            tpid = thread_project_id(session, t)
+            key = (tpid or getattr(session, 'project_id', None), tid)
+            card = self._cards.get(key)
             if card is None:
                 card = CommentThreadCard(
-                    t, self._jump_to_thread, self._resolve_thread,
-                    self._reply_thread, self._edit_message, self._delete_message,
-                    self._on_thread_selected, is_selected=tid in self._selected_ids)
-                self._cards[tid] = card
+                    t,
+                    lambda th: self._jump_to_thread(th),
+                    lambda ctid, res, p=tpid: self._resolve_thread(ctid, res, project_id=p),
+                    lambda ctid, txt, p=tpid: self._reply_thread(ctid, txt, project_id=p),
+                    lambda ctid, mid, txt, p=tpid: self._edit_message(ctid, mid, txt, project_id=p),
+                    lambda ctid, mid, p=tpid: self._delete_message(ctid, mid, project_id=p),
+                    lambda sel_id, sel, k=key: self._on_thread_selected(k, sel),
+                    is_selected=key in self._selected_ids)
+                self._cards[key] = card
             card.update_from(t)
-            card.set_selected(tid in self._selected_ids)
+            if multi and tpid and eff_pid == 'all':
+                root_dir = self._project_root_for(tpid)
+                plabel = project_label(tpid, root_dir) if tpid else ''
+                path_txt = t.get('path') or ''
+                line_v = t.get('line')
+                label_txt = f'{path_txt}:{line_v}' if line_v else path_txt
+                card.loc_label.set_label(f'{plabel} · {label_txt}' if plabel else label_txt)
+            card.set_selected(key in self._selected_ids)
             self.cards_box.append(card)
 
         if getattr(self, '_no_threads_label', None) is None:
@@ -557,10 +605,12 @@ class CollabCommentsView(Gtk.Box):
             self._no_threads_label.set_margin_start(UIZoomManager.scale_px(12))
             self._no_threads_label.set_margin_end(UIZoomManager.scale_px(12))
             self.insert_child_after(self._no_threads_label, self.cards_scroller)
-        hint_text = (
-            _('No open comments. Switch to “All” to see resolved threads.')
-            if self._comment_filter == 'open' and session.comment_threads
-            else _('No comments yet. Select text in a project file and click “Comment on Selection”.'))
+        if self._comment_filter == 'open' and source_threads:
+            hint_text = _('No open comments. Switch to “All” to see resolved threads.')
+        elif multi_all:
+            hint_text = _('No comments yet across shared projects. Select text in a project file and click “Comment on Selection”.')
+        else:
+            hint_text = _('No comments yet. Select text in a project file and click “Comment on Selection”.')
         self._no_threads_label.set_label(hint_text)
         self._sync_no_threads_visibility()
         self._update_prompt_button()
@@ -577,11 +627,26 @@ class CollabCommentsView(Gtk.Box):
         label.set_visible(not has_cards and not self.composer_box.get_visible())
 
     def _on_thread_selected(self, thread_id, selected):
+        key = self._resolve_card_key(thread_id)
         if selected:
-            self._selected_ids.add(thread_id)
+            self._selected_ids.add(key)
         else:
-            self._selected_ids.discard(thread_id)
+            self._selected_ids.discard(key)
         self._update_prompt_button()
+
+    def _resolve_card_key(self, key_or_id):
+        if isinstance(key_or_id, tuple) and len(key_or_id) == 2:
+            return key_or_id
+        session = self._current_session()
+        multi = len(shared_project_pairs(session)) > 1
+        if multi:
+            for k in self._cards.keys():
+                if isinstance(k, tuple) and len(k) == 2 and k[1] == key_or_id:
+                    return k
+            for t in threads_for_project(session, 'all'):
+                if isinstance(t, dict) and t.get('id') == key_or_id:
+                    return (thread_project_id(session, t), key_or_id)
+        return key_or_id
 
     def _on_card_activated(self, _listbox, row):
         if hasattr(row, 'activate_jump'):
@@ -609,7 +674,13 @@ class CollabCommentsView(Gtk.Box):
         session = self._current_session()
         if session is None:
             return
-        selected = [t for t in session.comment_threads if t.get('id') in self._selected_ids]
+        all_threads = threads_for_project(session, self.effective_project_id())
+        selected = []
+        for t in all_threads:
+            tkey = (thread_project_id(session, t), t.get('id'))
+            if t.get('id') in self._selected_ids or tkey in self._selected_ids:
+                if t not in selected:
+                    selected.append(t)
         if not selected:
             show_toast(self, _('Select some comments first.'))
             return
@@ -624,12 +695,26 @@ class CollabCommentsView(Gtk.Box):
 
     # ------------------------------------------------------------------ 评论动作与跳转
 
-    def focus_comment(self, thread_id):
+    def focus_comment(self, thread_id, project_id=None):
+        session = self._current_session()
+        multi = len(shared_project_pairs(session)) > 1
+        target_pid = str(project_id) if project_id and project_id != 'all' else None
+        if target_pid is None and multi:
+            for t in threads_for_project(session, 'all'):
+                if t.get('id') == thread_id:
+                    tpid = thread_project_id(session, t)
+                    target_pid = str(tpid) if tpid else None
+                    break
+        project_filter = self.get_project_filter()
+        if project_filter not in (None, 'all') and project_filter != target_pid:
+            self.set_project_filter('all')
+        elif target_pid and multi and self.effective_project_id() not in ('all', target_pid):
+            self.set_project_filter('all')
         self._comment_filter = 'all'
         self.filter_group.set_active_name('all')
         self.show_tab('comments')
         self.refresh()
-        card = self._cards.get(thread_id)
+        card = self._cards.get((target_pid, thread_id)) or self._cards.get(thread_id)
         if card is not None:
             card.set_focusable(True)
             card.grab_focus()
@@ -639,22 +724,43 @@ class CollabCommentsView(Gtk.Box):
         self.start_comment_composer()
 
     def _jump_to_thread(self, thread):
+        session = self._current_session()
+        pid = thread_project_id(session, thread)
         self.open_project_location(
             thread.get('path'), from_cp=thread.get('from'), to_cp=thread.get('to'),
-            line_1=thread.get('line'))
+            line_1=thread.get('line'), project_id=pid)
 
-    def open_project_location(self, rel_path, from_cp=None, to_cp=None, line_1=None):
+    def open_project_location(self, rel_path, from_cp=None, to_cp=None, line_1=None, project_id=None):
         session = self._current_session()
         if session is None or not rel_path:
             return
-        project_root = session.root_dir
-        # 多共享项目时评论可能属于附加项目：先按主根目录找，找不到再试 shared_projects
-        candidates = [os.path.join(project_root, rel_path)]
-        for _pid, directory in (getattr(session, 'shared_projects', None) or []):
-            if directory and directory != project_root:
-                candidates.insert(0, os.path.join(directory, rel_path))
-        abs_path = next((p for p in candidates if os.path.isfile(p)), candidates[0])
-        if not os.path.isfile(abs_path):
+        if isinstance(project_id, tuple) and project_id:
+            project_id = project_id[0]
+        if project_id and project_id != 'all':
+            project_root = project_root_for_id(session, project_id)
+            if not project_root or not os.path.isdir(project_root):
+                show_toast(self, _('Project root is not available.'))
+                return
+            candidates = [os.path.join(project_root, rel_path)] if project_root else []
+        else:
+            candidates = []
+            primary_root = getattr(session, 'root_dir', None)
+            if primary_root:
+                candidates.append(os.path.join(primary_root, rel_path))
+            primary_real = os.path.realpath(primary_root) if primary_root else ''
+            for _pid, directory in shared_project_pairs(session):
+                if not directory:
+                    continue
+                if primary_real and os.path.realpath(directory) == primary_real:
+                    continue
+                cand = os.path.join(directory, rel_path)
+                if cand not in candidates:
+                    candidates.append(cand)
+        if not candidates:
+            show_toast(self, _('Project root is not available.'))
+            return
+        abs_path = next((p for p in candidates if os.path.isfile(p)), None)
+        if abs_path is None:
             show_toast(self, _('File not found: {path}').format(path=rel_path))
             return
         doc = self.workspace.open_document_by_filename(abs_path)
@@ -667,7 +773,6 @@ class CollabCommentsView(Gtk.Box):
             b = max(a, min(int(to_cp if to_cp is not None else a), char_count))
             start_it = buffer.get_iter_at_offset(a)
             end_it = buffer.get_iter_at_offset(b)
-            # 先展开折叠区 + 落光标（place_cursor 会清掉选区，必须放前面）
             if hasattr(doc, 'reveal_line'):
                 doc.reveal_line(start_it.get_line(), start_it.get_line_offset(), mode='onscreen', grab_focus=True)
             if b > a:
@@ -675,10 +780,6 @@ class CollabCommentsView(Gtk.Box):
                     buffer.select_range(start_it, end_it)
                     if hasattr(doc, 'highlight_section'):
                         doc.highlight_section(start_it, end_it)
-                    # 评论的「文字范围高度居中」：与 PDF→源码块级落点同一路径，
-                    # 滚动锚点取整段评论区间的垂直中心，而非区间起点——
-                    # 长段评论的后半截否则会落到折叠线以下。走 mark 对齐路径
-                    # （同 scroll_cursor_to_center）而非直接写 adjustment。
                     if hasattr(doc, 'scroll_range_to_center_by_mark'):
                         doc.scroll_range_to_center_by_mark(start_it, end_it)
                     elif hasattr(doc, 'scroll_range_to_center'):
@@ -691,33 +792,64 @@ class CollabCommentsView(Gtk.Box):
         if isinstance(root, Gtk.Window):
             root.present()
 
-    def _resolve_thread(self, thread_id, resolved):
+    def _resolve_thread(self, thread_id, resolved, project_id=None):
         session = self._current_session()
-        return session.set_comment_resolved(thread_id, resolved) if session is not None else False
+        if session is None:
+            return False
+        if isinstance(thread_id, tuple):
+            project_id = thread_id[0] or project_id
+            thread_id = thread_id[1]
+        return call_with_pid_kw(
+            session.set_comment_resolved, thread_id, resolved, pid=project_id)
 
-    def _reply_thread(self, thread_id, text):
+    def _reply_thread(self, thread_id, text, project_id=None):
         session = self._current_session()
-        return session.reply_comment(thread_id, text) if session is not None else False
+        if session is None:
+            return False
+        if isinstance(thread_id, tuple):
+            project_id = thread_id[0] or project_id
+            thread_id = thread_id[1]
+        return call_with_pid_kw(
+            session.reply_comment, thread_id, text, pid=project_id)
 
-    def _edit_message(self, thread_id, message_id, text):
+    def _edit_message(self, thread_id, message_id, text, project_id=None):
         session = self._current_session()
-        return session.edit_comment_message(thread_id, message_id, text) if session is not None else False
+        if session is None:
+            return False
+        if isinstance(thread_id, tuple):
+            project_id = thread_id[0] or project_id
+            thread_id = thread_id[1]
+        return call_with_pid_kw(
+            session.edit_comment_message, thread_id, message_id, text, pid=project_id)
 
-    def _delete_message(self, thread_id, message_id):
+    def _delete_message(self, thread_id, message_id, project_id=None):
         session = self._current_session()
-        return session.delete_comment_message(thread_id, message_id) if session is not None else False
+        if session is None:
+            return False
+        if isinstance(thread_id, tuple):
+            project_id = thread_id[0] or project_id
+            thread_id = thread_id[1]
+        return call_with_pid_kw(
+            session.delete_comment_message, thread_id, message_id, pid=project_id)
 
     def start_comment_composer(self):
         session = self._current_session()
         if not session_usable(session):
             show_toast(self, _('Live collaboration is not active.'))
             return
-        anchor = session.get_active_selection_anchor()
+        eff_pid = self.effective_project_id()
+        pid = None if eff_pid in (None, 'all') else eff_pid
+        getter = getattr(session, 'get_active_selection_anchor', None)
+        anchor = call_with_supported_kwargs(getter, pid=pid) if callable(getter) else None
+        if anchor is None and pid is not None:
+            # 该项目下没有活动文档时尝试不过滤活动文档，再退回手动输入位置提示。
+            anchor = call_with_supported_kwargs(getter, pid=None) if callable(getter) else None
         if anchor is None:
             show_toast(self, _('Open a project file before adding a comment.'))
             return
         self._anchor = anchor
-        rel, a, b, line_1, quote, _doc = anchor
+        self._anchor_pid = self._pid_for_anchor(session, anchor, fallback_pid=pid)
+        rel, a, b, line_1, quote = anchor[:5]
         if a != b:
             loc_text = _('{path} (line {line}, selected text): {quote}').format(
                 path=rel, line=line_1, quote=_quote_preview(quote, limit=80))
@@ -732,6 +864,7 @@ class CollabCommentsView(Gtk.Box):
         self.composer_box.set_visible(False)
         self._sync_no_threads_visibility()
         self._anchor = None
+        self._anchor_pid = None
 
     def _on_composer_post(self, *_a):
         session = self._current_session()
@@ -743,10 +876,33 @@ class CollabCommentsView(Gtk.Box):
         if not text:
             show_toast(self, _('Write a comment first.'))
             return
-        rel, a, b, line_1, _quote, _doc = self._anchor
-        ok = session.create_comment(
+        rel, a, b, line_1 = self._anchor[:4]
+        anchor_pid = self._anchor_pid
+        if len(self._anchor) >= 7 and self._anchor[6]:
+            anchor_pid = self._anchor[6]
+        ok = call_with_pid_kw(
+            session.create_comment,
             rel, a if a < b else None, b if a < b else None, text,
-            line=line_1 if a == b else None)
+            line=line_1 if a == b else None, pid=anchor_pid)
         if ok:
             buf.set_text('', 0)
             self._hide_composer()
+
+    def _pid_for_anchor(self, session, anchor, fallback_pid=None):
+        if anchor and len(anchor) > 5 and anchor[5] is not None:
+            doc = anchor[5]
+            if hasattr(doc, 'get_filename'):
+                try:
+                    filename = doc.get_filename()
+                except Exception:
+                    filename = None
+                pid = project_id_for_filename(session, filename)
+                if pid:
+                    return pid
+        return fallback_pid or getattr(session, 'project_id', None)
+
+    def _on_project_filter_changed(self, eff_pid):
+        if self._anchor is not None:
+            # 切换过滤项目后原编辑器锚点可能属于另一个项目，收起避免误发到别的项目。
+            self._hide_composer()
+        self.refresh()

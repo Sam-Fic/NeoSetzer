@@ -57,7 +57,7 @@ class AnnotationSender(object):
 
     # ---- 公开入口 ----
 
-    def send_annotations(self, entries, on_sent=None):
+    def send_annotations(self, entries, on_sent=None, all_done=None):
         '''批量发送批注。entries: [(document, annotation_dict), ...]。
 
         不同工作目录（或不同文档语言）的批注拆成独立批次依次发送，
@@ -65,7 +65,9 @@ class AnnotationSender(object):
         后才派发下一批，取消/失败则剩余批注保持待发送。
 
         on_sent: 首批发送成功后的终端落点回调。顶栏按钮要「侧栏没开就弹
-        独立窗口」，与侧栏 Send All 的强开侧栏不同；省略时保持默认落点。'''
+        独立窗口」，与侧栏 Send All 的强开侧栏不同；省略时保持默认落点。
+        all_done: 可选，全部批次成功投递并完成标记后的回调（用于跨项目
+        同步已发送状态；部分批次失败/取消则不触发）。'''
         if not entries:
             self._toast(_('No annotations to send'))
             return
@@ -100,24 +102,26 @@ class AnnotationSender(object):
         if not batches:
             self._toast(_('No annotations to send'))
             return
-        self._dispatch_batches(batches, 0, on_sent)
+        self._dispatch_batches(batches, 0, on_sent, all_done=all_done)
 
-    def _dispatch_batches(self, batches, index, on_sent):
-        '''发送第 index 批；成功后在空闲回调里接续下一批。'''
+    def _dispatch_batches(self, batches, index, on_sent, all_done=None):
+        '''发送第 index 批；成功后在空闲回调里接续下一批，末批成功调用 all_done。'''
         if index >= len(batches):
             return
         batch = batches[index]
         on_complete = None
         if index + 1 < len(batches):
             def on_complete():
-                GLib.idle_add(self._next_batch_idle, batches, index + 1, on_sent)
+                GLib.idle_add(self._next_batch_idle, batches, index + 1, on_sent, all_done)
+        elif all_done is not None:
+            on_complete = all_done
         self._send_data(
             batch['data'], batch['document'], batch['entries'],
             on_sent=on_sent if index == 0 else None,
             on_complete=on_complete)
 
-    def _next_batch_idle(self, batches, index, on_sent):
-        self._dispatch_batches(batches, index, on_sent)
+    def _next_batch_idle(self, batches, index, on_sent, all_done=None):
+        self._dispatch_batches(batches, index, on_sent, all_done=all_done)
         return False
 
     def send_selection(self, document, preset, comment='', images=None):

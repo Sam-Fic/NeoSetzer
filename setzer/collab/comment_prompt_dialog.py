@@ -17,8 +17,10 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, GLib, Gtk
 
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.collab.discuss_merge import accepts_keyword
 from setzer.collab.comment_prompts import (
-    DEFAULT_PROMPT_TEMPLATE, render_comment_prompt, sort_comment_threads)
+    DEFAULT_PROMPT_TEMPLATE, project_label_for_pair, render_comment_prompt,
+    sort_comment_threads, threads_span_projects)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import toast
 from setzer.helpers.text_input_card import create_text_input_card
@@ -28,6 +30,13 @@ def _(s):
     import builtins
     fn = getattr(builtins, '_', None)
     return s if fn is None else fn(s)
+
+
+def _call_optional_project(func, *args, project_id=None, **kwargs):
+    '''调用预设/聊天 API；旧桩不支持 project_id 关键字时自动省略（不重试已执行函数）。'''
+    if project_id and accepts_keyword(func, 'project_id'):
+        return func(*args, project_id=project_id, **kwargs)
+    return func(*args, **kwargs)
 
 
 class CommentPromptDialog(DialogView):
@@ -42,7 +51,10 @@ class CommentPromptDialog(DialogView):
 
         self._session = session
         self._threads = sort_comment_threads(threads)
-        self._project = getattr(session, 'project_id', '') or ''
+        self._project = self._resolve_target_pid()
+        self._preset_project_id = self._initial_preset_project_id() or self._project
+        self._preset_project_ids = []
+        self._syncing_preset_project = False
         self._presets = []
         self._current_preset_id = ''
         self._pending_select_name = None
@@ -79,6 +91,11 @@ class CommentPromptDialog(DialogView):
         self.preset_row.set_subtitle(_('Shared with everyone in this project'))
         self.preset_row.connect('notify::selected', self._on_preset_row_selected)
         self.preset_list.append(self.preset_row)
+        self.preset_project_row = Adw.ComboRow(
+            title=_('Project'), subtitle=_('Shared project whose prompt presets are used'))
+        self.preset_project_row.connect('notify::selected', self._on_preset_project_row_selected)
+        self.preset_project_row.set_visible(False)
+        self.preset_list.append(self.preset_project_row)
         self.name_row = Adw.EntryRow(title=_('New Preset Name'))
         self.name_row.connect('notify::text', self._on_name_changed)
         self.preset_list.append(self.name_row)
@@ -204,13 +221,88 @@ class CommentPromptDialog(DialogView):
                 return preset
         return None
 
+    def _shared_pairs(self):
+        primary_id = str(getattr(self._session, 'project_id', '') or '') or 'project'
+        pairs = [(primary_id, getattr(self._session, 'root_dir', '') or '')]
+        for item in (getattr(self._session, 'shared_projects', None) or []):
+            if isinstance(item, (tuple, list)) and len(item) >= 2 and item[0]:
+                pid = str(item[0])
+                if all(pid != p[0] for p in pairs):
+                    pairs.append((pid, str(item[1] or '')))
+        return pairs
+
+    def _initial_preset_project_id(self):
+        pids = {t.get('_project_id') for t in (self._threads or [])
+                if isinstance(t, dict) and t.get('_project_id')}
+        if len(pids) == 1:
+            return next(iter(pids))
+        return getattr(self._session, 'project_id', '') or ''
+
+    def _label_map(self):
+        return {pid: project_label_for_pair(pid, path) for pid, path in self._shared_pairs()}
+
+    def _render_prompt(self):
+        project_arg = self._project
+        single_pid = None
+        if not threads_span_projects(self._threads):
+            pids = {t.get('_project_id') for t in self._threads
+                    if isinstance(t, dict) and t.get('_project_id')}
+            single_pid = next(iter(pids), None) or self._preset_project_id
+        if single_pid:
+            for pid_c, path_c in self._shared_pairs():
+                if pid_c == single_pid:
+                    from setzer.workspace.sidebar.collab_page.panel_helpers import project_label
+                    project_arg = project_label(pid_c, path_c)
+                    break
+        return render_comment_prompt(
+            self._buffer_text(), project_arg, self._threads,
+            project_labels=self._label_map())
+
+    def _sync_preset_project_row(self):
+        pairs = self._shared_pairs()
+        ids = [pid for pid, _path in pairs]
+        labels = [project_label_for_pair(pid, path) for pid, path in pairs]
+        if self._preset_project_id not in ids:
+            self._preset_project_id = ids[0] if ids else None
+        self._preset_project_ids = ids
+        self._syncing_preset_project = True
+        try:
+            # 仅标签真的变化时才重建 model，避免在 notify::selected 里重建弹层列表（gtk-pitfalls 2.6）。
+            if getattr(self, '_preset_project_labels', None) != labels:
+                self.preset_project_row.set_model(Gtk.StringList.new(labels))
+                self._preset_project_labels = list(labels)
+            if self._preset_project_id in ids:
+                self.preset_project_row.set_selected(ids.index(self._preset_project_id))
+        finally:
+            self._syncing_preset_project = False
+        self.preset_project_row.set_visible(len(pairs) > 1)
+
+    def _on_preset_project_row_selected(self, *_args):
+        if getattr(self, '_syncing_preset_project', False):
+            return
+        index = self.preset_project_row.get_selected()
+        if not (0 <= index < len(self._preset_project_ids)):
+            return
+        pid = self._preset_project_ids[index]
+        if pid == self._preset_project_id:
+            return
+        self._preset_project_id = pid
+        self._current_preset_id = ''
+        self._last_preset_template = None
+        self._load_template(DEFAULT_PROMPT_TEMPLATE)
+        self._refresh_presets()
+
     def _refresh_presets(self):
+        self._sync_preset_project_row()
         session_presets = list(getattr(self._session, 'comment_prompt_presets', []) or [])
+        primary_pid = getattr(self._session, 'project_id', '') or ''
+        target_pid = self._preset_project_id or primary_pid
         self._presets = [
             preset for preset in session_presets
             if isinstance(preset, dict) and preset.get('id')
             and str(preset.get('name') or '').strip()
-            and str(preset.get('template') or '').strip()]
+            and str(preset.get('template') or '').strip()
+            and (not target_pid or (preset.get('_project_id') or primary_pid) == target_pid)]
         self._presets.sort(key=lambda item: str(item.get('name') or '').casefold())
         old_id = self._current_preset_id
         names = [_('Default')] + [str(preset.get('name') or '') for preset in self._presets]
@@ -288,8 +380,7 @@ class CommentPromptDialog(DialogView):
         self._update_action_states()
 
     def _update_preview(self):
-        prompt = render_comment_prompt(self._buffer_text(), self._project, self._threads)
-        self.preview_buffer.set_text(prompt)
+        self.preview_buffer.set_text(self._render_prompt())
 
     def _update_action_states(self):
         template = self._buffer_text().strip()
@@ -337,8 +428,10 @@ class CommentPromptDialog(DialogView):
             return
         preset = self._current_preset()
         if preset is not None:
-            self._session.update_prompt_preset(
+            _call_optional_project(
+                self._session.update_prompt_preset,
                 str(preset.get('id') or ''), template=template,
+                project_id=self._preset_project_id,
                 on_success=lambda: toast.show(_('Preset updated'), timeout=3))
             return
         name = self.name_row.get_text().strip()
@@ -346,8 +439,10 @@ class CommentPromptDialog(DialogView):
             toast.show(_('Name the preset first.'), timeout=3)
             return
         self._pending_select_name = name
-        created = self._session.create_prompt_preset(
+        created = _call_optional_project(
+            self._session.create_prompt_preset,
             name, template,
+            project_id=self._preset_project_id,
             on_success=lambda: toast.show(_('Preset saved'), timeout=3),
             on_error=self._clear_pending_select)
         if not created:
@@ -375,14 +470,16 @@ class CommentPromptDialog(DialogView):
             def deleted():
                 toast.show(_('Preset deleted'), timeout=3)
 
-            if not self._session.delete_prompt_preset(
-                    str(preset.get('id') or ''), on_success=deleted):
+            if not _call_optional_project(
+                    self._session.delete_prompt_preset,
+                    str(preset.get('id') or ''), project_id=self._preset_project_id,
+                    on_success=deleted):
                 self._pending_reset_default = False
 
         alert.choose(self, None, on_response)
 
     def _on_copy_clicked(self, *_args):
-        prompt = render_comment_prompt(self._buffer_text(), self._project, self._threads)
+        prompt = self._render_prompt()
         display = Gdk.Display.get_default()
         if display is not None:
             display.get_clipboard().set(prompt)
@@ -395,9 +492,12 @@ class CommentPromptDialog(DialogView):
         return False
 
     def _on_chat_clicked(self, *_args):
-        prompt = render_comment_prompt(self._buffer_text(), self._project, self._threads)
+        prompt = self._render_prompt()
         text = ('@agent\n' + prompt)[:20000]
-        if self._session.send_chat_message(text):
+        from setzer.workspace.sidebar.collab_page.panel_helpers import call_with_pid_kw
+        target_pid = self._preset_project_id or self._project or getattr(self._session, 'project_id', None)
+        if call_with_pid_kw(
+                self._session.send_chat_message, text, mentions=['agent'], pid=target_pid):
             toast.show(_('Sent to chat'), timeout=3)
             self.close()
 
@@ -449,3 +549,15 @@ class CommentPromptDialog(DialogView):
                 workspace.pop_out_agent_terminal()
         except Exception:
             pass
+
+    def _resolve_target_pid(self):
+        from setzer.workspace.sidebar.collab_page.panel_helpers import thread_project_id
+        pids = []
+        for t in self._threads or []:
+            pid = thread_project_id(self._session, t)
+            if pid and pid not in pids:
+                pids.append(pid)
+        primary = getattr(self._session, 'project_id', '') or ''
+        if len(pids) == 1:
+            return pids[0]
+        return primary

@@ -5,6 +5,7 @@
 
 """Collaboration 侧栏各子面板共享的小工具（HTTP、项目列表、文件保存与弹窗）。"""
 
+import inspect
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ from gi.repository import Adw, Gio, Gdk, GLib, Gtk
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
+from setzer.collab.discuss_merge import accepts_keyword
 from setzer.collab.server import api_request
 from setzer.helpers import a11y, toast
 
@@ -38,8 +40,11 @@ def shared_project_pairs(session):
     if session is None:
         return []
     pairs = []
-    primary_id = str(getattr(session, 'project_id', '') or '') or 'project'
-    pairs.append((primary_id, getattr(session, 'root_dir', '') or ''))
+    raw_pid = str(getattr(session, 'project_id', '') or '')
+    root_dir = getattr(session, 'root_dir', '') or ''
+    if raw_pid or root_dir:
+        primary_id = raw_pid or 'project'
+        pairs.append((primary_id, root_dir))
     for item in (getattr(session, 'shared_projects', None) or []):
         if isinstance(item, (tuple, list)) and len(item) >= 2 and item[0]:
             pid = str(item[0])
@@ -52,6 +57,396 @@ def project_label(pid, path):
     import os
     base = os.path.basename((path or '').rstrip(os.sep)) if path else pid
     return base if base == pid else '{} ({})'.format(pid, base)
+
+
+def project_id_for_filename(session, filename):
+    """Return the shared project id containing ``filename``, or ``None``."""
+    if session is None or not filename:
+        return None
+    getter = getattr(session, 'get_project_id_for_filename', None)
+    if callable(getter):
+        try:
+            pid = getter(filename)
+        except Exception:
+            pid = None
+        if pid:
+            return str(pid)
+    real = os.path.realpath(filename)
+    for pid, path in shared_project_pairs(session):
+        if not path:
+            continue
+        root = os.path.realpath(os.path.expanduser(path))
+        if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
+            return pid
+    return None
+
+
+def extract_mentions(text, candidates):
+    """与服务端 ``findMentions`` 同规则提取 ``@name``（最长优先、词尾非标识符字符）。
+
+    返回值不含广播词 ``all`` / ``everyone``（服务端只从正文识别广播提及，
+    不通过显式 ``mentions`` 合并广播）。避免 ``@agentic`` 误带 ``agent``。
+    """
+    lower = str(text or '').lower()
+    found = []
+    taken = set()
+    names = set()
+    for item in candidates or []:
+        name = str(item or '').strip().lower()
+        if name and name not in ('all', 'everyone'):
+            names.add(name)
+    for name in sorted(names, key=lambda n: -len(n)):
+        token = '@' + name
+        start = lower.find(token)
+        while start >= 0:
+            end = start + len(token)
+            if start not in taken and (end >= len(lower) or not (lower[end].isalnum() or lower[end] == '_')):
+                if name not in found:
+                    found.append(name)
+                taken.add(start)
+                break
+            start = lower.find(token, start + 1)
+    return found
+
+
+def call_with_supported_kwargs(func, /, *args, **kwargs):
+    """调用 ``func`` 时只传入其签名支持的 kwargs（兼容测试中无新参数的 mock）。"""
+    if not kwargs:
+        return func(*args)
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return func(*args, **kwargs)
+    params = sig.parameters.values()
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return func(*args, **kwargs)
+    allowed = {p.name for p in params
+               if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)}
+    filtered = {k: v for k, v in kwargs.items() if k in allowed}
+    return func(*args, **filtered)
+
+
+def thread_project_id(session, thread):
+    """返回评论线程所属共享项目 id（兼容无 ``projectId`` 字段的旧快照与 mock）。"""
+    if not isinstance(thread, dict):
+        return getattr(session, 'project_id', None)
+    pid = thread.get('_project_id') or thread.get('projectId')
+    if pid:
+        return str(pid)
+    tmap = getattr(session, '_thread_pid_map', None)
+    tid = thread.get('id')
+    if isinstance(tmap, dict) and tid and tmap.get(tid):
+        return str(tmap[tid])
+    for msg in thread.get('messages') or []:
+        if isinstance(msg, dict) and msg.get('projectId'):
+            return str(msg['projectId'])
+    return getattr(session, 'project_id', None)
+
+
+def message_project_id(session, message):
+    """返回聊天消息所属共享项目 id（主项目消息可能不带 ``projectId``，查 ``_msg_pid_map``）。"""
+    if not isinstance(message, dict):
+        return getattr(session, 'project_id', None)
+    pid = message.get('_project_id') or message.get('projectId')
+    if pid:
+        return str(pid)
+    mmap = getattr(session, '_msg_pid_map', None)
+    mid = message.get('id')
+    if isinstance(mmap, dict) and mid and mmap.get(mid):
+        return str(mmap[mid])
+    return getattr(session, 'project_id', None)
+
+
+def threads_for_project(session, pid=None):
+    """按项目取评论线程；``pid=None`` 或 ``'all'`` 时返回合并列表。"""
+    if session is None:
+        return []
+    if pid is None or pid == 'all':
+        return list(getattr(session, 'comment_threads', None) or [])
+    getter = getattr(session, 'get_threads_for_project', None)
+    if callable(getter) and isinstance(pid, str):
+        try:
+            return list(getter(pid) or [])
+        except Exception:
+            pass
+    primary = getattr(session, 'project_id', None)
+    out = []
+    for t in (getattr(session, 'comment_threads', None) or []):
+        explicit = t.get('_project_id') or t.get('projectId')
+        mapped = thread_project_id(session, t)
+        if explicit:
+            if str(explicit) == str(pid):
+                out.append(t)
+        elif mapped and str(mapped) != str(pid):
+            continue
+        elif str(pid) in (str(primary), 'project') or not primary:
+            out.append(t)
+    return out
+
+
+def chat_for_project(session, pid=None):
+    """按项目取聊天消息；``pid=None`` 或 ``'all'`` 时返回合并列表。"""
+    if session is None:
+        return []
+    if pid is None or pid == 'all':
+        return list(getattr(session, 'chat_messages', None) or [])
+    getter = getattr(session, 'get_chat_for_project', None)
+    if callable(getter) and isinstance(pid, str):
+        try:
+            return list(getter(pid) or [])
+        except Exception:
+            pass
+    primary = getattr(session, 'project_id', None)
+    out = []
+    for m in (getattr(session, 'chat_messages', None) or []):
+        explicit = m.get('_project_id') or m.get('projectId')
+        mapped = message_project_id(session, m)
+        if explicit:
+            if str(explicit) == str(pid):
+                out.append(m)
+        elif mapped and str(mapped) != str(pid):
+            continue
+        elif str(pid) in (str(primary), 'project') or not primary:
+            out.append(m)
+    return out
+
+
+def mark_chat_read_for(session, pid=None):
+    getter = getattr(session, 'mark_chat_read', None)
+    if callable(getter):
+        target = None if pid in (None, 'all') else pid
+        # mark_chat_read 支持 pid / project_id 参数
+        import inspect
+        try:
+            params = inspect.signature(getter).parameters
+            has_varkw = any(pp.kind == inspect.Parameter.VAR_KEYWORD for pp in params.values())
+        except Exception:
+            params, has_varkw = {}, True
+        if target is not None:
+            if 'pid' in params or has_varkw:
+                getter(pid=target)
+            elif 'project_id' in params:
+                getter(project_id=target)
+            else:
+                getter()
+        else:
+            getter()
+
+
+def send_chat_for(session, text, ref=None, mentions=None, pid=None, reply_to=None):
+    sender = getattr(session, 'send_chat_message', None)
+    if not callable(sender):
+        return False
+    return call_with_supported_kwargs(
+        sender, text, ref=ref, mentions=mentions,
+        pid=None if pid in (None, 'all') else pid,
+        reply_to=reply_to)
+
+
+class ProjectFilterMixin(object):
+    """共享项目下拉过滤 mixin：默认跟随当前活动文档所属共享项目，也可选某个项目或 All projects。"""
+
+    def _pf_state(self):
+        if not hasattr(self, '_selected_pid'):
+            ws = getattr(self, 'workspace', None)
+            is_chat = type(self).__name__ == 'CollabChatView'
+            self._selected_pid = None if (is_chat or callable(getattr(ws, 'connect', None))) else 'all' 
+            self._project_ids = []
+            self._project_syncing = False
+            self._pf_last_active_pid = None
+            self._pf_last_eff_pid = None
+            self._project_labels = None
+            self._project_row = None
+            self.project_dropdown = None
+        return self._selected_pid
+
+    def _pf_session(self):
+        return (getattr(self, 'session', None)
+                or getattr(self, '_session', None))
+
+    def _active_document_project_id(self):
+        self._pf_state()
+        session = self._pf_session()
+        pairs = shared_project_pairs(session)
+        ids = {p for p, _path in pairs}
+        workspace = getattr(self, 'workspace', None)
+        getter = getattr(workspace, 'get_active_document', None)
+        document = None
+        if callable(getter):
+            try:
+                document = getter()
+            except Exception:
+                document = None
+        if document is None:
+            document = getattr(workspace, 'active_document', None)
+        filename = None
+        if document is not None and hasattr(document, 'get_filename'):
+            try:
+                filename = document.get_filename()
+            except Exception:
+                filename = None
+        pid = project_id_for_filename(session, filename)
+        return pid if pid in ids else None
+
+    def effective_project_id(self):
+        self._pf_state()
+        session = self._pf_session()
+        ids = [p for p, _path in shared_project_pairs(session)]
+        sel = self._selected_pid
+        if sel == 'all' and len(ids) > 1:
+            return 'all'
+        if sel in ids:
+            return sel
+        active_pid = self._active_document_project_id()
+        if active_pid:
+            return active_pid
+        primary = getattr(session, 'project_id', None)
+        if primary and str(primary) in ids:
+            return str(primary)
+        return ids[0] if ids else None
+
+    def viewed_project_id(self):
+        return self.effective_project_id()
+
+    def selected_project_id(self):
+        return self._pf_state()
+
+    def select_project_filter(self, pid_or_all):
+        """编程式切换项目过滤（例如评论跳转或 Chat 跨项目引用点击）。"""
+        self._pf_state()
+        if pid_or_all in (None, 'all'):
+            self._selected_pid = pid_or_all
+        else:
+            self._selected_pid = str(pid_or_all)
+        self._sync_project_dropdown()
+        hook = getattr(self, '_on_project_filter_changed', None)
+        if callable(hook):
+            hook(self.effective_project_id())
+        return self.effective_project_id()
+
+    def get_project_filter(self):
+        """返回当前项目过滤值（``'all'`` 或具体 pid；Chat 跟随模式下返回跟随到的 pid）。"""
+        self._pf_state()
+        if self._selected_pid == 'all':
+            return 'all'
+        if self._selected_pid:
+            return self._selected_pid
+        return self.effective_project_id()
+
+    def get_selected_project_id(self):
+        return self.effective_project_id()
+
+    def set_project_filter(self, project_id):
+        """设置共享项目过滤；``None`` 恢复跟随活动文档。"""
+        self._pf_state()
+        if project_id in (None, ''):
+            self._selected_pid = None
+        else:
+            self._selected_pid = str(project_id)
+        self._sync_project_dropdown()
+        hook = getattr(self, '_on_project_filter_changed', None)
+        if callable(hook):
+            hook(self.effective_project_id())
+        else:
+            refresh = getattr(self, 'refresh', None)
+            if callable(refresh):
+                refresh()
+
+    def _project_root_for(self, pid):
+        session = self._pf_session()
+        for p, path in shared_project_pairs(session):
+            if p == pid:
+                return path
+        getter = getattr(session, 'get_root_for_project', None)
+        if callable(getter):
+            try:
+                return getter(pid)
+            except Exception:
+                pass
+        return getattr(session, 'root_dir', None)
+
+    def _build_project_filter_row(self, show_label=False):
+        self._pf_state()
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                      spacing=UIZoomManager.scale_px(6))
+        row.set_margin_start(UIZoomManager.scale_px(10))
+        row.set_margin_end(UIZoomManager.scale_px(10))
+        row.add_css_class('collab-project-filter-row')
+        if show_label:
+            label = Gtk.Label(label=_('Project'))
+            row.append(label)
+        dropdown = Gtk.DropDown()
+        dropdown.set_hexpand(True)
+        dropdown.set_valign(Gtk.Align.CENTER)
+        dropdown.set_tooltip_text(_('Filter by shared project'))
+        a11y.label_widget(dropdown, _('Filter by shared project'))
+        dropdown.connect('notify::selected', self._on_project_filter_selected)
+        row.append(dropdown)
+        self._project_row = row
+        self.project_dropdown = dropdown
+        row.set_visible(False)
+        return row
+
+    def _sync_project_dropdown(self):
+        self._pf_state()
+        session = self._pf_session()
+        pairs = shared_project_pairs(session)
+        ids = [p for p, _path in pairs]
+        self._project_ids = ids
+
+        active_pid = self._active_document_project_id()
+        prev_active = self._pf_last_active_pid
+        self._pf_last_active_pid = active_pid
+        is_chat = type(self).__name__ == 'CollabChatView'
+        ws_obj = getattr(self, 'workspace', None)
+        can_follow = is_chat or callable(getattr(ws_obj, 'connect', None))
+        if (can_follow and active_pid is not None and active_pid != prev_active
+                and self._selected_pid not in (None, active_pid)):
+            # 活动文档切到另一个共享项目时重新跟随文档。
+            self._selected_pid = None
+
+        eff = self.effective_project_id()
+        if self.project_dropdown is not None:
+            labels = [_('All projects')] + [project_label(pid, path) for pid, path in pairs]
+            self._project_syncing = True
+            try:
+                if labels != self._project_labels:
+                    self._project_labels = labels
+                    self.project_dropdown.set_model(Gtk.StringList.new(labels))
+                if eff == 'all' and len(ids) > 1:
+                    selected = 0
+                elif eff in ids:
+                    selected = ids.index(eff) + 1
+                else:
+                    selected = 1 if ids else 0
+                self.project_dropdown.set_selected(selected)
+                visible = len(ids) > 1
+                self.project_dropdown.set_visible(visible)
+            finally:
+                self._project_syncing = False
+        if self._project_row is not None:
+            self._project_row.set_visible(len(ids) > 1)
+
+        after_eff = self.effective_project_id()
+        changed = (after_eff != getattr(self, '_pf_last_eff_pid', None))
+        self._pf_last_eff_pid = after_eff
+        return after_eff, changed
+
+    def _on_project_filter_selected(self, *_args):
+        self._pf_state()
+        if self._project_syncing or self.project_dropdown is None:
+            return
+        idx = self.project_dropdown.get_selected()
+        ids = self._project_ids
+        if idx <= 0:
+            self._selected_pid = 'all' if len(ids) > 1 else None
+        elif idx - 1 < len(ids):
+            self._selected_pid = ids[idx - 1]
+        eff = self.effective_project_id()
+        self._pf_last_eff_pid = eff
+        hook = getattr(self, '_on_project_filter_changed', None)
+        if callable(hook):
+            hook(eff)
 
 
 def session_usable(session):
@@ -158,6 +553,30 @@ def show_toast(widget, message, timeout=None):
         main_window.toast_overlay.add_toast(adw_toast)
     else:
         toast.show(str(message), timeout=4 if timeout is None else timeout)
+
+
+def confirm_recall_chat(widget, message_text, on_confirm):
+    """撤回聊天消息前的确认框（与评论删除同档打断）。
+
+    撤回是「对所有参与方立即生效」且不可撤销的动作，属于 UI 规范第 7 章
+    「不可逆 / 有后果」那一档：必须先确认再执行。默认响应是 Cancel，
+    避免误触即刻生效。
+    """
+    preview = ' '.join((message_text or '').split())
+    if len(preview) > 120:
+        preview = preview[:120] + '…'
+    body = _('This message will be removed from the chat for everyone. This cannot be undone.')
+    if preview:
+        body = '{0} — “{1}”'.format(body, preview)
+    alert = Adw.AlertDialog(heading=_('Recall Message'), body=body)
+    alert.add_response('cancel', _('Cancel'))
+    alert.add_response('recall', _('Recall'))
+    alert.set_response_appearance('recall', Adw.ResponseAppearance.DESTRUCTIVE)
+    alert.set_default_response('cancel')
+    alert.set_close_response('cancel')
+    alert.connect('response', lambda _d, response: on_confirm() if response == 'recall' else None)
+    root = widget.get_root() if widget is not None else None
+    alert.present(root if isinstance(root, Gtk.Window) else None)
 
 
 def make_icon_button(icon_name, tooltip, suggested=False):
@@ -452,55 +871,6 @@ def make_scrolled_box(spacing=6, margin_top=0):
     outer.set_margin_bottom(UIZoomManager.scale_px(12))  # --setzer-spacing-md
     scroller.set_child(outer)
     return scroller, outer
-
-
-def present_text_dialog(parent, title, text, editable=False, on_save=None, save_label=None):
-    """通用文本查看/编辑小对话框（用于编辑评论、远端 URL 或查看文本）。"""
-    from setzer.helpers.text_input_card import create_text_input_card
-    from setzer.dialogs.helpers.dialog_viewgtk import DialogView
-
-    dialog = DialogView(parent)
-    dialog.set_content_width(UIZoomManager.scale_px(480))
-    dialog.set_content_height(UIZoomManager.scale_px(360))
-    dialog.headerbar.set_title_widget(Adw.WindowTitle(title=title))
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
-    box.set_margin_top(UIZoomManager.scale_px(12))
-    box.set_margin_bottom(UIZoomManager.scale_px(12))
-    box.set_margin_start(UIZoomManager.scale_px(12))
-    box.set_margin_end(UIZoomManager.scale_px(12))
-    view = Gtk.TextView()
-    view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-    view.set_editable(editable)
-    view.get_buffer().set_text(text or '')
-    box.append(create_text_input_card(view, min_height=120, max_height=260, text_margin=10))
-    if editable and callable(on_save):
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        row.append(spacer)
-        cancel = Gtk.Button(label=_('Cancel'))
-        cancel.connect('clicked', lambda *_a: dialog.close())
-        row.append(cancel)
-        save = Gtk.Button(label=save_label or _('Save'))
-        save.add_css_class('suggested-action')
-
-        def do_save(*_a):
-            buf = view.get_buffer()
-            value = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True)
-            if on_save(value):
-                dialog.close()
-
-        save.connect('clicked', do_save)
-        row.append(save)
-        box.append(row)
-    else:
-        close = Gtk.Button(label=_('Close'))
-        close.set_halign(Gtk.Align.END)
-        close.connect('clicked', lambda *_a: dialog.close())
-        box.append(close)
-    dialog.topbox.append(box)
-    dialog.present(parent)
-    return dialog
 
 
 def read_blob_text(session, blob_hash, pid=None, cache=None):
@@ -806,3 +1176,274 @@ def download_endpoint_bytes(session, path, method='GET', body=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=60) as resp:
         return resp.read()
+
+
+# ------------------------------------------------------------------ 多共享项目共用工具
+
+
+def call_with_project_id(func, *args, project_id=None, **kwargs):
+    """调用 session 写方法并传 ``project_id``（兼容尚未支持该参数的旧桩/包装）。"""
+    if not project_id or not accepts_keyword(func, 'project_id'):
+        return func(*args, **kwargs)
+    return func(*args, project_id=project_id, **kwargs)
+
+
+def item_project_id(session, item, default_pid=None):
+    """取评论线程/消息/预设所属的 project_id（无标记时回退主项目）。"""
+    pid = (item or {}).get('_project_id')
+    if pid:
+        return pid
+    if default_pid is not None:
+        return default_pid
+    return getattr(session, 'project_id', None) if session is not None else None
+
+
+def item_widget_key(session, item_id, pid=None):
+    """跨项目列表项键 ``(pid, item_id)``（pid 缺省取 session 主项目）。"""
+    if pid is None and session is not None:
+        pid = getattr(session, 'project_id', None)
+    return (pid, item_id)
+
+
+def key_project_id(key, default_pid=None):
+    if isinstance(key, tuple) and len(key) == 2:
+        return key[0]
+    return default_pid
+
+
+def key_item_id(key):
+    if isinstance(key, tuple) and len(key) == 2:
+        return key[1]
+    return key
+
+
+def unpack_selection_anchor(session, anchor):
+    """把 6 或 7 元组的选区锚点统一解为 ``(rel, a, b, line_1, quote, doc, pid)``。"""
+    if not anchor or len(anchor) < 6:
+        return None
+    rel, a, b, line_1, quote, doc = anchor[:6]
+    pid = anchor[6] if len(anchor) >= 7 else None
+    if not pid and doc is not None and hasattr(doc, 'get_filename'):
+        try:
+            pid = project_id_for_filename(session, doc.get_filename())
+        except Exception:
+            pid = None
+    if not pid and session is not None:
+        pid = getattr(session, 'project_id', None)
+    return (rel, a, b, line_1, quote, doc, pid)
+
+
+def project_root_for_id(session, project_id=None):
+    """解析指定共享项目的根目录（``project_id`` 为空时回主项目根目录）。"""
+    if session is None:
+        return None
+    if not project_id or project_id == getattr(session, 'project_id', None):
+        return getattr(session, 'root_dir', None)
+    getter = getattr(session, 'get_project_root', None)
+    if callable(getter):
+        try:
+            root = getter(project_id)
+            if root:
+                return root
+        except Exception:
+            pass
+    for pid, path in shared_project_pairs(session):
+        if pid == project_id and path:
+            return path
+    return None
+
+
+def project_label_for_id(session, pid):
+    for candidate, path in shared_project_pairs(session):
+        if candidate == pid:
+            return project_label(candidate, path)
+    return project_label(str(pid or ''), '')
+
+
+def active_document_project_id(session, workspace):
+    """活动文档所属共享项目 id（取不到回主项目 id）。"""
+    filename = None
+    if workspace is None and session is not None:
+        workspace = getattr(session, 'workspace', None)
+    try:
+        active = workspace.get_active_document() if workspace is not None else None
+        if active is not None and hasattr(active, 'get_filename'):
+            filename = active.get_filename()
+    except Exception:
+        filename = None
+    pid = project_id_for_filename(session, filename) if filename else None
+    if pid:
+        return pid
+    return getattr(session, 'project_id', None) if session is not None else None
+
+
+class SidebarProjectDropdown:
+    """Comments / Chat 子面板共用的项目下拉状态机（``Gtk.DropDown`` 薄封装）。
+
+    - ``allow_all=True``（Comments）：选项为 ``'all'``（All projects）+ 各共享项目；
+    - ``allow_all=False``（Chat）：只列具体共享项目，支持未手动选择时跟随 ``follow_pid``。
+    """
+
+    def __init__(self, allow_all=False, on_user_changed=None, tooltip=None):
+        self.allow_all = bool(allow_all)
+        self._on_user_changed = on_user_changed
+        self.dropdown = Gtk.DropDown()
+        if tooltip:
+            self.dropdown.set_tooltip_text(tooltip)
+            a11y.label_widget(self.dropdown, tooltip)
+        self._ids = []
+        self._labels = []
+        self._filter = 'all' if self.allow_all else None
+        self._manual = False
+        self._syncing = False
+        self.dropdown.connect('notify::selected', self._on_selected)
+
+    @property
+    def widget(self):
+        return self.dropdown
+
+    def get_filter(self):
+        return self._filter
+
+    def set_filter(self, project_id, manual=True, session=None):
+        if self.allow_all:
+            val = 'all' if project_id in (None, '', 'all') else project_id
+        elif project_id in (None, ''):
+            # None 对 Chat 表示恢复跟随活动文档。
+            self._manual = False
+            if session is not None:
+                follow = active_document_project_id(session, None)
+                self.sync(session, follow_pid=follow)
+                if self._filter not in self._ids:
+                    self._filter = follow or (self._ids[0] if self._ids else None)
+                    self._apply_selection()
+            return
+        else:
+            val = project_id
+        self._manual = bool(manual)
+        self._filter = val
+        self._apply_selection()
+
+    def _on_selected(self, *_a):
+        if self._syncing:
+            return
+        index = self.dropdown.get_selected()
+        if not (0 <= index < len(self._ids)):
+            return
+        val = self._ids[index]
+        changed = val != self._filter
+        self._manual = True
+        self._filter = val
+        if changed and callable(self._on_user_changed):
+            self._on_user_changed(val)
+
+    def _apply_selection(self):
+        try:
+            index = self._ids.index(self._filter)
+        except ValueError:
+            index = 0
+        self._syncing = True
+        try:
+            self.dropdown.set_selected(index)
+        finally:
+            self._syncing = False
+
+    def sync(self, session, follow_pid=None):
+        """按 session 共享项目刷新下拉项与可见性；返回项目过滤值是否被自动调整。"""
+        pairs = shared_project_pairs(session)
+        self.dropdown.set_visible(len(pairs) > 1)
+        ids = (['all'] if self.allow_all else []) + [pid for pid, _path in pairs]
+        labels = ([_('All projects')] if self.allow_all else []) + [
+            project_label(pid, path) for pid, path in pairs]
+        before = self._filter
+        if not ids:
+            self._filter = 'all' if self.allow_all else None
+        else:
+            if not self.allow_all and not self._manual and follow_pid in ids:
+                self._filter = follow_pid
+            elif self._filter not in ids:
+                if self.allow_all:
+                    self._filter = 'all'
+                elif follow_pid in ids:
+                    self._filter = follow_pid
+                else:
+                    self._filter = ids[0]
+            elif self._filter is None:
+                self._filter = follow_pid if follow_pid in ids else ids[0]
+        if self._labels != labels or self._ids != ids:
+            self._syncing = True
+            try:
+                self.dropdown.set_model(Gtk.StringList.new(labels))
+            finally:
+                self._syncing = False
+            self._ids = ids
+            self._labels = labels
+        self._apply_selection()
+        return self._filter != before
+
+
+def call_with_pid_kw(func, *args, pid=None, **kwargs):
+    """按被调函数签名传项目 id：支持 ``pid`` 的优先传 ``pid``，否则传 ``project_id``。
+
+    兼容真实 session（同时声明 ``pid`` 与 ``project_id``）与测试中只声明其一的 Fake/mock。
+    """
+    import inspect
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return func(*args, pid=pid, **kwargs)
+    params = sig.parameters
+    has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    if pid is not None and pid != 'all':
+        if 'pid' in params or has_var_kw:
+            kwargs['pid'] = pid
+        elif 'project_id' in params:
+            kwargs['project_id'] = pid
+    return func(*args, **kwargs)
+
+
+def effective_item_pid(session, item, default_pid=None):
+    if isinstance(item, dict):
+        pid = item.get('_project_id') or item.get('projectId')
+        if pid:
+            return pid
+    if default_pid is not None:
+        return default_pid
+    return getattr(session, 'project_id', None) if session is not None else None
+
+
+class ProjectItemDict(dict):
+    """以 ``(pid, item_id)`` 元组为真实键存储，同时支持用纯 ``item_id`` 查询。
+
+    ``keys()`` / 迭代 / ``set(view._cards)`` 返回元组键（跨项目同 id 不冲突）；
+    ``k in view._cards``、``view._cards[k]``、``view._cards.get(k)`` 传纯 id 时也能命中。
+    """
+
+    def __contains__(self, key):
+        if super().__contains__(key):
+            return True
+        if isinstance(key, tuple):
+            return False
+        for k in self.keys():
+            if isinstance(k, tuple) and len(k) == 2 and k[1] == key:
+                return True
+        return False
+
+    def _key_for_lookup(self, key):
+        if super().__contains__(key):
+            return key
+        target_id = key[1] if isinstance(key, tuple) and len(key) == 2 else key
+        for k in self.keys():
+            if isinstance(k, tuple) and len(k) == 2 and k[1] == target_id:
+                if not isinstance(key, tuple) or k[0] == key[0] or key[0] is None:
+                    return k
+        return key
+
+    def __getitem__(self, key):
+        return super().__getitem__(self._key_for_lookup(key))
+
+    def get(self, key, default=None):
+        return super().get(self._key_for_lookup(key), default)
+
+    def pop(self, key, *args):
+        return super().pop(self._key_for_lookup(key), *args)

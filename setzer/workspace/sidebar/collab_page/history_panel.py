@@ -29,7 +29,7 @@ from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
     api_call, base_url_of, build_action_menu, clear_box, copy_text, format_api_error, history_session_usable, make_icon_button,
-    make_list_scroller, make_menu_button, make_scrolled_box, project_label, read_blob_text,
+    make_list_scroller, make_menu_button, make_scrolled_box, project_id_for_filename, project_label, read_blob_text,
     run_async, session_usable, set_menu_action_handler, shared_project_pairs, show_toast)
 
 
@@ -52,10 +52,15 @@ class CollabHistoryView(Gtk.Box):
         self._busy = False
         self._serial = 0
         self._req_serial = 0
+        self._git_status_serial = 0
         self._entries = []
         self._labels = []
         self._items = []
         self._project_ids = []
+        self._active_project_id = None
+        self._loading_project_id = None
+        self._pending_refresh_id = None
+        self._git_loaded_project_id = None
         self._selected_item = None
         self._selected_file = None
         self._syncing_projects = False
@@ -99,8 +104,12 @@ class CollabHistoryView(Gtk.Box):
         self.history_stack.set_vexpand(True)
         history_page.append(self.history_stack)
 
-        # 列表页：新建标签 + 时间线
+        # 列表页：共享项目选择 + 新建标签 + 时间线
         list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        for setter in (self.project_dropdown.set_margin_start, self.project_dropdown.set_margin_end):
+            setter(UIZoomManager.scale_px(10))  # --setzer-spacing-edge
+        self.project_dropdown.set_margin_bottom(UIZoomManager.scale_px(6))
+        list_box.append(self.project_dropdown)
         label_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         # 顶距归零：与上方子视图切换器行的 6px 间距由 .sidebar-toolbar.subview-row
         # 的 6px 底距单独承担（§5.5），再叠加顶 margin 会变成 12px 空档。
@@ -247,11 +256,20 @@ class CollabHistoryView(Gtk.Box):
 
     def set_session(self, session):
         previous = self.session
-        if previous is not session and previous is not None:
-            previous.disconnect_listener(self._on_session_changed)
-        self.session = session
-        if session is not None:
-            session.connect_listener(self._on_session_changed)
+        if previous is not session:
+            if previous is not None:
+                previous.disconnect_listener(self._on_session_changed)
+            # 旧会话在途的请求会被 run_async 按 session 不一致丢弃（且不会复位
+            # _busy）；切换会话时主动清忙、作废序号并取消排队重试，否则新会话
+            # 的刷新会永远卡在 _busy 上。
+            self._req_serial += 1
+            self._loading_project_id = None
+            self._git_loaded_project_id = None
+            self._cancel_pending_refresh()
+            self.set_busy(False)
+            self.session = session
+            if session is not None:
+                session.connect_listener(self._on_session_changed)
         self._sync_projects()
         self._sync_inactive()
         if self._is_usable():
@@ -288,22 +306,65 @@ class CollabHistoryView(Gtk.Box):
             return self._project_ids[index]
         return self._project_ids[0] if self._project_ids else ''
 
+    def _active_document_project_id(self):
+        getter = getattr(self.workspace, 'get_active_document', None)
+        document = getter() if callable(getter) else None
+        filename = None
+        if document is not None and hasattr(document, 'get_filename'):
+            filename = document.get_filename()
+        pid = project_id_for_filename(self.session, filename)
+        if pid and pid in self._project_ids:
+            return pid
+        return None
+
     def _sync_projects(self):
+        before_pid = self._selected_project_id() if self._project_ids else ''
         shared = shared_project_pairs(self.session)
         ids = [pid for pid, _path in shared]
         changed = ids != self._project_ids
         self._project_ids = ids
         self.project_dropdown.set_visible(len(ids) > 1)
+
+        active_pid = self._active_document_project_id()
+        previous_active = self._active_project_id
+        self._active_project_id = active_pid
+        desired = None
+        if active_pid is not None and active_pid != previous_active:
+            # 活动文档切到另一个共享项目：历史/Git 跟随它。
+            desired = active_pid
+        elif before_pid in ids:
+            desired = before_pid
+        elif active_pid in ids:
+            desired = active_pid
+        elif ids:
+            desired = ids[0]
+
         if changed or len(ids) > 1:
             self._syncing_projects = True
             try:
-                prev = self._selected_project_id() if not changed else None
                 self.project_dropdown.set_model(Gtk.StringList.new([
                     project_label(pid, path) for pid, path in shared]))
-                if prev in ids:
-                    self.project_dropdown.set_selected(ids.index(prev))
+                if desired in ids:
+                    self.project_dropdown.set_selected(ids.index(desired))
             finally:
                 self._syncing_projects = False
+
+        after_pid = self._selected_project_id()
+        if before_pid != after_pid:
+            self._reset_history_for_project()
+
+    def _reset_history_for_project(self):
+        self._selected_item = None
+        self._selected_file = None
+        self._entries = []
+        self._labels = []
+        self._items = []
+        self._diff_cache = {}
+        clear_box(self.list)
+        self.list.set_visible(False)
+        if self.history_stack.get_visible_child_name() != 'timeline':
+            self.history_stack.set_visible_child_name('timeline')
+        self._show_status(_('Loading history…'))
 
     def _sync_inactive(self):
         usable = self._is_usable()
@@ -333,6 +394,7 @@ class CollabHistoryView(Gtk.Box):
 
     def _on_project_selected(self, *_a):
         if not self._syncing_projects:
+            self._reset_history_for_project()
             self.history_stack.set_visible_child_name('timeline')
             self.refresh(force=True)
 
@@ -371,9 +433,17 @@ class CollabHistoryView(Gtk.Box):
     # ------------------------------------------------------------------ History 拉取与列表
 
     def refresh(self, force=False):
-        if self._busy or not self._is_usable():
+        if self.session is not None:
+            self._sync_projects()
+        if not self._is_usable():
+            return
+        if self._busy:
+            # 切换文档时旧项目的请求可能还在路上：排队等它结束后按新项目重拉，
+            # 否则这次刷新被吞掉，侧栏会停在旧项目的快照上。
+            self._queue_refresh_retry()
             return
         pid = self._selected_project_id()
+        self._loading_project_id = pid
 
         def do():
             return api_call(self.session, 'GET', '/api/history', pid=pid, timeout=30)
@@ -383,7 +453,29 @@ class CollabHistoryView(Gtk.Box):
         run_async(self, do, self._apply_history)
         # 让 label_entry 顶栏位置能显示提示：状态栏位于 label_bar 下方。
 
+    def _queue_refresh_retry(self):
+        if self._pending_refresh_id is None:
+            self._pending_refresh_id = GLib.timeout_add(120, self._retry_refresh)
+
+    def _cancel_pending_refresh(self):
+        if self._pending_refresh_id is not None:
+            GLib.source_remove(self._pending_refresh_id)
+            self._pending_refresh_id = None
+
+    def _retry_refresh(self):
+        self._pending_refresh_id = None
+        if self._busy:
+            self._pending_refresh_id = GLib.timeout_add(120, self._retry_refresh)
+            return False
+        if self._is_usable():
+            self.refresh()
+        return False
+
     def _apply_history(self, data, error):
+        if (self._loading_project_id is not None
+                and self._loading_project_id != self._selected_project_id()):
+            # 请求发出后已切到另一个共享项目，丢弃旧项目的结果。
+            return
         if error is None and not isinstance(data, dict):
             error = 'Unexpected response from server ({})'.format(type(data).__name__)
         if error is not None:
@@ -439,11 +531,25 @@ class CollabHistoryView(Gtk.Box):
                 who.add_css_class('dimmed')
                 who.set_ellipsize(Pango.EllipsizeMode.END)
                 box.append(who)
-                files_label = Gtk.Label(label=' · '.join(item['files']), xalign=0)
-                files_label.add_css_class('caption')
-                files_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-                files_label.set_tooltip_text('\n'.join(item['files']))
-                box.append(files_label)
+                # 文件名逐个渲染、各自中间省略（§3.6）：整串 join 后再
+                # MIDDLE 省略会在中点切进某个文件名（.phitex/main.toc →
+                # in.toc），短文件名都被牵连；逐项省略时每个文件名独立保留
+                # 头尾，且每项 tooltip 给出完整路径。
+                files_box = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL,
+                    spacing=UIZoomManager.scale_px(4))  # --setzer-spacing-xs
+                for index, path in enumerate(item['files']):
+                    if index:
+                        separator = Gtk.Label(label='·')
+                        separator.add_css_class('caption')
+                        separator.add_css_class('dimmed')
+                        files_box.append(separator)
+                    file_label = Gtk.Label(label=path, xalign=0)
+                    file_label.add_css_class('caption')
+                    file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                    file_label.set_tooltip_text(path)
+                    files_box.append(file_label)
+                box.append(files_box)
                 row.set_tooltip_text('\n'.join(item['files']))
             # 注意：不能用 id(row) 建字典索引——PyGObject 在信号回调或遍历时
             # 可能返回同一底层 GTK 控件的新 Python 包装器，id() 不相等会导致
@@ -1022,18 +1128,34 @@ class CollabHistoryView(Gtk.Box):
     def set_git_active(self, active):
         self._git_active = bool(active)
         if active and self._is_usable():
+            self._sync_projects()
             self.refresh_git()
 
     def refresh_git(self):
         if not self._is_usable():
             return
+        self._sync_projects()
         pid = self._selected_project_id()
+        if pid != self._git_loaded_project_id:
+            # 切换共享项目后先清空旧项目的远端/输出/密钥展示，避免新项目
+            # 状态返回前误显示或复制上一项目的值。
+            self.git_status_row.set_subtitle('')
+            self.git_remote_row.set_text('')
+            self._git_output_box.set_visible(False)
+            self._deploy_key = None
+            self.deploy_key_row.set_subtitle('')
+            self.key_group.set_description('')
+            self._key_menu_actions['create-key'].set_enabled(True)
+            self._key_menu_actions['copy-key'].set_enabled(False)
+            self._key_menu_actions['copy-instructions'].set_enabled(False)
         session = self.session
 
         def do():
             return api_call(session, 'GET', '/api/git', pid=pid, timeout=30)
 
-        run_async(self, do, self._apply_git_status, serial_key='_git_req_serial')
+        # 状态查询与写操作各用一套序号：切换文档触发的状态刷新不能把正在
+        # 进行中的 Push/Pull/保存远端回调当成过期结果丢掉。
+        run_async(self, do, self._apply_git_status, serial_key='_git_status_serial')
 
     def _apply_git_status(self, data, error):
         if error is None and not isinstance(data, dict):
@@ -1041,10 +1163,11 @@ class CollabHistoryView(Gtk.Box):
         if error is not None:
             self.git_status_row.set_subtitle(str(error))
             return
+        pid = self._selected_project_id()
         status = data.get('status') or {}
         self._deploy_key = data.get('deployKey')
         self._git_host = data.get('host') or ''
-        self._git_project_name = self._selected_project_id()
+        self._git_project_name = pid
         branch = status.get('branch') or ''
         remote = status.get('remote') or ''
         ahead, behind = status.get('ahead'), status.get('behind')
@@ -1053,8 +1176,9 @@ class CollabHistoryView(Gtk.Box):
                 else (_('not pushed yet') if remote else _('no remote')))
         self.git_status_row.set_subtitle(_('{branch} · {since} · {sync}').format(branch=branch, since=since, sync=sync))
         self.git_status_row.set_tooltip_text(remote)
-        if not self.git_remote_row.get_text():
+        if pid != self._git_loaded_project_id or not self.git_remote_row.get_text():
             self.git_remote_row.set_text(remote)
+        self._git_loaded_project_id = pid
         has_key = bool(self._deploy_key)
         self._key_menu_actions['create-key'].set_enabled(not has_key)
         self._key_menu_actions['copy-key'].set_enabled(has_key)

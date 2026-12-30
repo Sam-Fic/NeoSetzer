@@ -448,6 +448,48 @@ class BatchDispatchTest(unittest.TestCase):
         self.assertEqual(model_a.removed, [])
         self.assertEqual(model_b.removed, [])
 
+    def test_multibatch_on_sent_first_batch_and_all_done_last_batch(self):
+        sender, _session = make_sender(
+            embedded=True, send_success=True, trusted=['/tmp/a', '/tmp/b'])
+        model_a = FakeModel([{'id': 'a'}])
+        model_b = FakeModel([{'id': 'b'}])
+        doc_a = FakeDocument(model_a, directory='/tmp/a')
+        doc_b = FakeDocument(model_b, directory='/tmp/b')
+        events = []
+        with self._sync_idle(), \
+                mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', return_value={'name': 'opencode'}):
+            sender.send_annotations(
+                [(doc_a, model_a.annotations[0]), (doc_b, model_b.annotations[0])],
+                on_sent=lambda: events.append(('on_sent', list(model_b.marked))),
+                all_done=lambda: events.append(('all_done', list(model_b.marked))))
+        self.assertEqual(events[0], ('on_sent', []))
+        self.assertEqual(events[-1], ('all_done', [('b', True)]))
+
+    def test_multibatch_all_done_not_called_when_later_batch_fails(self):
+        sender, _session = make_sender(
+            embedded=True, send_success=True, trusted=['/tmp/a', '/tmp/b'])
+        model_a = FakeModel([{'id': 'a'}])
+        model_b = FakeModel([{'id': 'b'}])
+        doc_a = FakeDocument(model_a, directory='/tmp/a')
+        doc_b = FakeDocument(model_b, directory='/tmp/b')
+        tool_calls = {'n': 0}
+
+        def tool_config(*_args, **_kwargs):
+            tool_calls['n'] += 1
+            return {'name': 'opencode'} if tool_calls['n'] == 1 else None
+
+        with self._sync_idle(), \
+                mock.patch.object(sender_module.agent_session_module, 'VTE_AVAILABLE', True), \
+                mock.patch.object(sender, '_tool_config', side_effect=tool_config):
+            # 第一批成功，第二批通过 _tool_config=None 失败（不触发 on_complete）。
+            sender.send_annotations(
+                [(doc_a, model_a.annotations[0]), (doc_b, model_b.annotations[0])],
+                all_done=lambda: self.fail('all_done must not fire on failed second batch'))
+        self.assertGreaterEqual(tool_calls['n'], 2)
+        self.assertEqual(model_a.marked, [('a', True)])
+        self.assertEqual(model_b.marked, [])
+
     def test_failure_stops_before_next_batch(self):
         sender, session = make_sender(
             embedded=True, send_success=False, trusted=['/tmp/a', '/tmp/b'])

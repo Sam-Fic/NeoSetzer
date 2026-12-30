@@ -3,12 +3,13 @@
 # Copyright (C) 2026-present Sam-Fic
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""左侧栏第 5 个一级面板 Collaboration：聚合历史标签、评论、AI 批注与聊天。
+"""左侧栏第 5 个一级面板 Collaboration：聚合历史标签、评论与聊天。
 
 结构与其他侧栏页一致：
 - ``self.view``：Gtk.Box（第一行 .sidebar-toolbar 右侧是互相同步的五档面板切换器
   ``self.switch_group``；第二行是 Collaboration 内部 4 档子页切换器）；
 - 内部 ``Gtk.Stack`` 管理 4 个子面板，只有可见页与可见子页激活轮询。
+- AI 批注不在本面板重复提供：侧栏「AI Agent」页已覆盖批注列表与发送。
 - Start Sharing 所在的 Live Collaboration 表单保留在原来的独立居中弹窗中，
   本页左上角分享图标与空态引导按钮都会打开该独立弹窗。
 """
@@ -23,7 +24,6 @@ from setzer.helpers import a11y
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 from setzer.workspace.sidebar.collab_page.history_panel import CollabHistoryView
 from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
-from setzer.workspace.sidebar.collab_page.ai_panel import CollabAiPanel
 from setzer.workspace.sidebar.collab_page.chat_panel import CollabChatView
 
 # (子页名, 图标, tooltip)
@@ -31,7 +31,6 @@ SUBVIEW_OPTIONS = (
     ('history', 'tag-symbolic', 'History and Labels'),
     ('git', 'xsi-git-symbolic', 'Collaboration Git'),
     ('comments', 'comment-symbolic', 'Comments'),
-    ('ai', 'ai-slop-symbolic', 'AI Annotations'),
     ('chat', 'chat-message-new-symbolic', 'Chat'),
 )
 
@@ -87,14 +86,12 @@ class CollabPage(Gtk.Box):
         # 这里把引用暴露为 self.share_status_btn 兼容外部测试/调用。
         self.share_status_btn = self.history_view.button_share_dialog
         self.comments_view = CollabCommentsView(workspace)
-        self.ai_view = CollabAiPanel(workspace)
         self.chat_view = CollabChatView(workspace)
         self.git_view = self.history_view.git_widget
         self.views = {
             'history': self.history_view,
             'git': self.git_view,
             'comments': self.comments_view,
-            'ai': self.ai_view,
             'chat': self.chat_view,
         }
         for name, _icon, _label in SUBVIEW_OPTIONS:
@@ -128,7 +125,6 @@ class CollabPage(Gtk.Box):
         mapping = {
             'history': 'history', 'labels': 'history', 'history and labels': 'history',
             'comments': 'comments', 'comment': 'comments',
-            'ai': 'ai', 'annotations': 'ai', 'ai annotations': 'ai',
             'chat': 'chat',
         }
         if tab in ('overview', 'share', 'sharing'):
@@ -176,14 +172,20 @@ class CollabPage(Gtk.Box):
                 session.connect_listener(self._on_session_changed)
             self.history_view.set_session(session)
             self.comments_view.set_session(session)
-            self.ai_view.set_session(session)
             self.chat_view.set_session(session)
         self._sync_active_states()
         self._update_badges()
         self._ensure_poll_timer()
 
     def _sync_session_from_workspace(self):
+        prev_session = self.session
         self.refresh_session()
+        if self.session is prev_session:
+            # 同一会话内切换活动文档（尤其是跨共享项目）：让 History/Git/Comments/Chat
+            # 跟随当前文档重新同步项目过滤与列表，而不是只刷新共享会话徽标。
+            for view in (self.history_view, self.comments_view, self.chat_view):
+                if hasattr(view, 'refresh'):
+                    view.refresh()
 
     def refresh(self):
         self.refresh_session()
@@ -222,8 +224,8 @@ class CollabPage(Gtk.Box):
         is_active_panel = bool(self._active and sidebar_visible)
         self.history_view.set_active(is_active_panel and current in ('history', 'git'))
         self.history_view.set_active_page('git' if current == 'git' else 'history')
+        self.git_view.set_active(is_active_panel and current == 'git')
         self.comments_view.set_active(is_active_panel and current == 'comments')
-        self.ai_view.set_active(is_active_panel and current == 'ai')
         self.chat_view.set_active(is_active_panel and current == 'chat')
         self._update_badges()
 
@@ -236,8 +238,6 @@ class CollabPage(Gtk.Box):
             return _('Collaboration Git')
         if name == 'comments':
             return _('Comments')
-        if name == 'ai':
-            return _('AI Annotations')
         return _('Chat')
 
     def _ensure_poll_timer(self):
@@ -286,3 +286,11 @@ class CollabPage(Gtk.Box):
             toggle = group.get_toggle_by_name('collaboration')
             if toggle is not None:
                 toggle.set_tooltip(switch_tip)
+
+    def focus_comment(self, thread_id, project_id=None):
+        self.show_tab('comments')
+        return self.comments_view.focus_comment(thread_id, project_id=project_id)
+
+    def focus_chat_message(self, message_id, project_id=None):
+        self.show_tab('chat')
+        return self.chat_view.focus_chat_message(message_id, project_id=project_id)

@@ -2811,12 +2811,29 @@ class Workspace(Observable):
         if controller is not None:
             controller.open_dialog()
 
-    def open_collab_discuss_window(self, tab=None):
-        '''在左侧栏 Collaboration 页打开指定协作子页（原独立讨论窗口已聚合至此）。'''
-        return self.open_collab_sidebar(tab or 'comments')
+    def open_collab_discuss_window(self, tab=None, project_id=None, thread_id=None, message_id=None):
+        '''在左侧栏 Collaboration 页打开指定协作子页（可定位到项目/评论/聊天消息）。'''
+        page = self.open_collab_sidebar(tab or 'comments', project_id=project_id)
+        if page is not None:
+            try:
+                if thread_id and hasattr(page, 'focus_comment'):
+                    page.focus_comment(thread_id, project_id=project_id)
+                elif message_id and hasattr(page, 'focus_chat_message'):
+                    page.focus_chat_message(message_id, project_id=project_id)
+                elif project_id:
+                    view = (getattr(page, 'views', None) or {}).get(tab or 'comments')
+                    sel = getattr(view, 'select_project_filter', None) if view is not None else None
+                    if callable(sel):
+                        sel(project_id)
+            except Exception:
+                pass
+        return page
 
-    def open_collab_sidebar(self, tab=None):
-        '''展开左侧栏并切到 Collaboration 页；tab 可为 history/comments/ai/chat。'''
+    def open_collab_sidebar(self, tab=None, project_id=None):
+        '''展开左侧栏并切到 Collaboration 页；tab 可为 history/git/comments/chat。
+
+        传入 project_id 时把对应子面板的共享项目过滤切到该项目。
+        '''
         if not is_collab_enabled(getattr(self, 'settings', None)):
             return None
         self.set_show_collab(True)
@@ -2834,6 +2851,11 @@ class Workspace(Observable):
         if sidebar is None:
             sidebar = self.sidebar if hasattr(self, 'sidebar') else None
         collab_page = getattr(sidebar, 'collab_page', None) if sidebar is not None else None
+        if collab_page is not None and tab and project_id:
+            view = (getattr(collab_page, 'views', None) or {}).get(tab)
+            setter = getattr(view, 'set_project_filter', None) if view is not None else None
+            if callable(setter):
+                setter(project_id)
         if collab_page is not None and tab:
             collab_page.show_tab(tab)
         elif collab_page is not None and hasattr(collab_page, 'refresh'):

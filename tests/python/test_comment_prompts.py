@@ -226,6 +226,47 @@ class CommentPromptAiRevealTests(unittest.TestCase):
         self.assertEqual(workspace.revealed, 1)
 
 
+class MultiProjectPromptSelectionTests(unittest.TestCase):
+    '''多共享项目下按项目隔离选评论、路径加项目标签消歧。'''
+
+    def _threads(self):
+        return [
+            {'id': 't1', '_project_id': 'proj-a', 'path': 'main.tex', 'line': 3,
+             'author': 'A', 'messages': [{'id': 'm1', 'author': 'A', 'text': 'from A'}]},
+            {'id': 't1', '_project_id': 'proj-b', 'path': 'main.tex', 'line': 9,
+             'author': 'B', 'messages': [{'id': 'm2', 'author': 'B', 'text': 'from B'}]},
+            {'id': 't2', '_project_id': 'proj-b', 'path': 'chap.tex', 'line': 1,
+             'author': 'C', 'messages': [{'id': 'm3', 'author': 'C', 'text': 'chap'}]},
+        ]
+
+    def test_select_threads_scoped_by_project_id(self):
+        from setzer.collab.comment_prompts import select_comment_threads
+        threads = self._threads()
+        picked = select_comment_threads(
+            threads, ids={'t1'}, include_all=True, project_id='proj-b')
+        self.assertEqual([(t['id'], t['_project_id']) for t in picked],
+                         [('t1', 'proj-b')])
+        by_file = select_comment_threads(
+            threads, file='main.tex', project_id='proj-a')
+        self.assertEqual([(t['id'], t['_project_id']) for t in by_file],
+                         [('t1', 'proj-a')])
+        by_tuples = select_comment_threads(
+            threads, ids={('proj-b', 't1'), ('proj-a', 't1')})
+        self.assertEqual({t['_project_id'] for t in by_tuples}, {'proj-a', 'proj-b'})
+
+    def test_render_prompt_disambiguates_duplicate_basenames_across_projects(self):
+        from setzer.collab.comment_prompts import render_comment_prompt
+        threads = [self._threads()[0], self._threads()[1]]
+        labels = {'proj-a': 'projalpha', 'proj-b': 'projbeta'}
+        rendered = render_comment_prompt(
+            '{{project}}|{{files}}\n{{comments}}', 'projalpha', threads,
+            project_labels=labels)
+        self.assertIn('projalpha/main.tex', rendered)
+        self.assertIn('projbeta/main.tex', rendered)
+        self.assertIn('projalpha', rendered)
+        self.assertIn('projbeta', rendered)
+
+
 class FakeRevealWorkspace:
     def __init__(self, **flags):
         self.show_symbols = flags.get('show_symbols', False)
