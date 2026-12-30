@@ -211,7 +211,11 @@ class ParserLaTeX(Observable):
         text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
         self.initial_parse(text)
 
-    def parse_for_blocks(self, text, line_start, offset_line_start):
+    def parse_for_blocks(self, text, line_start, offset_line_start, masked_text=None):
+        # 被注释掉或写在 verbatim 里的标题不是结构：除环境边界（注释环境
+        # 本身仍要可折叠）外，一律扫描等长的屏蔽文本，偏移保持不变。
+        if masked_text is None:
+            masked_text = self.mask_comments_and_verbatim(text)
         block_symbol_matches = {
             'begin_or_end': list(),
             'others': list(),
@@ -240,17 +244,19 @@ class ParserLaTeX(Observable):
         running_line = 0
         prev_command_start = 0
         while True:
-            match = self._section_command_regex.search(text, search_offset)
+            match = self._section_command_regex.search(masked_text, search_offset)
             if match is None:
                 break
             title_start = match.end() - 1
-            scanned_title = scan_balanced_braced_argument(text, title_start)
+            scanned_title = scan_balanced_braced_argument(masked_text, title_start)
             if scanned_title is None:
                 # The document may be mid-edit with an unfinished outer title.
                 # Its remaining text is ambiguous, so do not let a literal
                 # section-like command inside it become a false structure node.
                 break
-            title, argument_end = scanned_title
+            argument_end = scanned_title[1]
+            # 标题取自原文，\verb 等被屏蔽的内容仍照常显示。
+            title = text[title_start + 1:argument_end - 1]
             command_start = match.start()
             running_line += text.count('\n', prev_command_start, command_start)
             prev_command_start = command_start
@@ -274,7 +280,7 @@ class ParserLaTeX(Observable):
             index = bisect.bisect_right(title_starts, offset) - 1
             return index >= 0 and offset < title_ends[index]
 
-        for match in self._section_numbering_regex.finditer(text):
+        for match in self._section_numbering_regex.finditer(masked_text):
             if is_inside_section_title(match.start()):
                 continue
             operation = match.group(1)
@@ -297,10 +303,10 @@ class ParserLaTeX(Observable):
                     value,
                     operation == 'addtocounter',
                 ))
-        document_class_match = self._document_class_regex.search(text)
+        document_class_match = self._document_class_regex.search(masked_text)
         document_class = document_class_match.group(1) if document_class_match else ''
         appendix_root = 'chapter' if document_class in _CHAPTER_DOCUMENT_CLASSES else 'section'
-        for match in self._appendix_regex.finditer(text):
+        for match in self._appendix_regex.finditer(masked_text):
             if is_inside_section_title(match.start()):
                 continue
             block_symbol_matches['appendices'].append((
@@ -315,7 +321,7 @@ class ParserLaTeX(Observable):
         # 每帧都 text.count('\n', 0, offset)，M 帧时为 O(M·n)。
         frame_running_line = 0
         previous_frame_offset = 0
-        for frame in extract_beamer_frame_titles(text):
+        for frame in extract_beamer_frame_titles(masked_text):
             frame_running_line += text.count('\n', previous_frame_offset, frame.offset)
             previous_frame_offset = frame.offset
             block_symbol_matches['beamer_frames'].append((
@@ -795,11 +801,10 @@ class ParserLaTeX(Observable):
         finished_parsing，使所有依赖 symbols 的功能在文档打开后即可用。
         幂等：重复调用只会基于当前文本重新计算，不会重复叠加。
         '''
-        matches = self.parse_for_blocks(text, 0, 0)
-        self.block_symbol_matches = matches
-        # 注释与 verbatim 内的 \label/\input 不是真命令：符号提取只看屏蔽后的
-        # 等长文本，match 偏移保持不变。
+        # 注释与 verbatim 内的 \section/\label/\input 不是真命令：结构与符号
+        # 提取只看屏蔽后的等长文本，match 偏移保持不变。
         masked_text = self.mask_comments_and_verbatim(text)
+        self.block_symbol_matches = self.parse_for_blocks(text, 0, 0, masked_text)
         # 当前解析流程在防抖后对全文重算；同时重建普通符号与项目配置依赖的
         # 匹配列表，保证初次打开与后续编辑具有一致的解析结果。
         self.other_symbols = [(match, match.start()) for match in self._other_symbols_regex.finditer(masked_text)]
