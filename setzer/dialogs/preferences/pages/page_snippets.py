@@ -24,15 +24,21 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y
 from setzer.helpers.accelerators import (
-    MODIFIER_KEYVAL_NAMES, find_accelerator_conflict, is_acceptable_shortcut,
-    normalize_accelerator)
+    MODIFIER_KEYVAL_NAMES, is_acceptable_shortcut, normalize_accelerator)
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.keyboard_shortcuts import shortcut_tooltips
-from setzer.keyboard_shortcuts.reserved_shortcuts import collect_reserved_accelerators
-from setzer.snippets.importers import parse_import
+from setzer.keyboard_shortcuts.reserved_shortcuts import (
+    SNIPPET, action_owners, completion_owners, find_shortcut_owner,
+    snippet_owners)
+from setzer.snippets.importers import literal_only_constructs, parse_import
 from setzer.snippets.placeholders import unclosed_placeholder_count
+from setzer.snippets.preview import render_snippet_preview
 from setzer.snippets.snippet_search import search_snippets
+from setzer.snippets.starter_pack import starter_snippets
+from setzer.dialogs.preferences.pages.import_preview_dialog import (
+    ImportPreviewDialog)
+from setzer.dialogs.preferences.pages.snippet_guide import SnippetGuideDialog
 from setzer.snippets.user_snippets import (
     UserSnippet, UserSnippetStore, SnippetStoreError)
 from setzer.widgets.search_highlight import (
@@ -51,14 +57,16 @@ class PageSnippets:
         self.list_page = SnippetsListPage(self.list_view)
         self._editor = None
         self._delete_identifier = None
-        self._pending_import = None
         self._export_snippets = None
+        self._resume_toast = None
 
     def init(self):
         self.view.manage_row.connect('activated', self.on_manage_clicked)
         self.list_view.add_button.connect('clicked', self.on_add_clicked)
         self.list_view.import_button.connect('clicked', self.on_import_clicked)
         self.list_view.export_button.connect('clicked', self.on_export_clicked)
+        self.list_view.starter_button.connect('clicked', self.on_add_starter_clicked)
+        self.list_view.guide_button.connect('clicked', self.on_guide_clicked)
         self.view.tab_switch.set_active(
             self.settings.get_value('preferences', 'enable_snippet_tab_expansion'))
         self.view.tab_switch.connect('notify::active', self.on_tab_expansion_toggled)
@@ -66,12 +74,27 @@ class PageSnippets:
             self.settings.get_value('preferences', 'snippet_completion_mode'))
         self.view.completion_mode_row.connect(
             'notify::selected', self.on_completion_mode_changed)
+        self._refresh_autocomplete_labels()
         self.refresh()
+
+    def _autocomplete_key_labels(self):
+        manual_label = shortcut_tooltips.format_shortcut(
+            self.settings.get_value('preferences', 'autocomplete_manual_trigger'))
+        accept_label = shortcut_tooltips.format_shortcut(
+            self.settings.get_value('preferences', 'autocomplete_accept'))
+        return manual_label, accept_label
+
+    def _refresh_autocomplete_labels(self):
+        if self.settings is None:
+            return
+        manual_label, accept_label = self._autocomplete_key_labels()
+        self.view.set_autocomplete_key_labels(manual_label, accept_label)
 
     def on_manage_clicked(self, row):
         # 偏好对话框是长生命周期单例，二级页控件不随关闭销毁：进入片段库前
         # 丢掉上次的过滤词，否则重开设置列表仍是筛着的。
         self.list_view.reset_search()
+        self._refresh_autocomplete_labels()
         self.preferences.view.push_subpage(self.list_page)
 
     def on_tab_expansion_toggled(self, switch, pspec):
@@ -115,7 +138,7 @@ class PageSnippets:
             ('*.json', '*.code-snippets', '*.cfg', '*.snippets',
              '*.yasnippet', '*.txt'))
         self._add_file_filter(
-            filters, _('NeoSetzer / VS Code JSON (.json, .code-snippets)'),
+            filters, _('NeoSetzer / VS Code / Raycast JSON (.json, .code-snippets)'),
             ('*.json', '*.code-snippets'))
         self._add_file_filter(
             filters, _('Gummi snippets (.cfg)'), ('*.cfg',))
@@ -207,13 +230,9 @@ class PageSnippets:
             lines.append(_('{count} cannot be imported').format(count=invalid))
         if preview.dropped_shortcuts:
             lines.append(_(
-                '{count} shortcuts could not be imported and were dropped'
+                '{count} shortcuts could not be imported and were dropped; '
+                'their bodies and triggers are kept'
             ).format(count=preview.dropped_shortcuts))
-            for trigger, shortcut, owner in preview.dropped[:4]:
-                detail = shortcut_tooltips.format_shortcut(shortcut)
-                if owner:
-                    detail = '{} · {}'.format(detail, owner)
-                lines.append('    {}: {}'.format(trigger, detail))
         if errors:
             lines.append('')
             lines.extend(errors[:6])
@@ -231,33 +250,81 @@ class PageSnippets:
                 lines.append(_('…and {count} more warnings').format(
                     count=len(import_result.warnings) - 6))
 
-        dialog = Adw.AlertDialog(
-            heading=_('Import Snippets?'),
-            body='\n'.join(lines))
-        dialog.add_response('cancel', _('Cancel'))
-        if duplicates:
-            dialog.add_response('skip', _('Skip Existing'))
-            dialog.add_response('overwrite', _('Overwrite Existing'))
-            dialog.set_default_response('skip')
-            dialog.set_response_appearance('skip', Adw.ResponseAppearance.SUGGESTED)
-        else:
-            dialog.add_response('import', _('Import'))
-            dialog.set_default_response('import')
-            dialog.set_response_appearance('import', Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_close_response('cancel')
-        self._pending_import = import_result.snippets
-        dialog.choose(self.preferences.view, None, self._on_import_response)
+        self._dismiss_resume_toast()
+        owner_objects = {}
+        for owner in self._structured_owners(include_snippets=False):
+            key = normalize_accelerator(owner.accelerator)
+            if key and key not in owner_objects:
+                owner_objects[key] = owner
 
-    def _on_import_response(self, dialog, result):
+        entries = import_result.snippets
+
+        def _confirm(response):
+            self._perform_import(entries, response)
+
+        def _open_shortcut(kind, identifier):
+            self._dismiss_resume_toast()
+            self.preferences.reveal_page('shortcuts')
+            page_shortcuts = getattr(self.preferences, 'page_shortcuts', None)
+            if page_shortcuts is not None:
+                page_shortcuts.focus_shortcut_target(kind, identifier)
+            self._show_resume_import_toast(import_result)
+
+        dialog = ImportPreviewDialog(
+            '\n'.join(lines), preview, entries, owner_objects, duplicates,
+            _confirm, _open_shortcut)
+        dialog.present(self.preferences.view)
+        return dialog
+
+    def _dismiss_resume_toast(self):
+        toast = self._resume_toast
+        self._resume_toast = None
+        if toast is not None:
+            toast.dismiss()
+
+    def _show_resume_import_toast(self, import_result):
+        self._dismiss_resume_toast()
+        toast = Adw.Toast.new(_('Adjust the shortcut, then resume the import'))
+        toast.set_timeout(0)
+        toast.set_button_label(_('Resume Import'))
+
+        def _resume(clicked_toast):
+            if self._resume_toast is clicked_toast:
+                self._resume_toast = None
+            clicked_toast.dismiss()
+            self._present_import_preview(import_result)
+
+        def _dismissed(dismissed_toast):
+            if self._resume_toast is dismissed_toast:
+                self._resume_toast = None
+
+        toast.connect('button-clicked', _resume)
+        toast.connect('dismissed', _dismissed)
+        self._resume_toast = toast
+        view = getattr(self.preferences, 'view', None)
+        if view is not None and hasattr(view, 'add_toast'):
+            view.add_toast(toast)
+
+    def on_add_starter_clicked(self, button):
         try:
-            response = dialog.choose_finish(result)
-        except Exception:
-            self._pending_import = None
+            summary = self.store.import_snippets(
+                starter_snippets(), overwrite=False)
+        except SnippetStoreError as error:
+            self.list_view.set_error(str(error))
             return
-        entries = self._pending_import
-        self._pending_import = None
-        if entries is None or response not in ('import', 'skip', 'overwrite'):
+        self.refresh()
+        if summary.imported == 0 and summary.skipped:
+            self._show_toast(_('All example snippets already exist in the library'))
+
+    def on_guide_clicked(self, button):
+        manual_label, accept_label = self._autocomplete_key_labels()
+        dialog = SnippetGuideDialog(manual_label, accept_label)
+        dialog.present(self.preferences.view)
+
+    def _perform_import(self, entries, response):
+        if response not in ('import', 'skip', 'overwrite'):
             return
+        self._dismiss_resume_toast()
         try:
             summary = self.store.import_snippets(
                 entries, overwrite=response == 'overwrite',
@@ -344,7 +411,8 @@ class PageSnippets:
             file.get_basename() or path))
 
     def _show_toast(self, message):
-        toast = Adw.Toast.new(message)
+        # Adw.Toast title 按 Pango markup 解析，导出文件名等用户内容必须转义。
+        toast = Adw.Toast.new(escape_markup(message))
         toast.set_timeout(5)
         view = getattr(self.preferences, 'view', None)
         if view is not None and hasattr(view, 'add_toast'):
@@ -362,36 +430,52 @@ class PageSnippets:
         self._editor = editor
         editor.present(self.preferences.view)
 
+    def _list_existing_snippets(self):
+        try:
+            return self.store.list_snippets()
+        except SnippetStoreError:
+            return []
+
+    def _structured_owners(self, include_snippets=True):
+        '''ShortcutOwner entries with specific action / completion labels.'''
+        page_shortcuts = getattr(self.preferences, 'page_shortcuts', None)
+        action_labels = getattr(page_shortcuts, 'get_action_title', None)
+        completion_labels = getattr(
+            page_shortcuts, 'completion_owner_label', None)
+        main_window = getattr(self.preferences, 'main_window', None)
+        app = getattr(main_window, 'app', None)
+        owners = action_owners(
+            self.settings, app, label_resolver=action_labels)
+        owners += completion_owners(
+            self.settings, label_resolver=completion_labels)
+        if include_snippets:
+            owners += snippet_owners(self._list_existing_snippets())
+        return owners
+
     def _shortcut_conflict(self, shortcut, identifier):
         if not shortcut:
             return None
-        try:
-            snippets = self.store.list_snippets()
-        except SnippetStoreError:
-            snippets = []
-        main_window = getattr(self.preferences, 'main_window', None)
-        app = getattr(main_window, 'app', None)
-        reserved = collect_reserved_accelerators(
-            self.settings, app, snippets, ignore_identifier=identifier)
-        return find_accelerator_conflict(shortcut, reserved)
+        owners = self._structured_owners(include_snippets=True)
+        owner = find_shortcut_owner(
+            shortcut, owners, ignore_kind=SNIPPET, ignore_identifier=identifier)
+        return owner.label if owner is not None else None
 
     def _reserved_shortcuts(self):
         '''Return ``{accelerator: owner}`` for shortcuts owned outside the library.
 
         带占用者标签而非裸集合：导入预览要能说清「Alt+Shift+L 被谁占了」，
         否则用户只看到「快捷键被丢弃」却不知道去偏好设置里改哪一项。
+        库内片段快捷键仍由 import_snippets 的 used_shortcuts 处理。
         '''
-        main_window = getattr(self.preferences, 'main_window', None)
-        app = getattr(main_window, 'app', None)
-        reserved = collect_reserved_accelerators(self.settings, app, [])
         owners = {}
-        for accelerator, owner in reserved:
-            accelerator = normalize_accelerator(accelerator)
+        for owner in self._structured_owners(include_snippets=False):
+            accelerator = normalize_accelerator(owner.accelerator)
             if accelerator and accelerator not in owners:
-                owners[accelerator] = owner
+                owners[accelerator] = owner.label
         return owners
 
-    def on_editor_save(self, editor, snippet, name, trigger, body, shortcut):
+    def on_editor_save(self, editor, snippet, name, trigger, body, shortcut,
+                       enabled=True):
         conflict = self._shortcut_conflict(
             shortcut, snippet.identifier if snippet is not None else None)
         if conflict is not None:
@@ -403,10 +487,11 @@ class PageSnippets:
             return
         try:
             if snippet is None:
-                self.store.create(name, trigger, body, shortcut)
+                self.store.create(name, trigger, body, shortcut, enabled=enabled)
             else:
                 self.store.update(
-                    snippet.identifier, name, trigger, body, shortcut)
+                    snippet.identifier, name, trigger, body, shortcut,
+                    enabled=enabled)
         except SnippetStoreError as error:
             editor.set_error(str(error))
             return
@@ -446,7 +531,8 @@ class SnippetsGroupView(Adw.PreferencesGroup):
         Adw.PreferencesGroup.__init__(self)
         self.set_title(_('LaTeX Snippets'))
         self.set_description(_(
-            'Expand snippets from the completion list, with Tab, or with their own shortcut'))
+            'Expand snippets with Tab, their own shortcut, the completion list, '
+            'or the Insert Snippet picker'))
 
         self.tab_switch = Adw.SwitchRow()
         self.tab_switch.set_title(_('Expand Snippets With Tab'))
@@ -478,6 +564,11 @@ class SnippetsGroupView(Adw.PreferencesGroup):
         self.error_row.set_visible(False)
         self.add(self.error_row)
 
+    def set_autocomplete_key_labels(self, manual_label, accept_label):
+        self.completion_mode_row.set_subtitle(_(
+            'Manual shows snippets after {manual}; accept with {accept}'
+        ).format(manual=manual_label, accept=accept_label))
+
     def set_summary(self, count):
         if count <= 0:
             subtitle = _('No snippets yet')
@@ -506,7 +597,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         Adw.PreferencesGroup.__init__(self)
         self.set_title(_('Snippet Library'))
         self.set_description(_(
-            'Add, edit, import, or export snippets. Changes apply to every document.'))
+            'Add, edit, import, or export snippets. Changes apply to every LaTeX document.'))
 
         self.import_button = Gtk.Button.new_from_icon_name('import-symbolic')
         self.import_button.set_tooltip_text(_('Import Snippets'))
@@ -548,14 +639,32 @@ class SnippetsListGroup(Adw.PreferencesGroup):
 
         self.empty_row = Adw.ActionRow()
         self.empty_row.set_title(_('No Snippets Yet'))
-        self.empty_row.set_subtitle(_(
-            'Add a snippet to type a short trigger and press Tab, or bind a shortcut'))
+        self.empty_row.set_subtitle(self._default_empty_subtitle())
         self.empty_row.set_activatable(False)
         self.add(self.empty_row)
         self.rows = []
         self._snippets = []
         self._on_edit = None
         self._on_delete = None
+
+        self.guide_button = Gtk.Button(label=_('Guide'))
+        self.guide_button.set_valign(Gtk.Align.CENTER)
+
+        self.tools_group = Adw.PreferencesGroup()
+        self.starter_row = Adw.ActionRow()
+        self.starter_row.set_title(_('Example Snippets'))
+        self.starter_row.set_subtitle(_(
+            'Add basic LaTeX snippets using triggers only, with no keyboard '
+            'shortcuts. Existing triggers are kept.'))
+        self.starter_button = Gtk.Button(label=_('Add'))
+        self.starter_button.set_valign(Gtk.Align.CENTER)
+        self.starter_row.add_suffix(self.starter_button)
+        self.tools_group.add(self.starter_row)
+
+    @staticmethod
+    def _default_empty_subtitle():
+        return _(
+            'Add a snippet, import a file, or try the example snippets below')
 
     def set_error(self, message):
         self.error_row.set_visible(bool(message))
@@ -597,9 +706,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
                 self.empty_row.set_subtitle(_('Try a different search'))
             else:
                 self.empty_row.set_title(_('No Snippets Yet'))
-                self.empty_row.set_subtitle(_(
-                    'Add a snippet to type a short trigger and press Tab, '
-                    'or bind a shortcut'))
+                self.empty_row.set_subtitle(self._default_empty_subtitle())
             self.empty_row.set_visible(True)
             return
         self.empty_row.set_visible(False)
@@ -611,7 +718,10 @@ class SnippetsListGroup(Adw.PreferencesGroup):
             # 被 set_markup 丢弃。highlight_words 内部已转义并加粗命中词。
             row.set_use_markup(True)
             row.set_title(highlight_words(snippet.name, terms))
-            parts = [snippet.trigger]
+            parts = []
+            if not getattr(snippet, 'enabled', True):
+                parts.append(_('Disabled'))
+            parts.append(snippet.trigger)
             parts.append(self._body_summary(snippet.body))
             row.set_subtitle(highlight_words('  ·  '.join(parts), terms))
             row.set_activatable(True)
@@ -653,11 +763,13 @@ class SnippetsListPage(Adw.NavigationPage):
         header = Adw.HeaderBar()
         header.set_show_back_button(True)
         header.set_title_widget(Adw.WindowTitle(title=_('LaTeX Snippets')))
+        header.pack_end(group.guide_button)
         toolbar.add_top_bar(header)
 
         page = create_scaled_preferences_page()
         page.add(group.search_group)
         page.add(group)
+        page.add(group.tools_group)
         toolbar.set_content(page)
         self.set_child(toolbar)
 
@@ -675,10 +787,10 @@ class SnippetEditorDialog(Adw.Dialog):
         self._capture_controller = None
         self._allow_close = False
         self.set_title(_('Edit Snippet') if snippet else _('Add Snippet'))
-        # 宽度 M 档 600（docs/ui-guidelines.md §6.5）；高度内容驱动。
-        # 表单：固定设计尺寸，不可拖拽。
+        # 宽度 M 档 600（docs/ui-guidelines.md §6.5）。高度容纳表单 + 正文编辑 +
+        # 插入预览标题与图例；正文与预览卡片各自限高滚动，小窗超出部分在框内滚动。
         self.set_content_width(UIZoomManager.scale_px(600))
-        self.set_content_height(UIZoomManager.scale_px(520))
+        self.set_content_height(UIZoomManager.scale_px(700))
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -701,7 +813,11 @@ class SnippetEditorDialog(Adw.Dialog):
         content.set_margin_bottom(UIZoomManager.scale_px(12))
         content.set_margin_start(UIZoomManager.scale_px(12))
         content.set_margin_end(UIZoomManager.scale_px(12))
-        toolbar.set_content(content)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_child(content)
+        scrolled.set_vexpand(True)
+        toolbar.set_content(scrolled)
 
         group = Adw.PreferencesGroup()
         content.append(group)
@@ -714,13 +830,17 @@ class SnippetEditorDialog(Adw.Dialog):
         self.trigger_row = Adw.EntryRow()
         self.trigger_row.set_title(_('Trigger'))
         self.trigger_row.set_show_apply_button(False)
+        self.trigger_row.set_tooltip_text(_(
+            '2–24 letters or digits starting with a letter, or a LaTeX command '
+            'such as \\tau; case-sensitive and matched as a whole word'))
         self.trigger_row.set_text(snippet.trigger if snippet else '')
         group.add(self.trigger_row)
 
         self.shortcut_row = Adw.ActionRow()
         self.shortcut_row.set_title(_('Keyboard Shortcut'))
         self.shortcut_row.set_subtitle(_(
-            'Optional. Click to record a key combination; Backspace clears it.'))
+            'Optional. Use Ctrl, Alt, or Super, or F1–F12; click to record, '
+            'and press Backspace or Delete to clear'))
         self.shortcut_button = Gtk.Button()
         self.shortcut_button.set_valign(Gtk.Align.CENTER)
         self._update_shortcut_button()
@@ -728,6 +848,13 @@ class SnippetEditorDialog(Adw.Dialog):
         self.shortcut_row.add_suffix(self.shortcut_button)
         self.shortcut_row.set_activatable_widget(self.shortcut_button)
         group.add(self.shortcut_row)
+
+        self.enabled_row = Adw.SwitchRow()
+        self.enabled_row.set_title(_('Enabled'))
+        self.enabled_row.set_subtitle(_(
+            'Allow expansion with Tab, shortcut, autocomplete, and Insert Snippet'))
+        self.enabled_row.set_active(snippet.enabled if snippet else True)
+        group.add(self.enabled_row)
 
         body_label = Gtk.Label(label=_('Snippet body'))
         body_label.set_halign(Gtk.Align.START)
@@ -740,13 +867,13 @@ class SnippetEditorDialog(Adw.Dialog):
         body_view.set_monospace(True)
         body_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         content.append(create_text_input_card(
-            body_view, min_height=150, hexpand=True, vexpand=True,
-            text_margin=10))
+            body_view, min_height=140, max_height=180, hexpand=True,
+            vexpand=False, text_margin=10))
 
         hint = Gtk.Label(label=_(
-            'Use •, $1, or ${1:default} to place the cursor; matching numbers '
-            'are mirrored. $SELECTED_TEXT inserts the current selection. '
-            'Type a short trigger such as ta, or a command such as \\tau.'))
+            'Use $1 for cursor stops, ${1:default} for pre-filled text, and $0 '
+            'for the final cursor; matching numbers are mirrored. $SELECTED_TEXT '
+            'inserts the current selection. • also works as a legacy stop.'))
         hint.set_halign(Gtk.Align.START)
         hint.add_css_class('dimmed')
         hint.add_css_class('caption')
@@ -761,6 +888,36 @@ class SnippetEditorDialog(Adw.Dialog):
         self.body_warning_label.set_visible(False)
         content.append(self.body_warning_label)
         self.body_buffer.connect('changed', self._update_body_warning)
+
+        preview_label = Gtk.Label(label=_('Insertion preview'))
+        preview_label.set_halign(Gtk.Align.START)
+        preview_label.add_css_class('heading')
+        content.append(preview_label)
+
+        self.preview_stops_label = Gtk.Label()
+        self.preview_stops_label.set_halign(Gtk.Align.START)
+        self.preview_stops_label.set_wrap(True)
+        self.preview_stops_label.add_css_class('caption')
+        self.preview_stops_label.add_css_class('dimmed')
+        content.append(self.preview_stops_label)
+
+        self.preview_note_label = Gtk.Label()
+        self.preview_note_label.set_halign(Gtk.Align.START)
+        self.preview_note_label.set_wrap(True)
+        self.preview_note_label.add_css_class('dimmed')
+        self.preview_note_label.add_css_class('caption')
+        content.append(self.preview_note_label)
+
+        self.preview_buffer = Gtk.TextBuffer()
+        preview_view = Gtk.TextView(buffer=self.preview_buffer)
+        preview_view.set_monospace(True)
+        preview_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        preview_view.set_editable(False)
+        preview_view.set_cursor_visible(False)
+        content.append(create_text_input_card(
+            preview_view, min_height=80, max_height=130, hexpand=True,
+            vexpand=False))
+        self._update_preview()
 
         self.error_label = Gtk.Label()
         self.error_label.set_halign(Gtk.Align.START)
@@ -784,6 +941,7 @@ class SnippetEditorDialog(Adw.Dialog):
         self.connect('close-attempt', self._on_close_attempt)
         self.name_row.connect('notify::text', self._on_field_changed)
         self.trigger_row.connect('notify::text', self._on_field_changed)
+        self.enabled_row.connect('notify::active', self._on_field_changed)
 
     def _current_state(self):
         start, end = self.body_buffer.get_bounds()
@@ -792,6 +950,7 @@ class SnippetEditorDialog(Adw.Dialog):
             self.trigger_row.get_text(),
             self.body_buffer.get_text(start, end, False),
             self._shortcut,
+            self.enabled_row.get_active(),
         )
 
     def _is_dirty(self):
@@ -837,14 +996,44 @@ class SnippetEditorDialog(Adw.Dialog):
 
     def _update_body_warning(self, buffer):
         start, end = buffer.get_bounds()
-        count = unclosed_placeholder_count(buffer.get_text(start, end, False))
-        self.body_warning_label.set_visible(bool(count))
+        text = buffer.get_text(start, end, False)
+        count = unclosed_placeholder_count(text)
+        warnings = []
         if count:
-            self.body_warning_label.set_text(ngettext(
+            warnings.append(ngettext(
                 '{count} unclosed placeholder will be inserted literally',
                 '{count} unclosed placeholders will be inserted literally',
                 count).format(count=count))
+        literal = literal_only_constructs(text)
+        if literal:
+            warnings.append(_(
+                'Inserted literally without evaluation: {items}'
+            ).format(items=', '.join(literal)))
+        self.body_warning_label.set_visible(bool(warnings))
+        if warnings:
+            self.body_warning_label.set_text('\n'.join(warnings))
+        self._update_preview()
         self._sync_can_close()
+
+    def _update_preview(self):
+        start, end = self.body_buffer.get_bounds()
+        body = self.body_buffer.get_text(start, end, False)
+        pv = render_snippet_preview(body, selected_text=_('selected text'))
+        sequence = ' → '.join(str(number) for number in pv.stops)
+        text = _('Stops (Tab order): {sequence}').format(sequence=sequence)
+        if pv.mirrored:
+            text += '  ·  ' + _('Mirrored: {numbers}').format(
+                numbers=', '.join(str(number) for number in pv.mirrored))
+        self.preview_stops_label.set_text(text)
+        self.preview_buffer.set_text(pv.annotated_text)
+        note = _(
+            '⟨n⟩ marks cursor stop n in this preview and is never inserted '
+            'into the document')
+        if pv.has_selected_text:
+            note += ' ' + _('(“selected text” stands in for the current '
+                            'selection and becomes empty when nothing is '
+                            'selected)')
+        self.preview_note_label.set_text(note)
 
     def _shortcut_label(self):
         if not self._shortcut:
@@ -917,7 +1106,8 @@ class SnippetEditorDialog(Adw.Dialog):
         start, end = self.body_buffer.get_bounds()
         self.on_save(
             self, self.snippet, self.name_row.get_text(), self.trigger_row.get_text(),
-            self.body_buffer.get_text(start, end, False), self._shortcut)
+            self.body_buffer.get_text(start, end, False), self._shortcut,
+            self.enabled_row.get_active())
 
     def set_error(self, message):
         self.error_label.set_text(message)

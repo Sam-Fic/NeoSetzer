@@ -147,9 +147,12 @@ class InsertSnippetDialog(DialogView):
         self.document = document
         self._previous_focus = self.main_window.get_focus()
         self._load_error = None
+        self._all_disabled = False
         try:
-            self.snippets = UserSnippetStore(
+            records = UserSnippetStore(
                 ServiceLocator.get_config_folder()).list_snippets()
+            self.snippets = [snippet for snippet in records if snippet.enabled]
+            self._all_disabled = bool(records) and not self.snippets
         except SnippetStoreError as error:
             self.snippets = []
             self._load_error = str(error)
@@ -227,6 +230,11 @@ class InsertSnippetDialog(DialogView):
         elif query.strip() and self.snippets:
             self.empty_page.set_title(_('No Matching Snippets'))
             self.empty_page.set_description(_('Try a different search'))
+        elif getattr(self, '_all_disabled', False):
+            self.empty_page.set_title(_('All Snippets Are Disabled'))
+            self.empty_page.set_description(
+                _('Enable snippets in Preferences ▸ Editor'))
+            self.manage_button.set_visible(True)
         else:
             self.empty_page.set_title(_('No Snippets Yet'))
             self.empty_page.set_description(

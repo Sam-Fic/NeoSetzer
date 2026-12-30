@@ -238,5 +238,8 @@ class PreferencesPagesUseTheRegistryTest(unittest.TestCase):
         source = self.read(
             'setzer/dialogs/preferences/pages/page_snippets.py')
         self.assertIn(
-            'from setzer.keyboard_shortcuts.reserved_shortcuts import '
-            'collect_reserved_accelerators', source)
+            'from setzer.keyboard_shortcuts.reserved_shortcuts import ', source)
+        self.assertIn('find_shortcut_owner', source)
+        self.assertIn('action_owners', source)
+        self.assertIn('completion_owners', source)
+        self.assertIn('snippet_owners', source)

@@ -17,7 +17,9 @@
 | 路径 | `<配置目录>/snippets/index.json`，即 `~/.config/neosetzer/snippets/index.json`（Flatpak 下为沙箱内同名配置目录；配置目录名迁移见 `helpers/config_dir_migration.py`） |
 | 权限 | 目录 `0700`、文件 `0600` |
 | 顶层结构 | `{"version": 1, "snippets": [...]}` |
-| 记录字段 | `id`（UUID v4）、`name`、`trigger`、`body`、`created_at`、`updated_at`、`shortcut` |
+| 记录字段 | `id`（UUID v4）、`name`、`trigger`、`body`、`created_at`、`updated_at`、`shortcut`、`enabled` |
+
+`enabled` 是本机启用开关（布尔，默认 `true`）；旧版索引缺少该字段时按 `true` 读取，非布尔值按损坏记录丢弃。禁用中的片段仍占用其触发器与快捷键唯一性（避免重新启用时撞车），但不参与 Tab 展开、专属快捷键、补全提案与 Insert Snippet 选择器；覆盖导入保留已有记录的 `enabled`。禁用状态只属于本机，**不写入导出文件**。
 
 写入一律「临时文件 + `os.replace`」原子替换；读取时单条损坏只丢该条，不会连累整个库。**这是本机索引，不要直接拿来分享**——里面的 UUID 和时间戳只对这台机器有意义。
 
@@ -64,7 +66,7 @@
 - 嵌套占位符（`${1:${2:inner}}`）：默认值不递归解析，内层会留在正文里；
 - UltiSnips 动态插值（`` `!p ``、`` `!v ``、`${VISUAL}`）：不支持，原样进正文。
 
-这些警告只出现在导入预览里，不会阻止导入。LaTeX 的 `\$` 不参与变量识别；本项目自己支持的 `$SELECTED_TEXT` 也不会被误报。
+这些警告只出现在导入预览里，不会阻止导入。LaTeX 的 `\$` 不参与变量识别；本项目自己支持的 `$SELECTED_TEXT` 也不会被误报。手动新建/编辑片段时，编辑器复用同一组正则（`literal_only_constructs`）提示「Inserted literally without evaluation」，同样不阻塞保存。
 
 ### 3.1 Gummi `snippets.cfg` 细节
 
@@ -77,7 +79,7 @@ snippet <trigger>,<accelerator>,<name>
 - 正文每行必须以 Tab 开头；只剥一层 Tab，内层缩进保留。
 - **空行即片段结束**，正文里不能出现空行。
 - 快捷键是 GDK keysym 名，书写规则同 [gtk-pitfalls 8.1](dev/gtk-pitfalls.md#81-accelerator-字符串解析大小写敏感)：字母小写、标点用 keysym 名（`semicolon`、`percent`、`colon`、`asterisk`、`underscore`、`equal`），非 ASCII 键同样用 keysym 名（`adiaeresis`、`odiaeresis`）。`<Control>/` 这种写法解析失败，任何导入都救不回来。
-- Gummi 的 `$SELECTED_TEXT` / `$FILENAME` / `$BASENAME` 常量**不支持**，会按字面插入。
+- Gummi 的 `$FILENAME` / `$BASENAME` 常量**不支持**，会按字面插入并在预览中警告；正文里的 `$SELECTED_TEXT` 会保留到展开阶段，按本项目的选区占位符处理（见 §5）。
 
 ## 4 校验与冲突
 
@@ -103,7 +105,14 @@ snippet <trigger>,<accelerator>,<name>
 
 同一个规则贯穿四处：Tab 匹配（`snippet_expansion.find_trigger_at_cursor`）、唯一性校验（`_validate_unique_trigger`）、导入合并（`import_snippets`）、补全候选前缀（`proposals_for`）。**例外是片段搜索框**（`snippet_search`），它按名字/触发器/正文模糊搜，必须不区分大小写。
 
-导入对话框在用户确认**之前**会用 `import_snippets(..., dry_run=True)` 跑一遍同样的合并逻辑（不写库），把将要丢弃的快捷键连同占用者一起列出来。预览按「跳过已存在」的口径统计——选「覆盖」时被覆盖的旧记录会按新记录重算快捷键冲突，实际丢弃数可能略多，导入后的 toast 报的是真实结果。占用者是应用动作时（例如 `<Alt><Shift>l` 被 `\left` 插入动作占用），到偏好设置 → 快捷键里把它挪开再导入，比在文件里改掉自己几十条肌肉记忆划算。
+导入对话框在用户确认**之前**会用 `import_snippets(..., dry_run=True)` 跑一遍同样的合并逻辑（不写库），把将要丢弃的快捷键连同占用者一起列出来。占用者标签通过 `action_owners(..., label_resolver=get_action_title)` 与 `completion_owners(..., completion_owner_label)` 解析成**具体动作名 / 补全键名**（如 `\left`、`\right`），不再用笼统的 “another NeoSetzer action”。预览按「跳过已存在」的口径统计——选「覆盖」时被覆盖的旧记录会按新记录重算快捷键冲突，实际丢弃数可能略多，导入后的 toast 报的是真实结果。
+
+导入预览用独立的 `ImportPreviewDialog`（`setzer/dialogs/preferences/pages/import_preview_dialog.py`）：`Adw.Dialog`（宽 M 档 600、高 640 锚点）+ `HeaderBar`（左 Cancel、右主确认按钮，默认 suggested）+ `Adw.PreferencesPage` 单滚动层。不用 `Adw.AlertDialog` 塞大型 `extra_child`——实测在矮窗口下 AlertDialog 会把宽行组压成约 300px 的窄列、按钮堆叠盖住正文。各分区自上而下：
+
+- **Import Summary**：组描述展示解析/重复/无效/丢弃快捷键计数与错误、字面插入警告（`escape_markup` 后交给组描述）。丢弃快捷键提示保留正文与触发器。
+- **Existing Snippets**（仅存在重复触发器时）：可见单选行（`Gtk.CheckButton` 单选组，`set_activatable_widget` 整行可点、`a11y.label_widget` 补无障碍名）选「Skip Existing」或「Overwrite Existing」，主确认按钮文案随单选联动，点确认后关闭弹窗并走 `_perform_import`。无重复时直接「Import」。关闭不再走 `choose_finish` / `_pending_import` 中间态。
+- **Shortcut Details**：列出最多 6 条被丢弃快捷键的明细（超出的合并计数）；占用者是可改绑的应用动作或补全键时附「Open Keyboard Shortcuts」按钮。点击后弹窗自行关闭、`PreferencesDialog.reveal_page('shortcuts')` 切到快捷键页，并调用 `PageShortcuts.focus_shortcut_target(kind, identifier)`（处理 `ACTION_ALIAS_OWNERS` 别名解析与 `GLib.idle_add` 聚焦捕获按钮）。同时弹出带「Resume Import」按钮的持续 toast（`timeout=0`），点一下即用原 `import_result` 重新跑 dry-run 回到最新预览。
+- **Insertion Preview**：展示前 10 条片段的展开预览（由 `setzer/snippets/preview.py` 的 `render_snippet_preview` 生成）。`⟨n⟩` 只在预览里标记光标停靠位置（同位置的多个编号写成连续的 `⟨n⟩⟨m⟩`），不会写进文档；片段含 `$SELECTED_TEXT` 时用示例词 `selected text` 代替当前选区。预览文本用可选中的等宽 `Gtk.Label` 直接放进 `PreferencesPage` 的主滚动层，不嵌套 `TextView` 滚动框。
 
 冲突检测是双向的：应用动作、补全导航键与片段共用 `setzer/keyboard_shortcuts/reserved_shortcuts.py` 的同一份占用登记。在偏好设置 → 键盘快捷键里给动作或补全键改键时，同一张表会报出片段占用；确认「从片段中移除」后只清掉该片段的快捷键，正文与触发器保留。这样不会出现「动作与片段同键、谁生效取决于焦点」的静默覆盖。
 
@@ -115,7 +124,7 @@ snippet <trigger>,<accelerator>,<name>
 | `${1:default}` | 带默认值的跳转点 |
 | `${1\|first,second\|}` | 选择项，取第一个 |
 | `$0` | 最终光标位置 |
-| `•` | 旧式跳转点，按出现顺序等价于下一个 `$n`；**零宽**，不进正文 |
+| `•` | 旧式零宽跳转点，不进正文。纯 `•` 序列按出现顺序编号；与 `$n` 混用时排在**所有显式数字之后**（`$1 • $2` 里 `•` 编号为 3，Tab 顺序是 `1 → 2 → 3 → 0`，而源码位置是 `⟨1⟩ ⟨3⟩ ⟨2⟩`） |
 | `$SELECTED_TEXT` | 插入时替换为当前选区**原始文本**（不参与占位符解析与缩进 / Tab 转换）；没有选区时替换为空串，不会把 token 写进 `.tex` |
 | `\$` | 字面美元符（LaTeX 转义不被吞） |
 | `$...$`、`$$...$$` | LaTeX 数学定界符：同一行内成对、花括号配平时按原文保留，里面的 `$n` 不再解析 |
@@ -134,7 +143,9 @@ snippet <trigger>,<accelerator>,<name>
 
 内置插入动作走 `parse_template_body`，**完全不解析 `$`**，不受上述规则影响（通用 `\begin{•}` 补全模板是唯一例外，见 5.1）。
 
-片段编辑器的提醒都是非阻塞的：正文里出现无法闭合的 `${` 时显示一行警告（插入时仍按字面保留），表单有未保存改动时按 Cancel / Esc 会先确认是否丢弃。
+片段编辑器的提醒都是非阻塞的：正文里出现无法闭合的 `${` 或字面插入构造（外部变量、嵌套默认值、动态插值）时显示警告（插入时仍按字面保留），表单有未保存改动（含 `enabled` 与快捷键）时按 Cancel / Esc 会先确认是否丢弃。
+
+编辑器与导入预览共用 `render_snippet_preview`：它调用 `parse_snippet_body_with_selected_text` 渲染文本，并从 `occurrences` 推导出与 `SnippetSession` 完全一致的停靠顺序（去重后的正编号升序 + 末尾隐式或显式 `0`）与镜像编号（同一正编号出现 ≥2 次）。编辑器实时显示 `Stops (Tab order)`、镜像提示、`⟨n⟩` 图例（放在预览框上方，避免被折到首屏外）和带 `⟨n⟩` 标记的只读预览；弹窗内容包在单个 `Gtk.ScrolledWindow` 里（高 700 为表单 + 正文 + 预览的设计锚点，正文卡片限高 140–180、预览卡片限高 80–130）。
 
 所有用户片段入口（触发词 Tab 展开、片段专属快捷键、片段选择器、补全弹窗接受片段提案）都汇聚到 `Document.insert_snippet_text`。插入时正文的后续行会自动补上插入行的行首空白（`indent_text_with_whitespace_at_iter`，触发词展开取 `start_offset` 所在位置之前的行首空白）；「Tab 换空格」开启（`spaces_instead_of_tabs`）时正文里的 Tab 一并按 `tab_width` 转成空格。此外，**多行用户片段**还会按下面的规则决定是否自动补环境层级缩进（`_indent_snippet_environments`）：
 
@@ -246,4 +257,9 @@ Insert 菜单、`<Alt><Shift>F`（`\frac{•}{•}`）、`<Alt><Shift>L/R`（`\l
 
 Tab 展开还会避开 verbatim / `lstlisting` / `minted` 等字面环境（与自动补全共用 `code-context` 语法类）：那里 `\tau` 只是要显示的文本，展开成模板会写坏代码块。显式快捷键不受此限制——那是用户主动要求插入。注释不算字面环境，注释里的纯文本片段仍可用。
 
-片段选择器的空状态提供「Manage Snippets」按钮，直接打开偏好设置；Insert/Object 菜单也新增了 Snippet 入口，与 Table、Matrix 并列。
+片段选择器的空状态提供「Manage Snippets」按钮，直接打开偏好设置；若库内片段全部被禁用，空状态显示「All Snippets Are Disabled」并同样给出去偏好设置的入口。Insert/Object 菜单也有 Snippet 入口，与 Table、Matrix 并列。片段 Tab / 快捷键展开、补全提案与选择器只在 LaTeX 文档挂载（`document.py` 的 `_latex_features_ready` 分支），偏好页说明为 “every LaTeX document”。
+
+## 7 应用内指引与示例片段
+
+- **Snippet Guide**：片段库二级页顶栏右侧的「Guide」按钮打开 `setzer/dialogs/preferences/pages/snippet_guide.py` 的 `SnippetGuideDialog`（`Adw.Dialog` + `Adw.PreferencesPage`，默认右上角 X 为唯一关闭入口）。分五组说明：四种插入方式与当前补全唤出/接受键（从 settings 现取）、全部占位符与 Tab / Shift+Tab / Esc 规则、`$` 与数学公式消歧及公式内 `$•$` / `$${1}$` 写法、触发器与多行缩进规则、导入格式与 Gummi / 外部变量限制。副标题统一经 `escape_markup` 后再交给 `Adw.ActionRow`，防止 `<Alt>` 之类文本被当 Pango 标签吞掉。
+- **示例片段包**：`setzer/snippets/starter_pack.py` 的 `starter_snippets()` 返回 6 条核心 LaTeX 片段（`frac`、`env` 镜像环境名、`enum`、`sqrt`、`ta`、`wrapb` 包裹选区），**全部不绑快捷键**、不依赖 `enumitem` 等额外宏包。片段库底部的「Example Snippets」行点「Add」走 `store.import_snippets(..., overwrite=False)`：新触发器直接入库，已存在的同名触发器跳过、不覆盖用户改动；全部已存在时发一条说明 toast，新增成功时列表本身已可见、不重复发成功 toast。

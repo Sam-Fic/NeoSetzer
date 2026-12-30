@@ -68,6 +68,8 @@ def find_trigger_at_cursor(line_before_cursor: str,
         return None
     best_match = None
     for snippet in snippets:
+        if not getattr(snippet, 'enabled', True):
+            continue
         trigger = snippet.trigger
         if not trigger:
             continue

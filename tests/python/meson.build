@@ -301,6 +301,7 @@ foreach t : [
   ['test_snippet_expansion', 'test_snippet_expansion.py'],
   ['test_snippet_importers', 'test_snippet_importers.py'],
   ['test_snippet_placeholders', 'test_snippet_placeholders.py'],
+  ['test_snippet_preview_and_library', 'test_snippet_preview_and_library.py'],
   ['test_snippet_retry_policy', 'test_snippet_retry_policy.py'],
   ['test_snippet_search', 'test_snippet_search.py'],
   ['test_snippet_shortcuts', 'test_snippet_shortcuts.py'],

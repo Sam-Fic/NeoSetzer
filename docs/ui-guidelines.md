@@ -369,7 +369,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 
 | 场景 | 位置 | 理由 |
 |------|------|------|
-| 确认式对话框（Insert / Save / Apply）中的二元选项使用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file` | HIG 总体更推荐开关，并未规定「需确认才生效」必须用复选框；项目统一使用 Adw 行组件，与偏好页样式一致。若标签无法清楚表达开关两态，改用复选框或单选按钮 |
+| 确认式对话框（Insert / Save / Apply）中的二元选项使用 `Adw.SwitchRow` | `insert_image`、`insert_table`、`document_wizard`、`project_build_configuration`、`document_properties`、`include_bibtex_file`、`page_snippets`（片段编辑器 Enabled） | HIG 总体更推荐开关，并未规定「需确认才生效」必须用复选框；项目统一使用 Adw 行组件，与偏好页样式一致。若标签无法清楚表达开关两态，改用复选框或单选按钮 |
 | 预览「适合宽度」用 `Gtk.ToggleButton` 表示四档 fit 模式中的一档 | [preview_panel_viewgtk.py](../setzer/workspace/preview_panel/preview_panel_viewgtk.py) | 常用档位快捷入口 + 缩放菜单完整档位；presenter 仅在 `fit_to_width` 时置按下 |
 | 构建日志过滤器用 `Gtk.ToggleButton` + 手写 popover | [build_log_panel_viewgtk.py](../setzer/workspace/build_log/build_log_panel_viewgtk.py) | 规避 `Gtk.MenuButton` 在底部面板 / `Adw.Dialog` 内无法二次点击关闭的已知问题。按下态只表达弹层开合，过滤生效另用非 `flat` 表达（见 5.3）。 |
 | 主题选择器用 `Gtk.CheckButton` + `set_group()` 模拟单选并 CSS 重绘为色块 | [theme_selector.py](../setzer/popovers/theme_selector/theme_selector.py) | 自定义主题色块需要 CheckButton 的选中态；已设 `set_focus_on_click(False)` |

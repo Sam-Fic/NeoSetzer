@@ -19,7 +19,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, Gio, Gdk
+from gi.repository import Gtk, Adw, Gio, Gdk, GLib
 import json
 
 from setzer.ai_fix.availability import is_ai_agent_enabled
@@ -314,11 +314,42 @@ class PageShortcuts(object):
             group.add(row)
 
             self.completion_entries[setting_name] = {
+                'row': row,
                 'button': button,
                 'value': value,
                 'is_trigger': is_trigger,
                 'title': title,
             }
+
+    def focus_shortcut_target(self, kind, identifier):
+        '''Reveal and focus the capture button for an action or completion key.
+
+        Used by snippet import preview so a user can jump straight to the
+        binding that blocked a snippet shortcut. Unknown or non-bindable
+        targets (fixed keys) leave the Shortcuts page shown without focusing
+        an unrelated row.
+        '''
+        target = None
+        if kind == ACTION:
+            action_name = ACTION_ALIAS_OWNERS.get(identifier, identifier)
+            entry = self.shortcut_entries.get(action_name)
+            if entry is not None and entry['row'].get_visible():
+                target = entry['button']
+        elif kind == COMPLETION:
+            entry = self.completion_entries.get(identifier)
+            if entry is not None:
+                target = entry['button']
+        if target is None:
+            return False
+
+        def _focus():
+            root = target.get_root()
+            if root is not None:
+                target.grab_focus()
+            return False
+
+        GLib.idle_add(_focus)
+        return True
 
     def get_action_title(self, action_name):
         if self._action_titles is None:
@@ -661,6 +692,9 @@ class PageShortcuts(object):
         return None
 
     def _completion_owner_label(self, setting_name):
+        return self.completion_owner_label(setting_name)
+
+    def completion_owner_label(self, setting_name):
         entry = self.completion_entries.get(setting_name)
         title = entry.get('title') if entry is not None else None
         if not title:

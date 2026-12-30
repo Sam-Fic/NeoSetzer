@@ -58,8 +58,9 @@ class UserSnippet:
     created_at: str
     updated_at: str
     shortcut: str = ''
+    enabled: bool = True
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, str | bool]:
         return {
             'id': self.identifier,
             'name': self.name,
@@ -68,6 +69,7 @@ class UserSnippet:
             'created_at': self.created_at,
             'updated_at': self.updated_at,
             'shortcut': self.shortcut,
+            'enabled': self.enabled,
         }
 
     def to_export_dict(self) -> dict[str, str]:
@@ -78,7 +80,7 @@ class UserSnippet:
         make diffs between two exports unreadable, and nothing reads them
         back on import.  Only the fields the importer and the editor use
         are written, and an empty shortcut is omitted instead of written
-        as an empty string.
+        as an empty string. Local ``enabled`` state is deliberately not exported.
         '''
         record = {
             'name': self.name,
@@ -154,11 +156,12 @@ class UserSnippetStore:
         elif _PLAIN_TRIGGER_RE.fullmatch(trigger):
             if not 2 <= len(trigger) <= MAX_PLAIN_TRIGGER_LENGTH:
                 raise SnippetStoreError(_(
-                    'Snippet trigger must be 2–24 letters or numbers'))
+                    'Plain triggers must be 2–24 letters or digits and start '
+                    'with a letter'))
         else:
             raise SnippetStoreError(_(
-                'Snippet trigger must be a 2–24 character word or a LaTeX command '
-                'starting with a backslash'))
+                'Use a plain trigger starting with a letter (2–24 letters or '
+                'digits), or a LaTeX command such as \\tau'))
         if len(trigger) > MAX_TRIGGER_LENGTH:
             raise SnippetStoreError(_('Snippet trigger is too long'))
         return trigger
@@ -222,11 +225,19 @@ class UserSnippetStore:
             self._cached_snippets = snippets
         return list(snippets)
 
-    def create(self, name: str, trigger: str, body: str, shortcut: str = '') -> UserSnippet:
+    @staticmethod
+    def validate_enabled(enabled) -> bool:
+        if not isinstance(enabled, bool):
+            raise SnippetStoreError(_('Snippet enabled state must be true or false'))
+        return enabled
+
+    def create(self, name: str, trigger: str, body: str, shortcut: str = '',
+               enabled: bool = True) -> UserSnippet:
         name = self.validate_name(name)
         trigger = self.validate_trigger(trigger)
         body = self.validate_body(body)
         shortcut = self.validate_shortcut(shortcut)
+        enabled = self.validate_enabled(enabled)
         snippets = self._read_index()
         self._validate_unique_trigger(snippets, trigger)
         self._validate_unique_shortcut(snippets, shortcut)
@@ -234,18 +245,22 @@ class UserSnippetStore:
         timestamp = self._timestamp()
         snippet = UserSnippet(
             identifier=str(uuid.uuid4()), name=name, trigger=trigger, body=body,
-            created_at=timestamp, updated_at=timestamp, shortcut=shortcut)
+            created_at=timestamp, updated_at=timestamp, shortcut=shortcut,
+            enabled=enabled)
         self._write_index_atomic(snippets + [snippet])
         return snippet
 
     def update(self, identifier: str, name: str, trigger: str, body: str,
-               shortcut: str = '') -> UserSnippet:
+               shortcut: str = '', enabled: bool | None = None) -> UserSnippet:
         name = self.validate_name(name)
         trigger = self.validate_trigger(trigger)
         body = self.validate_body(body)
         shortcut = self.validate_shortcut(shortcut)
         snippets = self._read_index()
         existing = self._get_snippet(snippets, identifier)
+        if enabled is None:
+            enabled = existing.enabled
+        enabled = self.validate_enabled(enabled)
         self._validate_unique_trigger(snippets, trigger, ignored_identifier=existing.identifier)
         self._validate_unique_shortcut(
             snippets, shortcut, ignored_identifier=existing.identifier)
@@ -253,7 +268,21 @@ class UserSnippetStore:
         updated = UserSnippet(
             identifier=existing.identifier, name=name, trigger=trigger, body=body,
             created_at=existing.created_at, updated_at=self._timestamp(),
-            shortcut=shortcut)
+            shortcut=shortcut, enabled=enabled)
+        self._write_index_atomic([
+            updated if snippet.identifier == existing.identifier else snippet
+            for snippet in snippets])
+        return updated
+
+    def set_enabled(self, identifier: str, enabled: bool) -> UserSnippet:
+        enabled = self.validate_enabled(enabled)
+        snippets = self._read_index()
+        existing = self._get_snippet(snippets, identifier)
+        updated = UserSnippet(
+            identifier=existing.identifier, name=existing.name,
+            trigger=existing.trigger, body=existing.body,
+            created_at=existing.created_at, updated_at=self._timestamp(),
+            shortcut=existing.shortcut, enabled=enabled)
         self._write_index_atomic([
             updated if snippet.identifier == existing.identifier else snippet
             for snippet in snippets])
@@ -279,7 +308,9 @@ class UserSnippetStore:
         losing the snippet body, mirroring the editor's conflict policy.
         ``dry_run`` performs the same merge in memory and reports what would
         happen without touching the index, so the import preview can warn
-        about dropped shortcuts before the user commits.
+        about dropped shortcuts before the user commits. Overwriting keeps the
+        existing record's local ``enabled`` flag; newly imported records start
+        enabled.
         '''
         snippets = self._read_index()
         by_trigger = {snippet.trigger: snippet for snippet in snippets}
@@ -342,7 +373,8 @@ class UserSnippetStore:
                     body=body,
                     created_at=existing.created_at,
                     updated_at=timestamp,
-                    shortcut=shortcut)
+                    shortcut=shortcut,
+                    enabled=existing.enabled)
                 for index, snippet in enumerate(snippets):
                     if snippet.identifier == existing.identifier:
                         snippets[index] = record
@@ -413,7 +445,8 @@ class UserSnippetStore:
 
         Plain-word triggers are included here for manually opened completion;
         automatic completion still decides when to activate, so ordinary prose
-        is not interrupted by a popup on every letter.
+        is not interrupted by a popup on every letter. Disabled snippets are
+        skipped.
         '''
         if not isinstance(current_word, str) or not current_word:
             return []
@@ -429,6 +462,8 @@ class UserSnippetStore:
             return []
         proposals = []
         for snippet in snippets:
+            if not snippet.enabled:
+                continue
             if snippet.trigger.startswith(prefix):
                 proposals.append({
                     'command': snippet.trigger,
@@ -520,8 +555,11 @@ class UserSnippetStore:
         except SnippetStoreError:
             # 手改坏的快捷键不应连累整条片段；读取时降级为空。
             shortcut = ''
+        enabled = raw_snippet.get('enabled', True)
+        enabled = cls.validate_enabled(enabled)
         return UserSnippet(
-            identifier, name, trigger, body, created_at, updated_at, shortcut)
+            identifier, name, trigger, body, created_at, updated_at, shortcut,
+            enabled=enabled)
 
     def _ensure_directory(self):
         os.makedirs(self.directory, mode=0o700, exist_ok=True)

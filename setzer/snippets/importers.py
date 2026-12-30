@@ -99,6 +99,26 @@ def _annotate(result: ImportResult) -> ImportResult:
     return ImportResult(result.snippets, result.errors, tuple(warnings))
 
 
+def literal_only_constructs(body: str) -> list[str]:
+    '''Return constructs in ``body`` that NeoSetzer inserts without evaluating.
+
+    Used by the manual snippet editor so hand-written bodies get the same
+    heads-up that the import preview already shows. ``$SELECTED_TEXT`` is
+    supported by NeoSetzer and therefore excluded.
+    '''
+    if not isinstance(body, str):
+        return []
+    found = []
+    for variable in _EDITOR_VARIABLE_RE.findall(body):
+        if variable != '$SELECTED_TEXT' and variable not in found:
+            found.append(variable)
+    if _NESTED_PLACEHOLDER_RE.search(body):
+        found.append(_('nested placeholder'))
+    if _DYNAMIC_INTERPOLATION_RE.search(body):
+        found.append(_('dynamic interpolation'))
+    return found
+
+
 def _body_warnings(name: str, body: str) -> list[str]:
     '''Report constructs that import fine but will not expand as expected.'''
     warnings = []

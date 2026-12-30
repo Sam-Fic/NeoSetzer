@@ -172,13 +172,15 @@ class SnippetExpansionController(object):
             snippets = tuple(self.store.list_snippets())
         except SnippetStoreError:
             return self._snippets
+        active = tuple(
+            snippet for snippet in snippets if getattr(snippet, 'enabled', True))
         shortened = {}
-        for snippet in snippets:
+        for snippet in active:
             accelerator = normalize_accelerator(snippet.shortcut)
             if accelerator:
                 shortened.setdefault(accelerator, snippet)
         self._revision = revision
-        self._snippets = snippets
+        self._snippets = active
         self._shortcut_map = shortened
         return snippets
 
