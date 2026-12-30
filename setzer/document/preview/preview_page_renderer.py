@@ -18,7 +18,8 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import GObject, Gdk, GLib
+gi.require_version('Adw', '1')
+from gi.repository import Adw, GObject, Gdk, GLib
 import cairo
 
 import threading, queue
@@ -122,9 +123,12 @@ class PreviewPageRenderer(Observable):
             'layout_changed',
             getattr(self, 'on_layout_changed', self.on_layout_or_position_changed))
         self.preview.connect('recolor_pdf_changed', self.on_recolor_pdf_changed)
-        # 保存回调引用以便 shutdown 时断开 settings 单例连接。
-        self._settings_callback = self.on_settings_changed
-        self.preview.document.settings.connect('settings_changed', self._settings_callback)
+        # The style manager outlives the preview: shutdown disconnects these.
+        self._theme_idle_id = None
+        self._style_manager = Adw.StyleManager.get_default()
+        self._style_handlers = [
+            self._style_manager.connect(signal, self.on_theme_changed)
+            for signal in ('notify::dark', 'notify::high-contrast')]
 
         self.page_render_count_lock = threading.Lock()
         self.page_render_count = dict()
@@ -268,11 +272,17 @@ class PreviewPageRenderer(Observable):
     def on_recolor_pdf_changed(self, preview):
         self.update_rendered_pages()
 
-    def on_settings_changed(self, settings, parameter):
-        section, item, value = parameter
+    def on_theme_changed(self, style_manager, pspec):
+        # The new theme colors can only be read after this signal.
+        if self._theme_idle_id is None:
+            self._theme_idle_id = GLib.idle_add(self._render_with_new_theme)
 
-        if item == 'color_scheme':
-            self.update_rendered_pages()
+    def _render_with_new_theme(self):
+        self._theme_idle_id = None
+        if self.preview.recolor_pdf:
+            # Pages and magnifier both listen to this.
+            self.preview.add_change_code('recolor_pdf_changed')
+        return GLib.SOURCE_REMOVE
 
     def activate(self):
         with self._result_delivery_lock:
@@ -367,10 +377,12 @@ class PreviewPageRenderer(Observable):
             except queue.Empty:
                 pass
         self.render_queue.put(None)
-        try:
-            self.preview.document.settings.disconnect('settings_changed', self._settings_callback)
-        except (TypeError, KeyError, AttributeError):
-            pass
+        for handler_id in self._style_handlers:
+            self._style_manager.disconnect(handler_id)
+        self._style_handlers = []
+        if self._theme_idle_id is not None:
+            GLib.Source.remove(self._theme_idle_id)
+            self._theme_idle_id = None
 
     def render_page_loop(self):
         while not self._shutting_down:

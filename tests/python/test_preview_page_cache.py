@@ -58,6 +58,8 @@ def _renderer_method(name, **namespace):
 
 
 class _MainLoop:
+    SOURCE_REMOVE = False
+
     def __init__(self):
         self.sources = {}
         self.added = []
@@ -140,15 +142,17 @@ class _Preview:
 
 
 class _RendererHarness:
+    style_manager = Mock()
     _initialize = _renderer_method(
-        '__init__', Observable=SimpleNamespace(__init__=lambda self: None))
+        '__init__', Observable=SimpleNamespace(__init__=lambda self: None),
+        Adw=SimpleNamespace(StyleManager=SimpleNamespace(
+            get_default=lambda: _RendererHarness.style_manager)))
     update_rendered_pages = _renderer_method('update_rendered_pages')
     rendered_pages_loop = _renderer_method('rendered_pages_loop')
     activate = _renderer_method('activate')
     deactivate = _renderer_method('deactivate')
     on_layout_or_position_changed = _renderer_method('on_layout_or_position_changed')
     on_recolor_pdf_changed = _renderer_method('on_recolor_pdf_changed')
-    on_settings_changed = _renderer_method('on_settings_changed')
     invalidate_magnifier_requests = _renderer_method('invalidate_magnifier_requests')
     _queue_rendered_page = _renderer_method('_queue_rendered_page')
     _wake_rendered_pages_loop = _renderer_method('_wake_rendered_pages_loop')
@@ -163,7 +167,10 @@ class _RendererHarness:
             ImageSurface=lambda format, width, height: _FakeSurface(width, height),
             Context=Mock(),
         )
+        self.style_manager.reset_mock()
+        self.style_manager.connect.side_effect = [101, 102]
         for name in ('_request_rendered_pages_delivery', 'shutdown',
+                     'on_theme_changed', '_render_with_new_theme',
                      'render_page_loop', '_process_magnifier_cache_todo'):
             method = _renderer_method(name, GObject=self.main_loop, GLib=self.main_loop,
                                       cairo=cairo,
@@ -532,6 +539,28 @@ class TestPreviewPageCache(unittest.TestCase):
                     matching_theme_colors=None, colors_key=None,
                     anchor_x_pt=50.0, anchor_y_pt=50.0)
 
+    def test_light_dark_switch_renders_recolored_pages_again(self):
+        renderer = _RendererHarness(1)
+        renderer.preview.add_change_code = Mock()
+        self.assertEqual([call.args[0] for call in renderer.style_manager.connect.call_args_list],
+                         ['notify::dark', 'notify::high-contrast'])
+        for recolor in (False, True):
+            renderer.preview.recolor_pdf = recolor
+            # Dark and high contrast can change together.
+            renderer.on_theme_changed(None, None)
+            renderer.on_theme_changed(None, None)
+            self.assertEqual(len(renderer.main_loop.sources), 1)
+            renderer.preview.add_change_code.assert_not_called()
+            renderer.main_loop.dispatch()
+        renderer.preview.add_change_code.assert_called_once_with('recolor_pdf_changed')
+
+    def test_shutdown_drops_a_waiting_theme_change(self):
+        renderer = _RendererHarness(1)
+        renderer.on_theme_changed(None, None)
+        renderer.shutdown()
+        self.assertEqual(renderer.main_loop.removed, [1])
+        self.assertIsNone(renderer._theme_idle_id)
+
     def test_shutdown_cancels_idles_and_rejects_late_results_without_join(self):
         renderer = _RendererHarness(1)
         renderer.activate()
@@ -552,8 +581,8 @@ class TestPreviewPageCache(unittest.TestCase):
         self.assertTrue(renderer.render_queue_low_priority.empty())
         self.assertIsNone(renderer.render_queue.get_nowait())
         renderer._render_thread.join.assert_not_called()
-        renderer.preview.document.settings.disconnect.assert_called_once_with(
-            'settings_changed', renderer._settings_callback)
+        self.assertEqual([call.args for call in renderer.style_manager.disconnect.call_args_list],
+                         [(101,), (102,)])
         self.produce_in_thread(lambda: renderer._queue_rendered_page(self.result(None)))
         self.produce_in_thread(lambda: renderer._process_magnifier_cache_todo(self.magnifier_task()))
         renderer.activate()
