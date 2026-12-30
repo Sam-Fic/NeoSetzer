@@ -51,6 +51,7 @@ foreach t : [
   ['test_ai_agent_disabled_entries', 'test_ai_agent_disabled_entries.py'],
   ['test_ai_annotation_widgets', 'test_ai_annotation_widgets.py'],
   ['test_ai_annotations', 'test_ai_annotations.py'],
+  ['test_build_diagnostics_citation', 'test_build_diagnostics_citation.py'],
   ['test_diff_blocks', 'test_diff_blocks.py'],
   ['test_diff_edge_cases', 'test_diff_edge_cases.py'],
   ['test_diff_backend_selection', 'test_diff_backend_selection.py'],
