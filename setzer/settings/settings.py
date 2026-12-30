@@ -38,9 +38,12 @@ from setzer.helpers.persistence import (
 SETTINGS_FILE_FORMAT = 'neosetzer-settings'
 SETTINGS_FILE_VERSION = 2
 
+OVERVIEW_MAP_SIZES = ('proportional', 'fill', 'fit')
+
 # 枚举型偏好：导入时只接受列出的取值，否则偏好页下拉框的 .index() 会抛错。
 # 未列出的字符串键只做类型校验（如路径、字体、快捷键等自由文本）。
 _IMPORT_ENUM_VALUES = {
+    'overview_map_size': OVERVIEW_MAP_SIZES,
     'autoshow_build_log': ('errors', 'errors_warnings', 'all', 'never'),
     'auto_build_autoshow_log': ('errors', 'errors_warnings', 'all', 'never'),
     'build_option_system_commands': ('disable', 'restricted', 'enable'),
@@ -536,6 +539,8 @@ class Settings(Observable):
         self.defaults['preferences']['show_overview_map'] = False
         # Points. The width of the map follows from it.
         self.defaults['preferences']['overview_map_font_size'] = 1.0
+        # Vertical size mode, as in VS Code's editor.minimap.size.
+        self.defaults['preferences']['overview_map_size'] = 'proportional'
         # 编辑器软换行只是显示层行为（document_presenter 调 set_wrap_mode），
         # 不会改写文件内容，也不影响 verbatim 等环境的实际文本。默认关闭以保持
         # 「显示行 = 源文件行」一一对应：构建日志/警告行号、SyncTeX 跳转与

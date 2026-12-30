@@ -13,12 +13,14 @@ import gi
 gi.require_version('Gdk', '4.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gdk, GLib, Gtk, GtkSource
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource
 
 from setzer.collab.cursors import adw_avatar_bright_rgb
 import setzer.document.overview_map.overview_map as overview_map
 import setzer.document.overview_map.overview_map_viewgtk as overview_map_viewgtk
 from setzer.document.overview_map.overview_map_viewgtk import OverviewMapView
+from setzer.settings.settings import Settings
+from setzer.workspace.actions.actions import Actions
 
 if not getattr(builtins, '_', None):
     builtins._ = lambda s: s
@@ -62,7 +64,7 @@ class OverviewMapTest(unittest.TestCase):
         self.addCleanup(sl_patcher.stop)
         self.settings = FakeSettings(
             show_overview_map=False, enable_line_wrapping=False,
-            overview_map_font_size=1.0)
+            overview_map_font_size=1.0, overview_map_size='proportional')
         self.document_view = Mock()
         self.document = SimpleNamespace(
             view=self.document_view, settings=self.settings,
@@ -110,6 +112,17 @@ class OverviewMapTest(unittest.TestCase):
         overview = self.create_shown()
         overview.view.on_reset()
         self.assertEqual(self.settings.values['overview_map_font_size'], 1.0)
+
+    def test_size_mode_follows_settings_and_reaches_all_maps(self):
+        first = self.create_shown()
+        second = overview_map.OverviewMap(self.document)
+        first.view.set_size_mode.assert_called_with('proportional')
+        self.settings.set_value('preferences', 'overview_map_size', 'fill')
+        first.view.set_size_mode.assert_called_with('fill')
+        second.view.set_size_mode.assert_called_with('fill')
+        self.settings.set_value('preferences', 'overview_map_size', 'fit')
+        first.view.set_size_mode.assert_called_with('fit')
+        second.view.set_size_mode.assert_called_with('fit')
 
     def test_width_is_limited(self):
         size = overview_map.font_size_for_width
@@ -197,17 +210,115 @@ class OverviewMapTest(unittest.TestCase):
         overview.view.set_collaborator_peers.assert_called_once_with(
             [{'name': 'Alice', 'head': 3}])
 
-class _Rect:
 
-    def __init__(self, y=0, height=0):
-        self.y = y
-        self._height = height
+class OverviewMapSettingsAndMenuUnitTest(unittest.TestCase):
 
-    def get_y(self):
-        return self.y
+    def test_defaults_and_import_validation(self):
+        settings = Settings.__new__(Settings)
+        settings.defaults = {}
+        settings.set_defaults()
+        self.assertEqual(
+            settings.defaults['preferences']['overview_map_size'],
+            'proportional')
+        for mode in ('proportional', 'fill', 'fit'):
+            self.assertTrue(settings.is_valid_imported_value(
+                'preferences', 'overview_map_size', mode))
+        for bad in ('stretch', '', None, 1):
+            self.assertFalse(settings.is_valid_imported_value(
+                'preferences', 'overview_map_size', bad))
 
-    def get_height(self):
-        return self._height
+    def test_menu_model_sections_and_targets(self):
+        model = Gio.Menu()
+        overview_map_viewgtk.append_overview_map_sections(model)
+        self.assertEqual(model.get_n_items(), 2)
+
+        toggle_section = model.get_item_link(0, Gio.MENU_LINK_SECTION)
+        self.assertEqual(toggle_section.get_n_items(), 1)
+        label = toggle_section.get_item_attribute_value(0, 'label', None)
+        action = toggle_section.get_item_attribute_value(0, 'action', None)
+        self.assertEqual(label.get_string(), 'Show Overview Map')
+        self.assertEqual(action.get_string(), 'win.toggle-overview-map')
+
+        size_section = model.get_item_link(1, Gio.MENU_LINK_SECTION)
+        self.assertEqual(size_section.get_n_items(), 1)
+        sub_label = size_section.get_item_attribute_value(0, 'label', None)
+        self.assertEqual(sub_label.get_string(), 'Vertical Size')
+        submenu = size_section.get_item_link(0, Gio.MENU_LINK_SUBMENU)
+        self.assertIsNotNone(submenu)
+        self.assertEqual(submenu.get_n_items(), 3)
+        for index, (expected_label, expected_target) in enumerate((
+                ('Proportional', 'proportional'),
+                ('Fill', 'fill'),
+                ('Fit', 'fit'))):
+            item_label = submenu.get_item_attribute_value(
+                index, 'label', None).get_string()
+            item_action = submenu.get_item_attribute_value(
+                index, 'action', None).get_string()
+            target = submenu.get_item_attribute_value(
+                index, 'target', None)
+            self.assertEqual(item_label, expected_label)
+            self.assertEqual(item_action, 'win.set-overview-map-size')
+            self.assertIsNotNone(target)
+            self.assertEqual(target.get_string(), expected_target)
+
+    def test_set_size_mode_normalizes_invalid_values(self):
+        view = SimpleNamespace(
+            _size_mode='proportional',
+            canvas=SimpleNamespace(queue_allocate=lambda: None),
+            queue_draw_marks=lambda *a: None,
+        )
+        set_size_mode = OverviewMapView.set_size_mode.__get__(view)
+        get_size_mode = OverviewMapView.get_size_mode.__get__(view)
+        set_size_mode('fill')
+        self.assertEqual(get_size_mode(), 'fill')
+        set_size_mode('fit')
+        self.assertEqual(get_size_mode(), 'fit')
+        set_size_mode('bogus')
+        self.assertEqual(get_size_mode(), 'proportional')
+
+    def _make_actions(self, **values):
+        settings = FakeSettings(**values)
+        a = Actions.__new__(Actions)
+        a.settings = settings
+        a.actions = {}
+        toggle = Gio.SimpleAction.new_stateful(
+            'toggle-overview-map', None,
+            GLib.Variant.new_boolean(bool(values['show_overview_map'])))
+        toggle.connect('activate', a.toggle_overview_map)
+        size = Gio.SimpleAction.new_stateful(
+            'set-overview-map-size', GLib.VariantType('s'),
+            GLib.Variant('s', values['overview_map_size']))
+        size.connect('activate', a.set_overview_map_size)
+        a.actions['toggle-overview-map'] = toggle
+        a.actions['set-overview-map-size'] = size
+        settings.connect('settings_changed', a.on_overview_map_setting_changed)
+        return a, settings, toggle, size
+
+    def test_actions_toggle_and_select_size_sync_state(self):
+        a, settings, toggle, size = self._make_actions(
+            show_overview_map=True, overview_map_size='proportional')
+        toggle.activate(None)
+        self.assertFalse(settings.values['show_overview_map'])
+        self.assertFalse(toggle.get_state().get_boolean())
+        toggle.activate(None)
+        self.assertTrue(settings.values['show_overview_map'])
+        self.assertTrue(toggle.get_state().get_boolean())
+
+        size.activate(GLib.Variant('s', 'fill'))
+        self.assertEqual(settings.values['overview_map_size'], 'fill')
+        self.assertEqual(size.get_state().get_string(), 'fill')
+        size.activate(GLib.Variant('s', 'invalid'))
+        self.assertEqual(settings.values['overview_map_size'], 'fill')
+        self.assertEqual(size.get_state().get_string(), 'fill')
+
+        settings.set_value('preferences', 'overview_map_size', 'fit')
+        self.assertEqual(size.get_state().get_string(), 'fit')
+        settings.values['overview_map_size'] = 'proportional'
+        settings.values['show_overview_map'] = False
+        a.on_overview_map_setting_changed(settings, ('preferences', None, None))
+        self.assertEqual(size.get_state().get_string(), 'proportional')
+        self.assertFalse(toggle.get_state().get_boolean())
+        a.on_overview_map_setting_changed(settings, 'bad-payload')
 
 
 class _KIter:
@@ -399,7 +510,8 @@ class MappingUnitTest(unittest.TestCase):
     MAP_H = [3.0, 9.0, 6.0, 3.0, 12.0]
     TOP_MARGIN = 10.0
 
-    def make_view(self, ed_h=None, map_h=None):
+    def make_view(self, ed_h=None, map_h=None, size_mode='proportional',
+                  view_h=600.0, visible_h=120.0, page_size=50.0):
         ed_h = list(ed_h or self.ED_H)
         map_h = list(map_h or self.MAP_H)
         knots = [(0.0, 0.0)]
@@ -409,7 +521,7 @@ class MappingUnitTest(unittest.TestCase):
         e_knots = [pair[0] for pair in knots]
         k_knots = [pair[1] for pair in knots]
 
-        state = {'map_yoffset': 50.0, 'map_offset_in_view': 7.0}
+        state = {'map_yoffset': 50.0}
 
         def w2b(_kind, _x, y):
             return (0, y + state['map_yoffset'])
@@ -426,7 +538,8 @@ class MappingUnitTest(unittest.TestCase):
             return (_KIter(line), e_knots[line])
 
         ed_adj = _FakeAdjustment(
-            value=100.0, lower=0.0, upper=e_knots[-1] + 20.0, page_size=50.0)
+            value=100.0, lower=0.0, upper=e_knots[-1] + 20.0,
+            page_size=page_size)
         buffer = SimpleNamespace(
             get_line_count=lambda: len(ed_h),
             get_iter_at_line=lambda line: (True, _KIter(line)),
@@ -436,7 +549,7 @@ class MappingUnitTest(unittest.TestCase):
             get_line_yrange=lambda it: (e_knots[it.line], ed_h[it.line]),
             get_line_at_y=lambda y: editor_line_at(y),
             get_visible_rect=lambda: SimpleNamespace(
-                y=ed_adj.get_value() - self.TOP_MARGIN, height=120.0),
+                y=ed_adj.get_value() - self.TOP_MARGIN, height=visible_h),
             get_top_margin=lambda: self.TOP_MARGIN,
             scroll_to_iter=Mock(),
         )
@@ -445,16 +558,15 @@ class MappingUnitTest(unittest.TestCase):
             get_line_at_y=lambda y: map_line_at(y),
             window_to_buffer_coords=w2b,
             buffer_to_window_coords=b2w,
-            compute_bounds=lambda _t: (
-                True, _Rect(state['map_offset_in_view'], 600.0)),
         )
         view = SimpleNamespace(
             _buffer=buffer, _source_view=source_view, map=map_widget,
-            get_height=lambda: 600.0)
+            _size_mode=size_mode, get_height=lambda: view_h)
         for name in ('_line_span', '_editor_y_to_map_y', '_map_y_to_editor_y',
-                     '_viewport_layout_bounds', '_box_height_layout',
-                     '_map_widget_y_for_layout',
-                     '_map_layout_to_view_y', '_view_y_to_map_layout',
+                     '_viewport_layout_bounds',
+                     '_map_widget_y_for_layout', '_box_frac',
+                     '_map_view_transform', '_map_layout_to_view_y',
+                     '_view_y_to_map_layout',
                      '_viewport_area', '_editor_value_per_map_pixel',
                      '_jump_to'):
             setattr(view, name, getattr(OverviewMapView, name).__get__(view))
@@ -476,18 +588,18 @@ class MappingUnitTest(unittest.TestCase):
         # visible.y = value - 10; choose value = 90 -> visible.y = 80 (line 2 start).
         ed_adj.set_value(90.0)
         top, box_h = view._viewport_area()
-        # Line 2 map start knot is 12 -> view y = 12 - 4 + 7 = 15.
-        self.assertAlmostEqual(top, 15.0, places=6)
+        # Canonical slider position: max_box_top * box_frac (box is 9 map px tall).
+        expected_top = (600.0 - 9.0) * (90.0 / 210.0)
+        self.assertAlmostEqual(top, expected_top, delta=1.0)
         expected_bot = view._map_layout_to_view_y(view._editor_y_to_map_y(80.0 + 120.0))
         self.assertAlmostEqual(top + box_h, expected_bot, delta=1e-6)
 
     def test_jump_maps_clicked_minimap_point_to_editor_top_directly(self):
         view, ed_adj, source_view, state = self.make_view()
         state['map_yoffset'] = 4.0
-        # Pick a view y corresponding to map layout y = 7 (mid of line 1).
+        # Pick the view y where map layout y = 7 (mid of line 1) is drawn.
         map_layout_y = 7
-        map_widget_y = map_layout_y - state['map_yoffset']
-        view_y = map_widget_y + state['map_offset_in_view']
+        view_y = view._map_layout_to_view_y(map_layout_y)
         expected_ey = view._map_y_to_editor_y(map_layout_y)
         view._jump_to(view_y)
         self.assertEqual(len(ed_adj.writes), 1)
@@ -512,6 +624,114 @@ class MappingUnitTest(unittest.TestCase):
         value_span = ed_adj.get_upper() - ed_adj.get_page_size() - ed_adj.get_lower()
         self.assertAlmostEqual(ratio, value_span / max_box_top, places=9)
         self.assertGreater(ratio, 0.0)
+
+    def _assert_box_frames_visible_lines(self, view, source_view, delta=1):
+        top, box_h = view._viewport_area()
+        vis = source_view.get_visible_rect()
+        ed_top_line = source_view.get_line_at_y(int(vis.y))[0].get_line()
+        ed_bot_line = source_view.get_line_at_y(
+            int(vis.y + vis.height - 1))[0].get_line()
+        map_top_line = view.map.get_line_at_y(
+            int(view._view_y_to_map_layout(top)))[0].get_line()
+        map_bot_line = view.map.get_line_at_y(
+            int(view._view_y_to_map_layout(top + box_h)))[0].get_line()
+        self.assertAlmostEqual(map_top_line, ed_top_line, delta=delta)
+        self.assertAlmostEqual(map_bot_line, ed_bot_line, delta=delta)
+
+    def test_fill_short_file_stretches_to_full_height_and_stays_stationary(self):
+        ed_h = [20.0] * 120
+        map_h = [2.0] * 120
+        view, ed_adj, source_view, _state = self.make_view(
+            ed_h=ed_h, map_h=map_h, size_mode='fill',
+            view_h=600.0, visible_h=200.0, page_size=200.0)
+        origin0, scale = view._map_view_transform()
+        self.assertAlmostEqual(scale, 600.0 / 240.0, places=9)
+        k_min = view._line_span(0)[2]
+        k_max = view._line_span(119)[3]
+        self.assertAlmostEqual(view._map_layout_to_view_y(k_min), 0.0, places=6)
+        self.assertAlmostEqual(
+            view._map_layout_to_view_y(k_max), 600.0, places=6)
+
+        value_span = ed_adj.get_upper() - ed_adj.get_page_size() - ed_adj.get_lower()
+        for frac in (0.0, 0.35, 0.7, 1.0):
+            ed_adj.set_value(ed_adj.get_lower() + value_span * frac)
+            origin, cur_scale = view._map_view_transform()
+            self.assertAlmostEqual(origin, origin0, places=9)
+            self.assertAlmostEqual(cur_scale, scale, places=9)
+            self._assert_box_frames_visible_lines(view, source_view)
+            top, box_h = view._viewport_area()
+            self.assertGreaterEqual(top, -1.0)
+            self.assertLessEqual(top + box_h, 601.0)
+
+        for k in (0.0, 10.3, 117.6, 239.0):
+            back = view._view_y_to_map_layout(view._map_layout_to_view_y(k))
+            self.assertAlmostEqual(back, k, delta=1.0)
+
+    def test_fill_long_file_matches_proportional(self):
+        ed_h = [20.0] * 200
+        map_h = [5.0] * 200
+        view_fill, adj_fill, _sv1, _ = self.make_view(
+            ed_h=ed_h, map_h=map_h, size_mode='fill', view_h=600.0)
+        view_prop, adj_prop, _sv2, _ = self.make_view(
+            ed_h=ed_h, map_h=map_h, size_mode='proportional', view_h=600.0)
+        span = adj_fill.get_upper() - adj_fill.get_page_size() - adj_fill.get_lower()
+        for frac in (0.0, 0.3, 0.8):
+            adj_fill.set_value(adj_fill.get_lower() + span * frac)
+            adj_prop.set_value(adj_prop.get_lower() + span * frac)
+            _o, scale = view_fill._map_view_transform()
+            self.assertEqual(scale, 1.0)
+            self.assertAlmostEqual(
+                view_fill._map_view_transform()[0],
+                view_prop._map_view_transform()[0], places=9)
+            self.assertAlmostEqual(
+                view_fill._viewport_area()[0],
+                view_prop._viewport_area()[0], places=6)
+
+    def test_fit_long_file_shrinks_to_view_height_and_stays_stationary(self):
+        ed_h = [20.0] * 200
+        map_h = [4.0] * 200
+        view, ed_adj, source_view, _state = self.make_view(
+            ed_h=ed_h, map_h=map_h, size_mode='fit',
+            view_h=400.0, visible_h=100.0, page_size=100.0)
+        origin0, scale = view._map_view_transform()
+        self.assertAlmostEqual(scale, 0.5, places=9)
+        k_min = view._line_span(0)[2]
+        k_max = view._line_span(199)[3]
+        self.assertAlmostEqual(view._map_layout_to_view_y(k_min), 0.0, places=6)
+        self.assertAlmostEqual(
+            view._map_layout_to_view_y(k_max), 400.0, places=6)
+
+        span = ed_adj.get_upper() - ed_adj.get_page_size() - ed_adj.get_lower()
+        for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
+            ed_adj.set_value(ed_adj.get_lower() + span * frac)
+            origin, cur_scale = view._map_view_transform()
+            self.assertAlmostEqual(origin, origin0, places=9)
+            self.assertAlmostEqual(cur_scale, scale, places=9)
+            self._assert_box_frames_visible_lines(view, source_view)
+            top, box_h = view._viewport_area()
+            self.assertGreaterEqual(top, -1.0)
+            self.assertLessEqual(top + box_h, 401.0)
+
+        for k in (0.0, 7.3, 200.6, 799.0):
+            back = view._view_y_to_map_layout(view._map_layout_to_view_y(k))
+            self.assertAlmostEqual(back, k, delta=1.0)
+
+    def test_fit_short_file_does_not_enlarge(self):
+        view, ed_adj, source_view, _state = self.make_view(size_mode='fit')
+        origin0, scale = view._map_view_transform()
+        self.assertEqual(scale, 1.0)
+        k_min = view._line_span(0)[2]
+        k_max = view._line_span(4)[3]
+        self.assertAlmostEqual(view._map_layout_to_view_y(k_min), 0.0, places=6)
+        self.assertAlmostEqual(view._map_layout_to_view_y(k_max), 33.0, places=6)
+        ed_adj.set_value(150.0)
+        self.assertAlmostEqual(
+            view._map_view_transform()[0], origin0, places=9)
+        self._assert_box_frames_visible_lines(view, source_view)
+
+    def test_transform_guards_nonpositive_height(self):
+        view, _adj, _sv, _state = self.make_view(size_mode='fit', view_h=0.0)
+        self.assertEqual(view._map_view_transform(), (0.0, 1.0))
 
 
 class MarksAndViewportDrawUnitTest(unittest.TestCase):
@@ -538,8 +758,8 @@ class MarksAndViewportDrawUnitTest(unittest.TestCase):
             get_marks=get_marks,
             get_mark_color=lambda kind: (1.0, 0.0, 0.0, 1.0),
             _buffer=buffer,
+            _map_view_transform=lambda: (map_origin, 1.0),
             map=SimpleNamespace(
-                compute_bounds=lambda _t: (True, _Rect(map_origin, 600)),
                 window_to_buffer_coords=lambda kind, x, y: (
                     0, y + map_yoffset),
                 buffer_to_window_coords=lambda kind, x, y: (
@@ -560,6 +780,38 @@ class MarksAndViewportDrawUnitTest(unittest.TestCase):
         mark_width = module.UIZoomManager.scale_px(module.MARK_WIDTH)
         self.assertEqual(
             rects, [(0, 15, mark_width, 3), (0, 21, mark_width, 2)])
+
+    def test_marks_height_scales_with_map_scale(self):
+        module = overview_map_viewgtk
+        iters = {2: object(), 3: object()}
+        buffer = SimpleNamespace(
+            get_iter_at_line=lambda line: (True, iters[line]))
+        yranges = {iters[2]: (100, 4), iters[3]: (120, 1)}
+        view = SimpleNamespace(
+            get_marks=lambda first, last: [(3, 'error'), (4, 'error')],
+            get_mark_color=lambda kind: (1.0, 0.0, 0.0, 1.0),
+            _buffer=buffer,
+            _map_view_transform=lambda: (-50.0, 1.5),
+            map=SimpleNamespace(
+                window_to_buffer_coords=lambda kind, x, y: (0, y),
+                buffer_to_window_coords=lambda kind, x, y: (0, y),
+                get_line_at_y=lambda y: (
+                    SimpleNamespace(get_line=lambda: 0), 0),
+                get_line_yrange=lambda it: yranges[it],
+            ),
+        )
+        for name in ('_map_widget_y_for_layout', '_map_layout_to_view_y',
+                     '_view_y_to_map_layout'):
+            setattr(view, name,
+                    getattr(OverviewMapView, name).__get__(view))
+        ctx = Mock()
+        area = SimpleNamespace(get_direction=lambda: Gtk.TextDirection.LTR)
+        with patch.object(module.Gdk, 'cairo_set_source_rgba'):
+            OverviewMapView._draw_marks(view, area, ctx, 5, 300)
+        mark_width = module.UIZoomManager.scale_px(module.MARK_WIDTH)
+        rects = sorted(c.args for c in ctx.rectangle.call_args_list)
+        self.assertEqual(
+            rects, [(0, 100.0, mark_width, 6.0), (0, 130.0, mark_width, 2)])
 
     def test_viewport_draw_clips_and_fills(self):
         module = overview_map_viewgtk
@@ -589,8 +841,8 @@ class MarksAndViewportDrawUnitTest(unittest.TestCase):
                 get_char_count=lambda: char_count,
                 get_iter_at_offset=get_iter_at_offset),
             _collaborator_peers=peers,
+            _map_view_transform=lambda: (map_origin, 1.0),
             map=SimpleNamespace(
-                compute_bounds=lambda _t: (True, _Rect(map_origin, 600)),
                 buffer_to_window_coords=lambda kind, x, y: (
                     0, y - map_yoffset),
                 get_line_yrange=lambda it: yranges[it[1]],
@@ -951,6 +1203,276 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
     def test_wrap_mismatch_box_and_marks_wide_editor(self):
         self._check_wrap_box_and_marks(1150)
 
+    def _minimap_text_rows_and_pixels(self):
+        '''Render omv with overlays hidden; text rows and raw pixel buffer.'''
+        omv = self.omv
+        overlays = (
+            omv.viewport_box, omv.marks, omv.collaborator_marks, omv.handle)
+        saved = [(w, w.get_visible()) for w in overlays]
+        try:
+            for w, _vis in saved:
+                w.set_visible(False)
+            _pump(80)
+            raw, stride, ox, oy, om_w, om_h = self._render_rgb_rows()
+        finally:
+            for w, vis in saved:
+                w.set_visible(vis)
+            omv.queue_draw_marks()
+            _pump(40)
+
+        rows = []
+        for yy in range(om_h):
+            counts = {}
+            for xx in range(1, max(2, om_w - 1)):
+                off = (oy + yy) * stride + (ox + xx) * 4
+                key = bytes(raw[off:off + 3])
+                counts[key] = counts.get(key, 0) + 1
+            bg = max(counts.items(), key=lambda kv: kv[1])[0]
+            for xx in range(4, max(5, om_w - 4)):
+                off = (oy + yy) * stride + (ox + xx) * 4
+                if sum(abs(raw[off + c] - bg[c]) for c in range(3)) > 40:
+                    rows.append(yy)
+                    break
+        return rows, (raw, stride, ox, oy, om_w, om_h)
+
+    @staticmethod
+    def _pixel_diff_count(buf_a, buf_b):
+        raw_a, stride_a, ox_a, oy_a, om_w, om_h = buf_a
+        raw_b, stride_b, ox_b, oy_b, _w, _h = buf_b
+        diffs = 0
+        for yy in range(om_h):
+            for xx in range(4, max(5, om_w - 4)):
+                oa = (oy_a + yy) * stride_a + (ox_a + xx) * 4
+                ob = (oy_b + yy) * stride_b + (ox_b + xx) * 4
+                if sum(abs(raw_a[oa + c] - raw_b[ob + c]) for c in range(3)) > 30:
+                    diffs += 1
+        return diffs
+
+    def _assert_scaled_box_and_mark(self, line_index):
+        omv = self.omv
+        omv.get_marks = lambda a, b: [(line_index + 1, 'error')]
+        omv.get_mark_color = lambda kind: Gdk.RGBA(0, 1, 0, 1)
+        omv.queue_draw_marks()
+        _pump(80)
+        box_top, box_h = omv._viewport_area()
+        vis = self.sv.get_visible_rect()
+        top_line = self.sv.get_line_at_y(int(vis.y))[0].get_line()
+        bot_line = self.sv.get_line_at_y(int(vis.y + vis.height - 2))[0].get_line()
+        self.assertAlmostEqual(self._line_at_box_edge(box_top), top_line, delta=1)
+        self.assertAlmostEqual(
+            self._line_at_box_edge(box_top + box_h), bot_line, delta=2)
+
+        _box_rows, green_rows = self._check_box_and_mark_pixels(omv)
+        self.assertTrue(green_rows, 'mark not painted in scaled mode')
+        _o, scale = omv._map_view_transform()
+        mark_it = self.buffer.get_iter_at_line(line_index)[1]
+        lyr_y, lyr_h = omv.map.get_line_yrange(mark_it)
+        mark_top_expected = omv._map_layout_to_view_y(lyr_y)
+        mark_h_expected = max(
+            overview_map_viewgtk.MINIMUM_MARK_HEIGHT, lyr_h * scale)
+        self.assertAlmostEqual(min(green_rows), mark_top_expected, delta=2.0)
+        self.assertAlmostEqual(
+            max(green_rows) - min(green_rows) + 1, mark_h_expected, delta=2.5)
+
+    def test_fill_short_file_fills_height_pixels_and_box(self):
+        self._build_view(
+            ['line %03d text' % i for i in range(80)], font_size=1.0,
+            bottom_margin=150)
+        omv = self.omv
+        it0 = self.buffer.get_iter_at_line(0)[1]
+        it_last = self.buffer.get_iter_at_line(79)[1]
+        k_min = omv.map.get_line_yrange(it0)[0]
+        last_y, last_h = omv.map.get_line_yrange(it_last)
+        k_max = last_y + max(1, last_h)
+        content_h = k_max - k_min
+        self.assertLess(content_h, self.VIEW_H * 0.6, content_h)
+
+        self.vadj.set_value(
+            (self.vadj.get_upper() - self.vadj.get_page_size()) * 0.3)
+        _pump(80)
+        prop_rows, _ = self._minimap_text_rows_and_pixels()
+        self.assertTrue(prop_rows)
+        self.assertFalse(
+            [r for r in prop_rows if r >= int(self.VIEW_H * 0.7)],
+            'proportional short file unexpectedly fills bottom third')
+
+        omv.set_size_mode('fill')
+        _pump(120)
+        origin0, scale = omv._map_view_transform()
+        self.assertAlmostEqual(scale, self.VIEW_H / content_h, delta=0.1)
+        self.assertGreater(scale, 1.0)
+        self.assertAlmostEqual(omv._map_layout_to_view_y(k_min), 0.0, delta=0.01)
+        self.assertAlmostEqual(
+            omv._map_layout_to_view_y(k_max), self.VIEW_H, delta=0.01)
+
+        fill_rows, _ = self._minimap_text_rows_and_pixels()
+        self.assertLessEqual(min(fill_rows), 8)
+        self.assertGreaterEqual(max(fill_rows), self.VIEW_H - 12)
+        self.assertTrue(
+            [r for r in fill_rows if r >= int(self.VIEW_H * 0.7)],
+            'fill mode did not stretch map text to bottom third')
+
+        self.vadj.set_value(
+            (self.vadj.get_upper() - self.vadj.get_page_size()) * 0.65)
+        _pump(120)
+        origin1, scale1 = omv._map_view_transform()
+        self.assertAlmostEqual(origin1, origin0, places=6)
+        self.assertAlmostEqual(scale1, scale, places=6)
+
+        vis = self.sv.get_visible_rect()
+        mid_line = self.sv.get_line_at_y(int(vis.y + vis.height * 0.5))[0].get_line()
+        self._assert_scaled_box_and_mark(mid_line)
+
+    def test_fit_long_file_shrinks_all_content_stationary_pixels(self):
+        self._build_view(
+            ['line %04d text content' % i for i in range(1500)],
+            font_size=1.0, bottom_margin=150)
+        omv = self.omv
+        it0 = self.buffer.get_iter_at_line(0)[1]
+        it_last = self.buffer.get_iter_at_line(1499)[1]
+        k_min = omv.map.get_line_yrange(it0)[0]
+        last_y, last_h = omv.map.get_line_yrange(it_last)
+        k_max = last_y + max(1, last_h)
+        content_h = k_max - k_min
+        self.assertGreater(content_h, self.VIEW_H * 1.5, content_h)
+
+        omv.set_size_mode('fit')
+        _pump(120)
+        origin0, scale = omv._map_view_transform()
+        self.assertAlmostEqual(
+            scale, self.VIEW_H / content_h, delta=scale * 0.05)
+        self.assertLess(scale, 1.0)
+        self.assertAlmostEqual(omv._map_layout_to_view_y(k_min), 0.0, delta=0.01)
+        self.assertAlmostEqual(
+            omv._map_layout_to_view_y(k_max), self.VIEW_H, delta=0.01)
+
+        span = self.vadj.get_upper() - self.vadj.get_page_size()
+        self.vadj.set_value(span * 0.2)
+        _pump(100)
+        rows_a, pix_a = self._minimap_text_rows_and_pixels()
+        origin_a = omv._map_view_transform()[0]
+        self.vadj.set_value(span * 0.8)
+        _pump(100)
+        rows_b, pix_b = self._minimap_text_rows_and_pixels()
+        origin_b = omv._map_view_transform()[0]
+
+        self.assertAlmostEqual(origin_a, origin_b, places=6)
+        self.assertLessEqual(min(rows_a), 8)
+        self.assertGreaterEqual(max(rows_a), self.VIEW_H - 12)
+        self.assertLessEqual(min(rows_b), 8)
+        self.assertGreaterEqual(max(rows_b), self.VIEW_H - 12)
+        self.assertLessEqual(self._pixel_diff_count(pix_a, pix_b), 4)
+
+        vis = self.sv.get_visible_rect()
+        mid_line = self.sv.get_line_at_y(int(vis.y + vis.height * 0.5))[0].get_line()
+        self._assert_scaled_box_and_mark(mid_line)
+
+    def test_context_menu_popup_actions_and_cleanup(self):
+        from setzer.popovers.context_menu.context_menu_viewgtk import (
+            ContextMenuView)
+
+        self._build_view(['line %04d' % i for i in range(40)])
+        omv = self.omv
+        it0 = self.buffer.get_iter_at_line(0)[1]
+        it_last = self.buffer.get_iter_at_line(39)[1]
+        content_h = omv.map.get_line_yrange(it_last)[0] - omv.map.get_line_yrange(it0)[0]
+        self.assertLess(content_h, self.VIEW_H)
+        popover = omv._context_popover
+        self.assertIs(popover.get_parent(), omv)
+        self.assertFalse(popover.get_has_arrow())
+        self.assertEqual(popover.get_halign(), Gtk.Align.START)
+
+        gesture = SimpleNamespace(set_state=Mock())
+        omv._on_context_click_pressed(gesture, 1, 12, 40)
+        gesture.set_state.assert_called_with(Gtk.EventSequenceState.CLAIMED)
+        with patch.object(popover, 'popup') as do_popup:
+            omv._on_context_click_released(gesture, 2, 12, 40)
+            do_popup.assert_not_called()
+            omv._on_context_click_released(gesture, 1, 12.6, 40.2)
+            do_popup.assert_called_once_with()
+        found, rect = popover.get_pointing_to()
+        self.assertTrue(found)
+        self.assertEqual((rect.x, rect.y, rect.width, rect.height), (12, 40, 1, 1))
+
+        settings = FakeSettings(
+            show_overview_map=True, overview_map_size='proportional')
+        a = Actions.__new__(Actions)
+        a.settings = settings
+        a.actions = {}
+        group = Gio.SimpleActionGroup()
+        toggle = Gio.SimpleAction.new_stateful(
+            'toggle-overview-map', None, GLib.Variant.new_boolean(True))
+        toggle.connect('activate', a.toggle_overview_map)
+        size_action = Gio.SimpleAction.new_stateful(
+            'set-overview-map-size', GLib.VariantType('s'),
+            GLib.Variant('s', 'proportional'))
+        size_action.connect('activate', a.set_overview_map_size)
+        group.add_action(toggle)
+        group.add_action(size_action)
+        a.actions['toggle-overview-map'] = toggle
+        a.actions['set-overview-map-size'] = size_action
+        settings.connect('settings_changed', a.on_overview_map_setting_changed)
+        settings.connect(
+            'settings_changed',
+            lambda s, p: omv.set_size_mode(s.values['overview_map_size'])
+            if p[1] == 'overview_map_size' else None)
+        self.window.insert_action_group('win', group)
+        self.addCleanup(self.window.insert_action_group, 'win', None)
+
+        model = popover.get_menu_model()
+        toggle_section = model.get_item_link(0, Gio.MENU_LINK_SECTION)
+        toggle_action_name = toggle_section.get_item_attribute_value(
+            0, 'action', None).get_string()
+        self.assertEqual(toggle_action_name, 'win.toggle-overview-map')
+        size_section = model.get_item_link(1, Gio.MENU_LINK_SECTION)
+        submenu = size_section.get_item_link(0, Gio.MENU_LINK_SUBMENU)
+        self.assertIsNotNone(submenu)
+        fill_target = submenu.get_item_attribute_value(1, 'target', None)
+        self.assertEqual(fill_target.get_string(), 'fill')
+
+        # Fallback path from CONTRIBUTING.md: activate bound action with the
+        # model's target value, then popdown (works even if popover never maps).
+        group.lookup_action('set-overview-map-size').activate(fill_target)
+        self.assertEqual(settings.values['overview_map_size'], 'fill')
+        self.assertEqual(size_action.get_state().get_string(), 'fill')
+        _pump(80)
+        self.assertEqual(omv.get_size_mode(), 'fill')
+        self.assertGreater(omv._map_view_transform()[1], 1.0)
+
+        group.lookup_action('toggle-overview-map').activate(None)
+        self.assertFalse(settings.values['show_overview_map'])
+        self.assertFalse(toggle.get_state().get_boolean())
+        popover.popdown()
+
+        fake_settings = SimpleNamespace(
+            get_value=lambda section, item: {} if item == 'keyboard_shortcuts' else None,
+            defaults={'keyboard_shortcuts': {}},
+            connect=Mock(return_value=1),
+        )
+        with patch(
+                'setzer.popovers.context_menu.context_menu_viewgtk.'
+                'ServiceLocator.get_settings', return_value=fake_settings):
+            editor_cm = ContextMenuView(None)
+        actions_in_editor_menu = []
+
+        def collect_actions(menu_model):
+            for i in range(menu_model.get_n_items()):
+                av = menu_model.get_item_attribute_value(i, 'action', None)
+                if av is not None:
+                    actions_in_editor_menu.append(av.get_string())
+                for link in (Gio.MENU_LINK_SECTION, Gio.MENU_LINK_SUBMENU):
+                    sub = menu_model.get_item_link(i, link)
+                    if sub is not None:
+                        collect_actions(sub)
+
+        collect_actions(editor_cm.model)
+        self.assertIn('win.toggle-overview-map', actions_in_editor_menu)
+        self.assertIn('win.set-overview-map-size', actions_in_editor_menu)
+
+        omv.shutdown()
+        self.assertIsNone(popover.get_parent())
+        self.assertFalse(popover.get_visible())
+
     def test_collaborator_marks_pixels_track_lines_on_outer_edge(self):
         lines = ['row %d ' % i + 'word ' * 14 for i in range(400)]
         self._build_view(
@@ -1241,6 +1763,158 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
         _pump(150)
         self.assertEqual(events, [])
         self.assertAlmostEqual(self.vadj.get_value(), after_press, delta=0.5)
+
+    def test_real_right_click_via_xtest_pops_minimap_menu(self):
+        import ctypes
+        import ctypes.util
+        import os
+        import warnings
+        from tests.python import popover_menu_support as menus
+
+        xtst_name = ctypes.util.find_library('Xtst')
+        if not xtst_name:
+            self.skipTest('libXtst is not installed')
+        try:
+            gi.require_version('GdkX11', '4.0')
+            from gi.repository import GdkX11  # noqa: F401
+        except Exception as exc:
+            self.skipTest('GdkX11 unavailable: %s' % exc)
+        if Gdk.Display.get_default().get_name() != os.environ.get('DISPLAY'):
+            self.skipTest('GTK is not running on the $DISPLAY X server')
+
+        self._build_view(['line %04d' % i for i in range(40)])
+        omv = self.omv
+        popover = omv._context_popover
+
+        settings = FakeSettings(
+            show_overview_map=True, overview_map_size='proportional')
+        a = Actions.__new__(Actions)
+        a.settings = settings
+        a.actions = {}
+        group = Gio.SimpleActionGroup()
+        toggle = Gio.SimpleAction.new_stateful(
+            'toggle-overview-map', None, GLib.Variant.new_boolean(True))
+        toggle.connect('activate', a.toggle_overview_map)
+        size_action = Gio.SimpleAction.new_stateful(
+            'set-overview-map-size', GLib.VariantType('s'),
+            GLib.Variant('s', 'proportional'))
+        size_action.connect('activate', a.set_overview_map_size)
+        group.add_action(toggle)
+        group.add_action(size_action)
+        a.actions['toggle-overview-map'] = toggle
+        a.actions['set-overview-map-size'] = size_action
+        settings.connect('settings_changed', a.on_overview_map_setting_changed)
+        settings.connect(
+            'settings_changed',
+            lambda s, p: omv.set_size_mode(s.values['overview_map_size'])
+            if p[1] == 'overview_map_size' else None)
+        self.window.insert_action_group('win', group)
+        self.addCleanup(self.window.insert_action_group, 'win', None)
+
+        libX11 = ctypes.CDLL('libX11.so.6')
+        libXtst = ctypes.CDLL(xtst_name)
+        libX11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        libX11.XOpenDisplay.restype = ctypes.c_void_p
+        libX11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        libX11.XDefaultRootWindow.restype = ctypes.c_ulong
+        libX11.XTranslateCoordinates.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_int, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong)]
+        libXtst.XTestFakeMotionEvent.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_ulong]
+        libXtst.XTestFakeButtonEvent.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint, ctypes.c_bool, ctypes.c_ulong]
+        libX11.XFlush.argtypes = [ctypes.c_void_p]
+
+        dpy = libX11.XOpenDisplay(None)
+        root = libX11.XDefaultRootWindow(dpy)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', DeprecationWarning)
+            xid = self.window.get_surface().get_xid()
+        ox, oy, child = (ctypes.c_int(), ctypes.c_int(), ctypes.c_ulong())
+        libX11.XTranslateCoordinates(
+            dpy, xid, root, 0, 0, ctypes.byref(ox), ctypes.byref(oy),
+            ctypes.byref(child))
+
+        def move_to(x, y, wait=40):
+            bounds = omv.compute_bounds(self.window)[1]
+            rx = ox.value + int(round(bounds.get_x() + x))
+            ry = oy.value + int(round(bounds.get_y() + y))
+            libXtst.XTestFakeMotionEvent(dpy, -1, rx, ry, 0)
+            libX11.XFlush(dpy)
+            _pump(wait)
+
+        def btn3(pressed):
+            libXtst.XTestFakeButtonEvent(dpy, 3, pressed, 0)
+            libX11.XFlush(dpy)
+
+        def right_click_at(x, y):
+            if popover.get_visible():
+                popover.popdown()
+                _pump(40)
+            move_to(x, y)
+            btn3(True)
+            _pump(40)
+            btn3(False)
+            _pump(80)
+
+        def button_text(button):
+            for w in menus.walk_widgets(button):
+                if isinstance(w, Gtk.Label):
+                    return w.get_text()
+            return ''
+
+        def activate_label(label):
+            items = [it for it in menus.menu_items(popover)
+                     if it['label'] is not None
+                     and it['label'].get_string() == label]
+            self.assertEqual(len(items), 1, 'menu item not in model: ' + label)
+            item = items[0]
+            buttons = [b for b in menus.menu_buttons(popover)
+                       if button_text(b) == label]
+            if buttons:
+                buttons[0].emit('clicked')
+            else:
+                self.assertTrue(popover.activate_action(
+                    item['action'].get_string(), item['target']))
+            self.assertTrue(menus.pump_until(
+                lambda: not popover.get_visible(), limit=250))
+
+        cx, cy = omv.get_width() * 0.6, self.VIEW_H * 0.5
+        right_click_at(cx, cy)
+        menus.wait_popover_shown(self, popover)
+        self.assertIs(popover.get_parent(), omv)
+        visible_popovers = [
+            w for w in menus.walk_widgets(self.window)
+            if isinstance(w, Gtk.Popover) and w.get_visible()]
+        self.assertEqual(visible_popovers, [popover])
+        self.assertEqual(
+            [it['label'].get_string() for it in menus.menu_items(popover)],
+            ['Show Overview Map', 'Proportional', 'Fill', 'Fit'])
+
+        activate_label('Fill')
+        self.assertEqual(settings.values['overview_map_size'], 'fill')
+        self.assertEqual(size_action.get_state().get_string(), 'fill')
+        self.assertTrue(_pump_until(
+            lambda: omv.get_size_mode() == 'fill', max_ms=1000))
+        self.assertGreater(omv._map_view_transform()[1], 1.0)
+
+        # Switch to fit, then back to proportional via real right-click path.
+        right_click_at(cx, cy)
+        menus.wait_popover_shown(self, popover)
+        activate_label('Fit')
+        self.assertEqual(omv.get_size_mode(), 'fit')
+        self.assertEqual(size_action.get_state().get_string(), 'fit')
+
+        right_click_at(cx, cy)
+        menus.wait_popover_shown(self, popover)
+        activate_label('Show Overview Map')
+        self.assertFalse(settings.values['show_overview_map'])
+        self.assertFalse(toggle.get_state().get_boolean())
+        self.assertIsNotNone(popover.get_parent())
 
 
 if __name__ == '__main__':

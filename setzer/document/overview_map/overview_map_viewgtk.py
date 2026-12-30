@@ -18,12 +18,15 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gdk, GLib, Gtk, GtkSource
+gi.require_version('Graphene', '1.0')
+gi.require_version('Gsk', '4.0')
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, GtkSource
 
 from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.collab.cursors import adw_avatar_bright_rgb
 from setzer.helpers import a11y
+from setzer.settings.settings import OVERVIEW_MAP_SIZES
 from setzer.widgets.split_resize_handle import (
     KEYBOARD_FINE_STEP, KEYBOARD_STEP)
 
@@ -42,6 +45,27 @@ DELETED_MARK_SIZE = 5
 MIN_VIEWPORT_HEIGHT = 4
 
 
+def append_overview_map_sections(menu):
+    '''Append the minimap toggle and vertical-size submenu to a Gio.Menu.'''
+    toggle_section = Gio.Menu()
+    toggle_section.append_item(Gio.MenuItem.new(
+        _('Show Overview Map'), 'win.toggle-overview-map'))
+    menu.append_section(None, toggle_section)
+
+    size_submenu = Gio.Menu()
+    for value, label in (
+            ('proportional', _('Proportional')),
+            ('fill', _('Fill')),
+            ('fit', _('Fit'))):
+        item = Gio.MenuItem.new(label, 'win.set-overview-map-size')
+        item.set_action_and_target_value(
+            'win.set-overview-map-size', GLib.Variant('s', value))
+        size_submenu.append_item(item)
+    size_section = Gio.Menu()
+    size_section.append_submenu(_('Vertical Size'), size_submenu)
+    menu.append_section(None, size_section)
+
+
 class OverviewMapView(Gtk.Overlay):
     '''The map, with a transparent drag handle on its inner edge.'''
 
@@ -56,6 +80,7 @@ class OverviewMapView(Gtk.Overlay):
         self.get_marks = None
         self.get_mark_color = None
         self._font_size = 0
+        self._size_mode = 'proportional'
 
         self.map = GtkSource.Map()
         self.map.set_view(source_view)
@@ -75,14 +100,14 @@ class OverviewMapView(Gtk.Overlay):
         # lines wrap differently in the narrow map than in the editor, the
         # slider detaches from the lines it should frame (and from the marks).
         # Hide the native slider and host the map in a clipping canvas that
-        # allocates it at full content height (so its own vadjustment stays 0
-        # and never fights us), positioned by our layout from line positions.
+        # allocates it at full content height from (0, 0) (so its own
+        # vadjustment stays 0 and never fights us); scrolling and vertical
+        # scaling are applied by the canvas's snapshot transform from
+        # _map_view_transform(), keeping lines and box on the same mapping.
         native_slider = self._get_slider()
         if native_slider is not None:
             native_slider.set_visible(False)
-        self.canvas = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.canvas.set_overflow(Gtk.Overflow.HIDDEN)
-        self.canvas.set_layout_manager(_MinimapCanvasLayout(self))
+        self.canvas = _MinimapCanvas(self)
         self.canvas.append(self.map)
         self.set_child(self.canvas)
 
@@ -142,7 +167,32 @@ class OverviewMapView(Gtk.Overlay):
         drag.connect('cancel', self._on_scroll_drag_cancel)
         self.add_controller(drag)
 
+        # Persistent popover, static model: stateful win.* actions render all
+        # checkmarks. Never unparent it on 'closed' (activate runs after closed).
+        self._context_popover = Gtk.PopoverMenu()
+        self._context_popover.set_parent(self)
+        self._context_popover.set_has_arrow(False)
+        self._context_popover.set_size_request(
+            UIZoomManager.scale_px(288), -1)
+        self._context_popover.set_halign(Gtk.Align.START)
+        context_menu_model = Gio.Menu()
+        append_overview_map_sections(context_menu_model)
+        self._context_popover.set_menu_model(context_menu_model)
+        self._context_popover.connect('map', self._on_context_popover_map)
+
+        # Capture phase + claim on press beats GtkSource.Map's own context menu.
+        right_click = Gtk.GestureClick()
+        right_click.set_button(3)
+        right_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        right_click.connect('pressed', self._on_context_click_pressed)
+        right_click.connect('released', self._on_context_click_released)
+        self.add_controller(right_click)
+
     def shutdown(self):
+        if self._context_popover is not None:
+            self._context_popover.popdown()
+            if self._context_popover.get_parent() is not None:
+                self._context_popover.unparent()
         # The buffer and the editor adjustment live longer than the map.
         if self._buffer_handler is not None:
             self._buffer.disconnect(self._buffer_handler)
@@ -198,17 +248,45 @@ class OverviewMapView(Gtk.Overlay):
         frac = min(max((map_y - k0) / span, 0.0), 1.0) if span > 0 else 0.0
         return e0 + frac * (e1 - e0)
 
+    def _map_view_transform(self):
+        '''(origin, scale) mapping map widget y to view y: origin + scale * y.'''
+        height = float(self.get_height())
+        if self._buffer is None or height <= 0:
+            return 0.0, 1.0
+        mode = getattr(self, '_size_mode', 'proportional')
+        if mode not in OVERVIEW_MAP_SIZES:
+            mode = 'proportional'
+        line_count = self._buffer.get_line_count()
+        k_min = self._line_span(0)[2]
+        k_max = self._line_span(line_count - 1)[3]
+        content_height = max(1.0, k_max - k_min)
+        if mode == 'fit':
+            scale = min(1.0, height / content_height)
+        elif mode == 'fill':
+            scale = max(1.0, height / content_height)
+        else:
+            scale = 1.0
+        if mode == 'fit' or scale > 1.0:
+            # Scaled content fits inside (or exactly fills) the view height:
+            # keep the map picture stationary with first line top at view y 0.
+            return -scale * self._map_widget_y_for_layout(k_min), scale
+        k_top, k_bot = self._viewport_layout_bounds()
+        box_height = max(MIN_VIEWPORT_HEIGHT, k_bot - k_top)
+        max_box_top = max(0.0, height - box_height)
+        target_top = max_box_top * self._box_frac()
+        origin = float(int(round(
+            target_top - self._map_widget_y_for_layout(k_top))))
+        return origin, 1.0
+
     def _map_layout_to_view_y(self, map_y):
         '''Convert a map layout y to a y coordinate in this view.'''
-        found, bounds = self.map.compute_bounds(self)
-        offset = bounds.get_y() if found else 0.0
-        return self._map_widget_y_for_layout(map_y) + offset
+        origin, scale = self._map_view_transform()
+        return origin + scale * self._map_widget_y_for_layout(map_y)
 
     def _view_y_to_map_layout(self, view_y):
         '''Convert a y coordinate in this view to a map layout y.'''
-        found, bounds = self.map.compute_bounds(self)
-        offset = bounds.get_y() if found else 0.0
-        map_widget_y = int(round(view_y - offset))
+        origin, scale = self._map_view_transform()
+        map_widget_y = int(round((view_y - origin) / scale))
         return self.map.window_to_buffer_coords(
             Gtk.TextWindowType.WIDGET, 0, map_widget_y)[1]
 
@@ -227,14 +305,6 @@ class OverviewMapView(Gtk.Overlay):
         '''Y inside map widget for a map layout y (independent of map offset).'''
         return self.map.buffer_to_window_coords(
             Gtk.TextWindowType.WIDGET, 0, int(round(map_y)))[1]
-
-    def _box_height_layout(self):
-        '''Height of the viewport box in map pixels.'''
-        k_top, k_bot = self._viewport_layout_bounds()
-        return max(MIN_VIEWPORT_HEIGHT, k_bot - k_top)
-
-    def _max_box_top(self, height):
-        return max(0.0, height - self._box_height_layout())
 
     def _box_frac(self):
         adjustment = self._source_view.get_vadjustment()
@@ -350,10 +420,30 @@ class OverviewMapView(Gtk.Overlay):
     def _on_scroll_drag_cancel(self, gesture, sequence=None):
         self._reset_scroll_drag()
 
+    def _on_context_click_pressed(self, gesture, n_press, x, y):
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+    def _on_context_click_released(self, gesture, n_press, x, y):
+        if n_press != 1 or self._context_popover is None:
+            return
+        if self._context_popover.get_parent() is not self:
+            return
+        rect = Gdk.Rectangle()
+        rect.x = int(x)
+        rect.y = int(y)
+        rect.width = 1
+        rect.height = 1
+        self._context_popover.set_pointing_to(rect)
+        self._context_popover.popup()
+
+    def _on_context_popover_map(self, popover):
+        popover.grab_focus()
+
     def queue_draw_marks(self, *args):
         self.marks.queue_draw()
         self.collaborator_marks.queue_draw()
         self.viewport_box.queue_draw()
+        self.canvas.queue_draw()
 
     def _draw_viewport(self, area, ctx, width, height):
         bounds = self._viewport_area()
@@ -379,6 +469,7 @@ class OverviewMapView(Gtk.Overlay):
         first = self.map.get_line_at_y(int(top_layout))[0].get_line() + 1
         last = self.map.get_line_at_y(int(bottom_layout))[0].get_line() + 1
         mark_width = UIZoomManager.scale_px(MARK_WIDTH)
+        _, map_scale = self._map_view_transform()
         right_to_left = area.get_direction() == Gtk.TextDirection.RTL
         if right_to_left:
             ctx.translate(width, 0)
@@ -404,8 +495,9 @@ class OverviewMapView(Gtk.Overlay):
                     ctx.line_to(0, view_y + size / 2)
                     ctx.close_path()
                 else:
-                    ctx.rectangle(0, view_y, mark_width,
-                                  max(MINIMUM_MARK_HEIGHT, line_height))
+                    ctx.rectangle(
+                        0, view_y, mark_width,
+                        max(MINIMUM_MARK_HEIGHT, line_height * map_scale))
                 ctx.fill()
 
     def set_collaborator_peers(self, peers):
@@ -413,10 +505,11 @@ class OverviewMapView(Gtk.Overlay):
         self.collaborator_marks.queue_draw()
 
     def _offset_line_pos(self, offset):
-        '''(view_y, map_line_height) of the map display line at a char offset.'''
+        '''(view_y, scaled line height) of the map line at a char offset.'''
         it = self._buffer.get_iter_at_offset(offset)
         y, line_height = self.map.get_line_yrange(it)
-        return self._map_layout_to_view_y(y), line_height
+        _, map_scale = self._map_view_transform()
+        return self._map_layout_to_view_y(y), line_height * map_scale
 
     def _draw_collaborator_marks(self, area, ctx, width, height):
         if not self._collaborator_peers or self._buffer is None:
@@ -491,13 +584,51 @@ class OverviewMapView(Gtk.Overlay):
         self.canvas.queue_allocate()
         self.queue_draw_marks()
 
+    def get_size_mode(self):
+        return self._size_mode
+
+    def set_size_mode(self, size_mode):
+        if size_mode not in OVERVIEW_MAP_SIZES:
+            size_mode = 'proportional'
+        self._size_mode = size_mode
+        self.canvas.queue_allocate()
+        self.queue_draw_marks()
+
+
+class _MinimapCanvas(Gtk.Box):
+    '''Draws the map with clip and the current (origin, scale) snapshot transform.'''
+
+    def __init__(self, overview_view):
+        Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL)
+        self._overview_view = overview_view
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+        self.set_layout_manager(_MinimapCanvasLayout(overview_view))
+
+    def do_snapshot(self, snapshot):
+        overview = self._overview_view
+        width, height = self.get_width(), self.get_height()
+        if width <= 0 or height <= 0:
+            return
+        origin, scale = overview._map_view_transform()
+        snapshot.save()
+        snapshot.push_clip(
+            Graphene.Rect().init(0.0, 0.0, float(width), float(height)))
+        transform = (Gsk.Transform.new()
+                     .translate(Graphene.Point().init(0.0, float(origin)))
+                     .scale(1.0, float(scale)))
+        snapshot.transform(transform)
+        self.snapshot_child(overview.map, snapshot)
+        snapshot.pop()
+        snapshot.restore()
+
 
 class _MinimapCanvasLayout(Gtk.LayoutManager):
-    '''Places the map at full content height and offsets it by canonical travel.
+    '''Allocates the map at full content height from the canvas origin.
 
     Full height keeps page_size >= upper on the map's own vadjustment, so GTK
-    clamps its value to 0 and GtkSourceMap's update never scrolls it. Moving the
-    child allocation translates the whole minimap picture rigidly in one step.
+    clamps its value to 0 and GtkSourceMap's update never scrolls it. Scrolling
+    and vertical scaling happen in _MinimapCanvas.do_snapshot via
+    _map_view_transform(), so map's own layout never changes while scrolling.
     '''
 
     def __init__(self, view):
@@ -516,14 +647,9 @@ class _MinimapCanvasLayout(Gtk.LayoutManager):
             return
         map_adj = view.map.get_vadjustment()
         child_height = max(float(height), map_adj.get_upper() + 200.0)
-        k_top, _ = view._viewport_layout_bounds()
-        max_box_top = view._max_box_top(height)
-        target_rel_to_canvas = max_box_top * view._box_frac()
-        rel_in_map = view._map_widget_y_for_layout(k_top)
-        map_alloc_y = int(round(target_rel_to_canvas - rel_in_map))
         rect = Gdk.Rectangle()
         rect.x = 0
-        rect.y = map_alloc_y
+        rect.y = 0
         rect.width = int(width)
         rect.height = int(round(child_height))
         view.map.size_allocate(rect, -1)

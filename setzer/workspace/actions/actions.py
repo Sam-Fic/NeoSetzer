@@ -30,6 +30,7 @@ from setzer.dialogs.dialog_locator import DialogLocator
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.popovers.popover_manager import PopoverManager
 from setzer.settings.document_settings import DocumentSettings
+from setzer.settings.settings import OVERVIEW_MAP_SIZES
 from setzer.document import ime_preedit
 from setzer.document.command_peek import command_peek
 from setzer.document.bibtex.text_utils import (
@@ -108,6 +109,23 @@ class Actions(object):
         self.actions['clear-recent-documents'].set_enabled(
             bool(self.workspace.recently_opened_documents))
         self.settings.connect('settings_changed', self.on_recent_setting_changed)
+
+        overview_toggle_action = Gio.SimpleAction.new_stateful(
+            'toggle-overview-map', None,
+            GLib.Variant.new_boolean(bool(self.settings.get_value(
+                'preferences', 'show_overview_map'))))
+        overview_toggle_action.connect('activate', self.toggle_overview_map)
+        self.main_window.add_action(overview_toggle_action)
+        self.actions['toggle-overview-map'] = overview_toggle_action
+
+        overview_size_action = Gio.SimpleAction.new_stateful(
+            'set-overview-map-size', GLib.VariantType('s'),
+            GLib.Variant('s', self._overview_map_size_value()))
+        overview_size_action.connect('activate', self.set_overview_map_size)
+        self.main_window.add_action(overview_size_action)
+        self.actions['set-overview-map-size'] = overview_size_action
+        self.settings.connect(
+            'settings_changed', self.on_overview_map_setting_changed)
         self.add_action('build', self.build)
         self.add_action('save-and-build', self.save_and_build)
         self.add_action('show-build-log', self.show_build_log)
@@ -1135,6 +1153,46 @@ Start writing here.
         current = bool(self.settings.get_value(
             'preferences', 'show_recent_documents'))
         self.settings.set_value('preferences', 'show_recent_documents', not current)
+
+    def _overview_map_size_value(self):
+        value = self.settings.get_value('preferences', 'overview_map_size')
+        return value if value in OVERVIEW_MAP_SIZES else 'proportional'
+
+    def _sync_overview_map_actions(self):
+        toggle = self.actions.get('toggle-overview-map')
+        if toggle is not None:
+            visible = bool(self.settings.get_value(
+                'preferences', 'show_overview_map'))
+            toggle.set_state(GLib.Variant.new_boolean(visible))
+        size_action = self.actions.get('set-overview-map-size')
+        if size_action is not None:
+            size_action.set_state(
+                GLib.Variant('s', self._overview_map_size_value()))
+
+    def on_overview_map_setting_changed(self, settings, parameter):
+        if not isinstance(parameter, tuple) or len(parameter) != 3:
+            return
+        section, item, _value = parameter
+        if section == 'preferences' and item in (
+                None, 'show_overview_map', 'overview_map_size'):
+            self._sync_overview_map_actions()
+
+    def toggle_overview_map(self, action=None, parameter=None):
+        current = bool(self.settings.get_value(
+            'preferences', 'show_overview_map'))
+        self.settings.set_value('preferences', 'show_overview_map', not current)
+        if action is not None:
+            action.set_state(GLib.Variant.new_boolean(not current))
+
+    def set_overview_map_size(self, action=None, parameter=None):
+        if parameter is None:
+            return
+        value = parameter.get_string()
+        if value not in OVERVIEW_MAP_SIZES:
+            return
+        self.settings.set_value('preferences', 'overview_map_size', value)
+        if action is not None:
+            action.set_state(GLib.Variant('s', value))
 
     def recover_unsaved_documents(self, action=None, parameter=None):
         '''打开崩溃恢复的决策对话框。

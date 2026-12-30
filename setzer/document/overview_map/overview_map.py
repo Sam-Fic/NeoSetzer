@@ -77,8 +77,9 @@ class OverviewMap(object):
 
     def on_settings_changed(self, settings, parameter):
         section, item, value = parameter
-        if item in ('show_overview_map', 'overview_map_font_size',
-                    'enable_line_wrapping'):
+        if item is None or item in (
+                'show_overview_map', 'overview_map_font_size',
+                'overview_map_size', 'enable_line_wrapping'):
             self._update()
 
     def _update(self):
@@ -102,6 +103,8 @@ class OverviewMap(object):
             self.settings.get_value('preferences', 'enable_line_wrapping'))
         self._set_font_size(
             self.settings.get_value('preferences', 'overview_map_font_size'))
+        self.view.set_size_mode(
+            self.settings.get_value('preferences', 'overview_map_size'))
 
     def on_marks_changed(self, document, parameter=None):
         self.view.queue_draw_marks()

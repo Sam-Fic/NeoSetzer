@@ -23,6 +23,8 @@ from gi.repository import Gtk, Gio, GLib
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.document.overview_map.overview_map_viewgtk import (
+    append_overview_map_sections)
 from setzer.helpers import a11y
 from setzer.app.latex_templates import WRAP_COMMANDS, WRAP_ENVIRONMENTS, INSERT_TEMPLATES
 
@@ -160,6 +162,9 @@ class ContextMenuView(Gtk.PopoverMenu):
 
         # LaTeX/BibTeX section: rebuilt via rebuild_latex_section().
         model.append_section(None, self.latex_section)
+
+        # Overview map toggle + vertical size submenu (stateful win.* actions).
+        append_overview_map_sections(model)
 
         # Zoom controls as a custom child row.
         zoom_section = Gio.Menu()

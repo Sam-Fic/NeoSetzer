@@ -626,12 +626,13 @@ False——可"栈位对上了"并不等于"内容等于磁盘"：未命名文�
 
 **可行结构（VS Code 模型映射到 `GtkSourceMap`）**：VS Code 是「`sliderTop = scrollTop * ratio` 线性框位置 + 按框位置摆画布起始行（`startLineNumber`）」。对应到本项目：
 
-1. 隐藏原生 `slider`，自绘全宽视口框，标记与框统一画在**外层视图坐标**（经 `_map_layout_to_view_y` / `buffer_to_window_coords` 换算，注意 `map` 若作为子件有偏移，旧的 `y - top` 只相对 `map` 控件原点会整体画偏）。
+1. 隐藏原生 `slider`，自绘全宽视口框，标记与框统一画在**外层视图坐标**（经 `_map_layout_to_view_y` = `origin + scale * widget_y` 换算，`widget_y` 由 `buffer_to_window_coords` 给出）。
 2. 逻辑行 knots（`get_line_yrange` 的行顶 y）在编辑器 layout y 与 map layout y 之间做**分段线性互逆映射**；框内容位置由编辑器 `vis` 经正映射得到，保证框与 minimap 行、标记永远贴合。
-3. `map` 放进 `Overflow.HIDDEN` 的裁剪容器，用自定义 `Gtk.LayoutManager` 把 `map` 按**全内容高度**分配（`page_size >= upper`，GTK 自己把 `map` `vadjustment` 钳到 0，`GtkSourceMap` tick 也无法滚动它），并在 `do_allocate` 里直接分配子件 `rect.y` 使编辑器顶部点落在规范框顶 `max_box_top * frac`——纯布局分配、零信号回写。
-4. 拖动沿用按下时固定的 `(start_value, per_px)` 增量公式 `value = start_value + offset_y * per_px`（`per_px = value_span / max_box_top`），幂等、回原点精确归零。
+3. `map` 放进 `Overflow.HIDDEN` 的 `_MinimapCanvas`，用自定义 `Gtk.LayoutManager` 把 `map` 从 `(0, 0)` 按**全内容高度**分配（`page_size >= upper`，GTK 自己把 `map` `vadjustment` 钳到 0，`GtkSourceMap` tick 也无法滚动它）。平移与纵向缩放**不在 `do_allocate` 改 `rect.y`**，而由 `_MinimapCanvas.do_snapshot` 用同一 `_map_view_transform()` 施加 `push_clip` + `Gsk.Transform(translate(0, origin).scale(1, scale))`（先 scale 后 translate）再 `snapshot_child`——`map` 自身排版不变、纯滚动不重分配子件，框/标记/字形严格同一映射、零信号回写。
+4. 拖动沿用按下时固定的 `(start_value, per_px)` 增量公式 `value = start_value + offset_y * per_px`（`per_px = value_span / (H - box_height)`），幂等、回原点精确归零。
+5. 垂直大小模式（`preferences['overview_map_size']`，缩略图/正文右键菜单经 `win.set-overview-map-size` 切换，与 VS Code `editor.minimap.size` 对齐）只影响 `_map_view_transform()` 的 `(origin, scale)`（`C = k_max - k_min` 为首末行自然内容高，`H` 为视图高）：`proportional` 恒 `scale=1`、`origin` 使框顶落在 `max_box_top * frac`；`fill` 取 `scale=max(1, H/C)`（短文件纵向拉伸铺满 `H` 且画面原点固定 `origin=-scale*widget_y(k_min)`，长文件同 `proportional`）；`fit` 取 `scale=min(1, H/C)`（长文件缩到 `H` 整篇可见且画面原点固定，短文件 `scale=1` 不放大）。固定画面分支 `map` 不滚动，框仍由 `_viewport_layout_bounds` 框住编辑器可见行。注意不要把字号当缩放用（会改字宽与折行），也不要靠 `pixels-above/below-lines` 做 `fit`（间距不能为负，压不到字高以下）。
 
-先例：[overview_map_viewgtk.py](../../setzer/document/overview_map/overview_map_viewgtk.py)；回归测试：[test_overview_map.py](../../tests/python/test_overview_map.py)（窄/宽编辑器折行失配下的框行号对应、框像素行对比、标记像素顶边与行位置一致、拖动跟手与幂等、XTest 真实事件流）。
+先例：[overview_map_viewgtk.py](../../setzer/document/overview_map/overview_map_viewgtk.py)；回归测试：[test_overview_map.py](../../tests/python/test_overview_map.py)（窄/宽编辑器折行失配下的框行号对应、框像素行对比、标记像素顶边与行位置一致、拖动跟手与幂等、XTest 真实事件流，以及 `fill`/`fit` 的像素级拉伸/缩放与画面静止校验、右键菜单动作链路）。
 
 ## 5 事件与动画
 
