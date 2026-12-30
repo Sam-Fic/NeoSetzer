@@ -16,6 +16,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 from setzer.app.color_manager import ColorManager
+from setzer.app.service_locator import ServiceLocator
 import setzer.document.overview_map.overview_map_viewgtk as overview_map_view
 
 
@@ -69,6 +70,7 @@ class OverviewMap(object):
         self.settings = document.settings
         self.view = None
         self.font_size = DEFAULT_FONT_SIZE
+        self.collaborator_peers = []
 
         self.settings.connect('settings_changed', self.on_settings_changed)
         self._update()
@@ -95,6 +97,7 @@ class OverviewMap(object):
             self.document.connect(
                 'build_diagnostics_changed', self.on_marks_changed)
             self.document.connect('git_marks_changed', self.on_marks_changed)
+            self._pull_collaborator_peers()
         self.view.set_wrap(
             self.settings.get_value('preferences', 'enable_line_wrapping'))
         self._set_font_size(
@@ -102,6 +105,26 @@ class OverviewMap(object):
 
     def on_marks_changed(self, document, parameter=None):
         self.view.queue_draw_marks()
+
+    def set_collaborator_peers(self, peers):
+        self.collaborator_peers = list(peers or [])
+        if self.view is not None:
+            self.view.set_collaborator_peers(self.collaborator_peers)
+
+    def _pull_collaborator_peers(self):
+        peers = None
+        try:
+            workspace = ServiceLocator.workspace
+            get_session = getattr(workspace, 'get_collab_session', None)
+            session = get_session() if get_session is not None else None
+            manager = getattr(session, 'cursor_overlays', None)
+            get_peers = getattr(manager, 'get_peers_for_doc', None)
+            if get_peers is not None:
+                peers = get_peers(self.document)
+        except Exception:
+            peers = None
+        self.set_collaborator_peers(
+            self.collaborator_peers if peers is None else peers)
 
     def get_marks(self, first, last):
         diagnostics = self.document.build_diagnostics
@@ -143,6 +166,7 @@ class OverviewMap(object):
             self.view.shutdown()
             self.document_view.set_side_widget(None)
             self.view = None
+        self.collaborator_peers = []
 
     def shutdown(self):
         self.settings.disconnect('settings_changed', self.on_settings_changed)

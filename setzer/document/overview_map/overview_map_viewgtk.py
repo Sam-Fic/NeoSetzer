@@ -22,6 +22,7 @@ from gi.repository import Gdk, GLib, Gtk, GtkSource
 
 from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
+from setzer.collab.cursors import adw_avatar_bright_rgb
 from setzer.helpers import a11y
 from setzer.widgets.split_resize_handle import (
     KEYBOARD_FINE_STEP, KEYBOARD_STEP)
@@ -32,6 +33,8 @@ HANDLE_WIDTH = 6
 
 # The colored marks, as wide as the ones next to the line numbers.
 MARK_WIDTH = 3
+# Per-person collaborator cursor ticks on the outer edge of the map.
+COLLABORATOR_MARK_WIDTH = 4
 # Lines in the map can be lower than a pixel, their marks should still show.
 MINIMUM_MARK_HEIGHT = 2
 DELETED_MARK_SIZE = 5
@@ -94,6 +97,18 @@ class OverviewMapView(Gtk.Overlay):
         self.marks.set_content_width(UIZoomManager.scale_px(DELETED_MARK_SIZE))
         self.marks.set_draw_func(self._draw_marks)
         self.add_overlay(self.marks)
+
+        # Collaborator ticks live on the outer edge so they never cover the
+        # error/warning/Git marks on the inner edge.
+        self._collaborator_peers = []
+        self.collaborator_marks = Gtk.DrawingArea()
+        self.collaborator_marks.set_halign(Gtk.Align.END)
+        self.collaborator_marks.set_can_target(False)
+        self.collaborator_marks.set_content_width(
+            UIZoomManager.scale_px(COLLABORATOR_MARK_WIDTH))
+        self.collaborator_marks.set_draw_func(self._draw_collaborator_marks)
+        self.add_overlay(self.collaborator_marks)
+
         self._editor_vadjustment = source_view.get_vadjustment()
         self._editor_vadj_handlers = [
             self._editor_vadjustment.connect(
@@ -337,6 +352,7 @@ class OverviewMapView(Gtk.Overlay):
 
     def queue_draw_marks(self, *args):
         self.marks.queue_draw()
+        self.collaborator_marks.queue_draw()
         self.viewport_box.queue_draw()
 
     def _draw_viewport(self, area, ctx, width, height):
@@ -391,6 +407,70 @@ class OverviewMapView(Gtk.Overlay):
                     ctx.rectangle(0, view_y, mark_width,
                                   max(MINIMUM_MARK_HEIGHT, line_height))
                 ctx.fill()
+
+    def set_collaborator_peers(self, peers):
+        self._collaborator_peers = list(peers or [])
+        self.collaborator_marks.queue_draw()
+
+    def _offset_line_pos(self, offset):
+        '''(view_y, map_line_height) of the map display line at a char offset.'''
+        it = self._buffer.get_iter_at_offset(offset)
+        y, line_height = self.map.get_line_yrange(it)
+        return self._map_layout_to_view_y(y), line_height
+
+    def _draw_collaborator_marks(self, area, ctx, width, height):
+        if not self._collaborator_peers or self._buffer is None:
+            return
+        char_count = self._buffer.get_char_count()
+        high_contrast = ColorManager.is_high_contrast()
+        entries = []
+        for peer in self._collaborator_peers:
+            if not isinstance(peer, dict):
+                continue
+            head = peer.get('head')
+            if head is None:
+                continue
+            try:
+                head_cp = max(0, min(int(head), char_count))
+            except (TypeError, ValueError):
+                continue
+            view_y, line_height = self._offset_line_pos(head_cp)
+            if line_height <= 0:
+                # Folded
+                continue
+            tick_height = max(MINIMUM_MARK_HEIGHT, line_height)
+            sel_top = None
+            sel_bottom = None
+            anchor = peer.get('anchor')
+            if anchor is not None and not high_contrast:
+                try:
+                    anchor_cp = max(0, min(int(anchor), char_count))
+                except (TypeError, ValueError):
+                    anchor_cp = head_cp
+                if anchor_cp != head_cp:
+                    a_pos = self._offset_line_pos(
+                        min(anchor_cp, head_cp))[0]
+                    b_pos, b_height = self._offset_line_pos(
+                        max(anchor_cp, head_cp))
+                    sel_top = max(0.0, min(float(height), a_pos))
+                    sel_bottom = max(
+                        sel_top, min(float(height), b_pos + max(0.0, b_height)))
+            name = peer.get('name') or ''
+            r, g, b = adw_avatar_bright_rgb(name)
+            entries.append(
+                (view_y, name, (r, g, b), tick_height, sel_top, sel_bottom))
+
+        entries.sort(key=lambda item: (item[0], item[1]))
+        for view_y, _name, rgb, tick_height, sel_top, sel_bottom in entries:
+            if (sel_top is not None and sel_bottom is not None
+                    and sel_bottom > sel_top):
+                ctx.set_source_rgba(
+                    rgb[0], rgb[1], rgb[2], ColorManager.OPACITY_AREA_FILL)
+                ctx.rectangle(0, sel_top, width, sel_bottom - sel_top)
+                ctx.fill()
+            ctx.set_source_rgba(rgb[0], rgb[1], rgb[2], 1.0)
+            ctx.rectangle(0, view_y, width, tick_height)
+            ctx.fill()
 
     def set_wrap(self, wrap):
         # Not taken over. Without it a long paragraph is one line in the map.
