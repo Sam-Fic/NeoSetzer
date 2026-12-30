@@ -376,6 +376,12 @@ textview gutter {
 .sidebar-tree row image {
     -gtk-icon-size: 16px;
 }
+/* 大纲里章节内引入的文件（表格、插图等）淡化，章节标题更清楚；选中行保持
+   正常对比度，展开箭头不淡化。--dim-opacity 在高对比度模式下自动提高。 */
+.sidebar-tree row.structure-file:not(:selected) label.title,
+.sidebar-tree row.structure-file:not(:selected) box.prefixes > box > image {
+    opacity: var(--dim-opacity);
+}
 .sidebar-tree .structure-expander {
     /* 点击命中区 22×22（原 Python set_size_request，移入 CSS 才能随缩放镜像放大）。
        1px：三角指示符与行标题之间的发丝间隙，§2.2 光学例外。 */
