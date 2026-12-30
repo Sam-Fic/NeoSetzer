@@ -34,6 +34,7 @@ exclusive_tests = [
   'test_preview_toolbar_narrow_reflow',
   'test_search_bar_narrow_reflow',
   'test_session_scroll_restore',
+  'test_snippet_expansion',
   'test_shortcutsbar_overflow_reflow',
   'test_statusbar_narrow_collapse',
   'test_symbols_page_insert',

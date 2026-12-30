@@ -136,18 +136,47 @@ snippet <trigger>,<accelerator>,<name>
 
 片段编辑器的提醒都是非阻塞的：正文里出现无法闭合的 `${` 时显示一行警告（插入时仍按字面保留），表单有未保存改动时按 Cancel / Esc 会先确认是否丢弃。
 
-插入时正文的后续行会自动补上光标所在行的缩进；「Tab 换空格」开启时正文里的 Tab 一并转换。正文自己的相对缩进按原样保留，所以多行环境模板要在片段里**自己写缩进**：
+所有用户片段入口（触发词 Tab 展开、片段专属快捷键、片段选择器、补全弹窗接受片段提案）都汇聚到 `Document.insert_snippet_text`。插入时正文的后续行会自动补上插入行的行首空白（`indent_text_with_whitespace_at_iter`，触发词展开取 `start_offset` 所在位置之前的行首空白）；「Tab 换空格」开启（`spaces_instead_of_tabs`）时正文里的 Tab 一并按 `tab_width` 转成空格。此外，**多行用户片段**还会按下面的规则决定是否自动补环境层级缩进（`_indent_snippet_environments`）：
 
-```
-\begin{equation*}
-	\begin{split}
-	$1
-	\end{split}
-\end{equation*}
-$0
-```
+1. **正文已自带相对缩进 → 原样保留**。只要任意非空行以空格或 Tab 开头，就视为用户已在片段里写好相对缩进（含手工 `&` 对齐、只缩进了部分行），不再按环境深度增删任何前导空白，只做上述「补插入行基础缩进 + Tab 换空格」。所以下面这种写法与旧版结果完全一致：
 
-插入期间会显式关掉编辑器视图的 `\begin` 自动缩进（`_suppress_auto_indent`）。那条自动缩进会对插入块内每一行链式校正（紧跟 `\begin` 的行 +1 级），而片段正文已由 `indent_text_with_whitespace_at_iter` 按插入点对齐过，放任自动缩进再跑一遍会把 `\begin` 后的正文行叠出多一级——正是当年「split 那块缩进不对」的成因。
+   ```
+   \begin{equation*}
+   	\begin{split}
+   	$1
+   	\end{split}
+   \end{equation*}
+   $0
+   ```
+
+2. **正文各行均无相对缩进 → 按环境深度加相对缩进**。若所有非空行都不以空格/Tab 开头（例如从 Gummi 剥掉外层 Tab 后各行顶格的片段），逐行计算 LaTeX 环境深度并在行首补上 `深度 × 缩进单位`：
+
+   - 缩进单位与「Tab 换空格」读同一组偏好键：`spaces_instead_of_tabs=True` 时为 `tab_width` 个空格（默认 4），`False` 时为 1 个 `\t`。第一行基础相对深度恒为 0，落点就是插入位置本身的基础缩进。
+   - 普通/嵌套行深度 = 本行之前未闭合的环境层数；以 `\end{` 开头的行先减 1 级再缩进（最低到 0），行末净深度按 `max(0, depth + \begin 数 - \end 数)` 推进。因此 `$1`、`$2` 落在内部深度，而紧跟在 `\end{equation*}` 后独立一行、位于环境外的 `$0` 深度为 0：相对缩进为 0，只落在插入行基础缩进处，不额外留下相对缩进空格。
+   - 单行内成对的 `\begin` 与 `\end`（如 `\begin{pmatrix}a & b\end{pmatrix}`）净增量为 0，不会让后续行深度漂移；环境名匹配字符集与 `begin_end_match` / `parser_latex` 一致。
+   - 注释与字面环境不改深度也不加相对缩进：行注释与字面上下文判据直接复用 `is_in_line_comment`、`DocumentView` 自动缩进的 `_line_is_literal` 与 `Document.is_in_literal_context`（基于项目 `latex.lang` 的 `code-context`，在临时 buffer 上解析，不写真实文档 buffer）。注释里的 `\begin{...}`（整行 `% \begin{...}` 或行尾注释）不影响后续行深度；`\verb|...|` 里的 `\end`、奇数反斜杠转义的 `\\begin` 同样跳过；`verbatim` / `lstlisting` 等字面块内的行保留原文不加相对缩进，其内部 `\begin`/`\end` 也不改变块外深度。插入点本身在注释或字面环境里时整体不做环境自动缩进（与 `DocumentView.on_insert_text` 一致）。
+   - 空行（含纯空白行）不补相对缩进空白。非 LaTeX 文档、单行片段也不走这条自动环境缩进。
+
+   以 Gummi 导入后正文各行为 `\begin{equation*}`、`\begin{split}`、`$1`、`= \; &`、`$2`、`\end{split}`、`\end{equation*}`、`$0`（全部顶格）为例，默认设置下展开即得（在插入行基础缩进之上）：
+
+   ```
+   \begin{equation*}
+       \begin{split}
+           $1
+           = \; &
+           $2
+       \end{split}
+   \end{equation*}
+   $0
+   ```
+
+   （上面展示的是源码形态；`$1`/`$2`/`$0` 实际为零宽停靠点，光标分别落在对应缩进之后。）
+
+**`$SELECTED_TEXT` 与占位符偏移**：相对缩进先加在片段正文自身的源码行上，随后才交给 `parse_snippet_body_with_selected_text` 替换 `$SELECTED_TEXT`。选区原文依旧单独拼接、遮罩扫描，不经过任何缩进或 Tab 转换，选区里的 `$1`、`•` 也不会变成停靠点；选区内部的换行和 `\begin`/`\end` 同样不参与片段正文的深度推算。因为缩进在占位符解析**之前**完成，`_render_tokens` 算出的 `occurrences` 就是最终插入文本上的精确偏移，`_insert_parsed_body` 插入文本后再建 `SnippetSession` marks，Tab / Shift+Tab 落点不依赖插入后补救平移。
+
+**内置模板不受影响**：`insert_template_text`（见 5.1，含内置插入动作、环境补全、Wrap in Environment、符号面板等）不经过 `_indent_snippet_environments`，只保留原有的「补插入行基础缩进 + Tab 换空格」。内置模板正文（如 `\begin{itemize}\n\t•\n\end{itemize}`）本身已带 `\t` 相对缩进，再叠一层环境深度会变成双重缩进。
+
+插入期间仍会显式关掉编辑器视图的 `\begin` 自动缩进（`_suppress_auto_indent`）。那条自动缩进会对插入块内每一行链式校正（紧跟 `\begin` 的行 +1 级），而片段正文已由 `_indent_snippet_environments` 和 `indent_text_with_whitespace_at_iter` 按深度与插入点对齐过，放任自动缩进再跑一遍会把 `\begin` 后的正文行叠出多一级——正是当年「split 那块缩进不对」的成因。
 
 ### 5.1 内置插入动作
 

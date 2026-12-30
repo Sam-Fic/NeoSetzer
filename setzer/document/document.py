@@ -25,6 +25,8 @@ from gi.repository import GtkSource, Gtk, GObject, Adw, GLib, Gdk
 import os.path, stat, sys, time
 import contextlib
 import codecs
+import re
+from types import SimpleNamespace
 
 from setzer.helpers.file_io import detect_encoding
 from setzer.helpers.file_load_failure import (
@@ -76,6 +78,9 @@ from setzer.app.font_manager import FontManager
 # 0.20 与 begin_end_match 保持同一浓度，「比行高亮浓厚一点点」。若想再
 # 淡/再浓,改这个常量即可。详见 begin_end_highlight._BEGIN_END_HIGHLIGHT_ALPHA。
 _HIGHLIGHT_SECTION_MAX_ALPHA = 0.20
+
+# 环境名集合与 begin_end_match._PAIR_REGEX / parser_latex 块符号正则保持一致。
+_SNIPPET_ENV_REGEX = re.compile(r'\\(begin|end)\{((?:\w|•|\*)+)\}')
 
 class Document(Observable):
 
@@ -1852,6 +1857,11 @@ class Document(Observable):
         ``$1`` / ``•`` / tabs / line breaks reach the buffer verbatim. With no
         selection the token collapses to nothing, so a snippet written for
         wrapping never writes the token itself into the document.
+
+        Multi-line snippet bodies without their own leading indentation get
+        relative indentation from LaTeX environment nesting (see
+        ``_indent_snippet_environments``); bodies that already carry relative
+        indentation keep it as written.
         '''
         bounds = self.source_buffer.get_selection_bounds()
         selected_text = ''
@@ -1859,11 +1869,108 @@ class Document(Observable):
             selected_text = self.source_buffer.get_text(
                 bounds[0], bounds[1], False)
         prepare_source = self._make_snippet_source_transformer(start_offset)
+        text = self._indent_snippet_environments(text, start_offset)
         self._insert_parsed_body(
             text,
             lambda body: parse_snippet_body_with_selected_text(
                 body, selected_text, prepare_source),
             start_offset)
+
+    def _snippet_environment_indent_unit(self):
+        if not self.settings.get_value('preferences', 'spaces_instead_of_tabs'):
+            return '\t'
+        tab_width = self.settings.get_value('preferences', 'tab_width')
+        return ' ' * tab_width
+
+    def _indent_snippet_environments(self, body, start_offset=None):
+        '''Add LaTeX environment-depth indent to flat multi-line snippet bodies.
+
+        Only bodies whose non-blank lines all lack leading spaces/tabs qualify;
+        a body that already writes relative indentation keeps only the base
+        alignment from ``indent_text_with_whitespace_at_iter`` (and built-in
+        ``insert_template_text`` bodies never pass through here). Each eligible
+        line gets ``unit * line_depth`` prepended, where ``line_depth`` is the
+        open-environment depth before the line (one less on lines starting
+        with ``\\end{``, clamped at 0). Net ``\\begin``/``\\end`` delta on the
+        same line cancels out, so single-line environments do not drift later
+        lines. Comments, literal environments and literal-context insertion
+        points follow ``is_in_literal_context`` / ``_line_is_literal``: those
+        lines get no relative indent and do not change depth. Blank lines get no
+        relative whitespace. Prefixes are added to the snippet source before
+        ``$SELECTED_TEXT`` substitution, so the selection stays raw and the
+        placeholder parser computes marks from the final rendered string.
+        '''
+        if '\n' not in body or not self.is_latex_document():
+            return body
+        lines = body.split('\n')
+        if any(line.startswith((' ', '\t')) and line.strip()
+               for line in lines):
+            return body
+
+        bounds = self.source_buffer.get_selection_bounds()
+        if len(bounds) > 1:
+            offset = bounds[0].get_offset()
+        elif start_offset is not None:
+            offset = start_offset
+        else:
+            offset = self.source_buffer.get_iter_at_mark(
+                self.source_buffer.get_insert()).get_offset()
+        if self.is_in_literal_context(
+                self.source_buffer.get_iter_at_offset(offset)):
+            return body
+
+        # 在临时 buffer 上用项目的 latex 语法类判 verbatim/code-context，
+        # 与 DocumentView 自动缩进的字面环境保护同源；不写 snippet 真实 buffer，
+        # 不触发 insert-text / undo 信号。
+        scratch = GtkSource.Buffer()
+        language = self.source_buffer.get_language()
+        if language is not None:
+            scratch.set_language(language)
+            scratch.set_highlight_syntax(True)
+        scratch.set_text(body)
+        shim = SimpleNamespace(
+            source_buffer=scratch,
+            get_line=lambda line_no: (
+                lines[line_no] if 0 <= line_no < len(lines) else ''))
+        shim_controller = SimpleNamespace(document=shim)
+        shim.has_syntax_class = lambda text_iter, syntax_class: (
+            document_controller.DocumentController._has_syntax_class(
+                shim_controller, text_iter, syntax_class))
+        shim.is_in_literal_context = lambda text_iter: (
+            Document.is_in_literal_context(shim, text_iter))
+
+        unit = self._snippet_environment_indent_unit()
+        depth = 0
+        indented_lines = []
+        for line_number, line in enumerate(lines):
+            if not line.strip() or document_view._line_is_literal(
+                    shim, scratch, line_number):
+                indented_lines.append(line)
+                continue
+            net = 0
+            for match in _SNIPPET_ENV_REGEX.finditer(line):
+                pos = match.start()
+                if is_in_line_comment(line, pos):
+                    continue
+                backslashes = 0
+                scan = pos - 1
+                while scan >= 0 and line[scan] == '\\':
+                    backslashes += 1
+                    scan -= 1
+                if backslashes % 2 == 1:
+                    continue
+                token_iter = scratch.get_iter_at_line_offset(
+                    line_number, pos)[1]
+                if shim.is_in_literal_context(token_iter):
+                    continue
+                net += 1 if match.group(1) == 'begin' else -1
+            if line.lstrip().startswith('\\end{'):
+                line_depth = max(0, depth - 1)
+            else:
+                line_depth = depth
+            indented_lines.append(unit * line_depth + line)
+            depth = max(0, depth + net)
+        return '\n'.join(indented_lines)
 
     def _make_snippet_source_transformer(self, start_offset):
         '''Return a hook formatting only the snippet's own text segments.
