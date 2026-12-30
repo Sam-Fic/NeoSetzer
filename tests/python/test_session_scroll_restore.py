@@ -307,6 +307,26 @@ class SessionScrollRestoreTest(unittest.TestCase):
         self.assertEqual(after, top_line,
                          '折行宽度变化后锚点恢复停在了别的行')
 
+    def test_top_line_is_the_same_as_when_searching_from_the_start(self):
+        _window, scrolled, buffer, view = self._make_editor(self.TEXT)
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        scrolled.set_size_request(300, -1)
+        folded = buffer.create_tag('folded', invisible=True)
+        buffer.apply_tag(folded, buffer.get_iter_at_line(1000)[1],
+                         buffer.get_iter_at_line(1200)[1])
+        _pump(600)
+        shell = _make_document_view(view, scrolled)
+        adjustment = scrolled.get_vadjustment()
+        end = adjustment.get_upper() - adjustment.get_page_size()
+        for part in (0, 0.1, 0.33, 0.34, 0.5, 0.77, 1):
+            adjustment.set_value(part * end)
+            _pump(150)
+            value = adjustment.get_value()
+            line, offset = shell._top_visible_line(value)
+            self.assertEqual(line, _top_visible_line(view, value))
+            top = view.get_iter_location(buffer.get_iter_at_line(line)[1]).y
+            self.assertEqual(offset, value - top)
+
     def test_session_anchor_is_saved_and_restored_through_workspace(self):
         '锚点经 workspace.json 的采集与恢复两端往返。'
         from setzer.helpers.scroll_anchor import ScrollAnchor

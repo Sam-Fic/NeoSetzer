@@ -187,6 +187,73 @@ class TestGeometryFingerprint(unittest.TestCase):
         self.assertEqual(h.gutter._gutter_cache[6], (800, 10400))
 
 
+class _LineIter:
+
+    def __init__(self, line):
+        self.line = line
+
+    def get_line(self):
+        return self.line
+
+    def copy(self):
+        return _LineIter(self.line)
+
+    def has_tag(self, tag):
+        return False
+
+
+def _load_paint_line_region():
+    source = ROOT / GUTTER
+    tree = ast.parse(source.read_text(encoding='utf-8'))
+    cls_node = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == 'Gutter')
+    method = next(node for node in cls_node.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == '_paint_line_region')
+    namespace = {'Gdk': Mock()}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), 'exec'),
+         namespace)
+    return type('Gutter', (), {
+        '_paint_line_region': namespace['_paint_line_region']})
+
+
+class TestPaintedLines(unittest.TestCase):
+    '''Only lines on the surface are drawn, also far down in the file.'''
+
+    LINES = 5000
+
+    def painted(self, start_line, region_height):
+        gutter = _load_paint_line_region()()
+        gutter.draw_background_and_border = Mock()
+        gutter._get_scheme_colors = Mock(return_value=(Mock(), Mock()))
+        gutter.draw_line = Mock()
+        gutter.line_numbers_visible = True
+        gutter.document = SimpleNamespace(code_folding=SimpleNamespace(tag=None))
+        gutter.source_buffer = SimpleNamespace(
+            get_insert=lambda: None,
+            get_iter_at_mark=lambda mark: _LineIter(0),
+            get_end_iter=lambda: _LineIter(self.LINES - 1),
+            get_iter_at_line=lambda line: (True, _LineIter(line)))
+        gutter.source_view = SimpleNamespace(
+            get_iter_location=lambda it: SimpleNamespace(
+                y=it.line * LINE_HEIGHT, height=LINE_HEIGHT),
+            forward_display_line=lambda it: False)
+        top = start_line * LINE_HEIGHT
+        gutter._paint_line_region(
+            Mock(), 40, start_line, top, region_height, top)
+        return [call.args[1] for call in gutter.draw_line.call_args_list]
+
+    def test_number_of_lines_does_not_depend_on_the_position(self):
+        height = 30 * LINE_HEIGHT
+        for start in (0, 600, 3000):
+            self.assertEqual(self.painted(start, height),
+                             list(range(start, start + 31)))
+
+    def test_stops_at_the_end_of_the_file(self):
+        self.assertEqual(self.painted(self.LINES - 5, 30 * LINE_HEIGHT),
+                         list(range(self.LINES - 5, self.LINES)))
+
+
 class TestCoverageGuard(unittest.TestCase):
     def test_bogus_band_top_falls_back_to_direct_paint(self):
         # 重排进行中 get_line_yrange 可能返回基于未验证布局的估计值：带顶远远
