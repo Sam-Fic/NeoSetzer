@@ -69,12 +69,14 @@ def decide_state_after_build(state, auto_shown, is_auto, counts, mode):
 
 
 def choose_build_log_host(is_documents_mode, is_presentation, has_buildable_document,
-                          sidebar_visible, preview_popped_out):
+                          sidebar_visible, preview_popped_out,
+                          always_editor=False):
     '''选择面板宿主：'preview' / 'editor' / None（挂起隐藏）。
 
     - 欢迎页、全窗演示、没有 buildable 文档：None。
     - 右栏可见且预览未弹成独立窗口：'preview'（面板随预览列）。
     - 其余（右栏关闭、预览已 detach、片段/Diff 档）：'editor'。
+    - always_editor (build_log_position = 'editor'): never 'preview'.
 
     右栏只有预览一件事，不再有"帮助列"这种宿主：帮助是独立窗口，
     构建日志不属于它。
@@ -83,7 +85,7 @@ def choose_build_log_host(is_documents_mode, is_presentation, has_buildable_docu
         return None
     if not has_buildable_document:
         return None
-    if sidebar_visible and not preview_popped_out:
+    if sidebar_visible and not preview_popped_out and not always_editor:
         return 'preview'
     return 'editor'
 

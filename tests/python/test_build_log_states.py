@@ -127,6 +127,13 @@ class HostChoiceTest(unittest.TestCase):
             sidebar_visible=True,
             preview_popped_out=True), 'editor')
 
+    def test_setting_keeps_it_under_the_editor(self):
+        self.assertEqual(self.choose(
+            sidebar_visible=True, always_editor=True), 'editor')
+        # It does not show the log where there is nothing to build.
+        self.assertIsNone(self.choose(
+            has_buildable_document=False, always_editor=True))
+
     def test_closed_sidebar_uses_editor_column(self):
         self.assertEqual(self.choose(sidebar_visible=False), 'editor')
 
