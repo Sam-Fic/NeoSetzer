@@ -54,9 +54,6 @@ class StatusBar(object):
         self.view.disk_warning_button.connect('clicked', self.on_disk_warning_clicked)
         self.view.recovery_button.connect('clicked', self.on_recovery_clicked)
 
-        self.update_overview_map_button()
-        self.view.overview_map_button.connect('toggled', self.on_overview_map_toggled)
-
         # 动态字段：从 document.file_encoding 读取
         self.update_encoding_display()
         self.view.language_label.set_text(
@@ -102,23 +99,10 @@ class StatusBar(object):
         # parameter 为 (group, key) 元组时精确判断；无参数时全量刷新（廉价）。
         if parameter is None:
             self.update_indent_field()
-            self.update_overview_map_button()
             return
         group, key = parameter[0], parameter[1]
         if group == 'preferences' and key in ('spaces_instead_of_tabs', 'tab_width'):
             self.update_indent_field()
-        if group == 'preferences' and key == 'show_overview_map':
-            self.update_overview_map_button()
-
-    def update_overview_map_button(self):
-        self.view.overview_map_button.set_active(
-            self.settings.get_value('preferences', 'show_overview_map'))
-
-    def on_overview_map_toggled(self, button):
-        # Every open document has this button, and they all follow the setting.
-        active = button.get_active()
-        if active != self.settings.get_value('preferences', 'show_overview_map'):
-            self.settings.set_value('preferences', 'show_overview_map', active)
 
     def on_document_settings_changed(self, document, parameter):
         preference_key, value = parameter
