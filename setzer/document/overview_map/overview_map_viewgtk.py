@@ -20,6 +20,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
 from gi.repository import Gdk, GLib, Gtk, GtkSource
 
+from setzer.app.color_manager import ColorManager
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import a11y
 from setzer.widgets.split_resize_handle import (
@@ -34,8 +35,8 @@ MARK_WIDTH = 3
 # Lines in the map can be lower than a pixel, their marks should still show.
 MINIMUM_MARK_HEIGHT = 2
 DELETED_MARK_SIZE = 5
-# A click that moves less than this does not scroll.
-SCROLL_DRAG_THRESHOLD = 5
+# The viewport box stays visible even on a very long file.
+MIN_VIEWPORT_HEIGHT = 4
 
 
 class OverviewMapView(Gtk.Overlay):
@@ -63,20 +64,45 @@ class OverviewMapView(Gtk.Overlay):
         self._font_provider = Gtk.CssProvider()
         self.map.get_style_context().add_provider(
             self._font_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-        self.set_child(self.map)
 
         # Keep the text clear of the marks.
         self.map.set_left_margin(UIZoomManager.scale_px(MARK_WIDTH + 2))
+        # GtkSourceMap places its slider with one global linear ratio of total
+        # heights, and scrolls the map's text by its own formula on tick. Once
+        # lines wrap differently in the narrow map than in the editor, the
+        # slider detaches from the lines it should frame (and from the marks).
+        # Hide the native slider and host the map in a clipping canvas that
+        # allocates it at full content height (so its own vadjustment stays 0
+        # and never fights us), positioned by our layout from line positions.
+        native_slider = self._get_slider()
+        if native_slider is not None:
+            native_slider.set_visible(False)
+        self.canvas = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.canvas.set_overflow(Gtk.Overflow.HIDDEN)
+        self.canvas.set_layout_manager(_MinimapCanvasLayout(self))
+        self.canvas.append(self.map)
+        self.set_child(self.canvas)
+
+        self.viewport_box = Gtk.DrawingArea()
+        self.viewport_box.set_can_target(False)
+        self.viewport_box.set_draw_func(self._draw_viewport)
+        self.add_overlay(self.viewport_box)
+
         self.marks = Gtk.DrawingArea()
         self.marks.set_halign(Gtk.Align.START)
         self.marks.set_can_target(False)
         self.marks.set_content_width(UIZoomManager.scale_px(DELETED_MARK_SIZE))
         self.marks.set_draw_func(self._draw_marks)
         self.add_overlay(self.marks)
-        # The map scrolls by itself in a long file.
-        adjustment = self.map.get_vadjustment()
-        adjustment.connect('value-changed', self.queue_draw_marks)
-        adjustment.connect('changed', self.queue_draw_marks)
+        self._editor_vadjustment = source_view.get_vadjustment()
+        self._editor_vadj_handlers = [
+            self._editor_vadjustment.connect(
+                'value-changed', self._on_editor_vadj_value_changed),
+            self._editor_vadjustment.connect(
+                'changed', self._on_editor_vadj_changed),
+        ]
+        self._map_vadj_changed_handler = self.map.get_vadjustment().connect(
+            'changed', self._on_editor_vadj_changed)
         self._buffer = source_view.get_buffer()
         self._buffer_handler = self._buffer.connect_after(
             'changed', self.queue_draw_marks)
@@ -88,22 +114,30 @@ class OverviewMapView(Gtk.Overlay):
         # instead of the way the slider can go. Grabbed near its lower edge,
         # the slider does not reach the end of the file before the pointer
         # leaves the window. This gesture gets the events first.
-        self._slider_grab = None
-        self._scroll_drag_moved = False
+        # Anchors of the active gesture, fixed at drag-begin (VS Code style):
+        # value = _drag_start_value + offset_y * _drag_value_per_px.
+        self._drag_start_value = None
+        self._drag_value_per_px = None
         drag = Gtk.GestureDrag()
         drag.set_button(1)
         drag.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         drag.connect('drag-begin', self._on_scroll_drag_begin)
         drag.connect('drag-update', self._on_scroll_drag_update)
         drag.connect('drag-end', self._on_scroll_drag_end)
-        drag.connect('cancel', self._on_scroll_drag_end)
+        drag.connect('cancel', self._on_scroll_drag_cancel)
         self.add_controller(drag)
 
     def shutdown(self):
-        # The buffer lives longer than the map.
+        # The buffer and the editor adjustment live longer than the map.
         if self._buffer_handler is not None:
             self._buffer.disconnect(self._buffer_handler)
             self._buffer_handler = None
+        for handler in self._editor_vadj_handlers:
+            self._editor_vadjustment.disconnect(handler)
+        self._editor_vadj_handlers = []
+        if self._map_vadj_changed_handler is not None:
+            self.map.get_vadjustment().disconnect(self._map_vadj_changed_handler)
+            self._map_vadj_changed_handler = None
 
     # --- Scrolling with the map ---
 
@@ -113,86 +147,221 @@ class OverviewMapView(Gtk.Overlay):
             child = child.get_next_sibling()
         return child
 
-    def _get_slider_area(self):
-        '''(top, height) of the shaded area, in the map.'''
-        slider = self._get_slider()
-        if slider is None:
-            return None
-        found, bounds = slider.compute_bounds(self.map)
-        if not found or bounds.get_height() <= 0:
-            return None
-        return bounds.get_y(), bounds.get_height()
+    def _line_span(self, line):
+        '''(editor_y0, editor_y1, map_y0, map_y1) of a 0-based logical line.
 
-    def _get_slider_grab(self, y):
-        '''Distance from the top of the slider to the pointer.'''
-        top, height = self._get_slider_area()
-        if top <= y <= top + height:
-            return y - top
-        return height / 2
+        Both pairs are layout coordinates in the respective view, so they do
+        not depend on either view's current scroll offset.
+        '''
+        line_count = self._buffer.get_line_count()
+        line = max(0, min(line, max(0, line_count - 1)))
+        start = self._buffer.get_iter_at_line(line)[1]
+        e0, eh = self._source_view.get_line_yrange(start)
+        k0, kh = self.map.get_line_yrange(start)
+        if line + 1 < line_count:
+            nxt = self._buffer.get_iter_at_line(line + 1)[1]
+            e1 = self._source_view.get_line_yrange(nxt)[0]
+            k1 = self.map.get_line_yrange(nxt)[0]
+        else:
+            e1 = e0 + max(1, eh)
+            k1 = k0 + max(1, kh)
+        return e0, e1, k0, k1
+
+    def _editor_y_to_map_y(self, editor_y):
+        '''Map layout y of a point at editor layout y (interpolated by line).'''
+        line = self._source_view.get_line_at_y(int(round(editor_y)))[0].get_line()
+        e0, e1, k0, k1 = self._line_span(line)
+        span = e1 - e0
+        frac = min(max((editor_y - e0) / span, 0.0), 1.0) if span > 0 else 0.0
+        return k0 + frac * (k1 - k0)
+
+    def _map_y_to_editor_y(self, map_y):
+        '''Editor layout y of a point at map layout y (inverse interpolation).'''
+        line = self.map.get_line_at_y(int(round(map_y)))[0].get_line()
+        e0, e1, k0, k1 = self._line_span(line)
+        span = k1 - k0
+        frac = min(max((map_y - k0) / span, 0.0), 1.0) if span > 0 else 0.0
+        return e0 + frac * (e1 - e0)
+
+    def _map_layout_to_view_y(self, map_y):
+        '''Convert a map layout y to a y coordinate in this view.'''
+        found, bounds = self.map.compute_bounds(self)
+        offset = bounds.get_y() if found else 0.0
+        return self._map_widget_y_for_layout(map_y) + offset
+
+    def _view_y_to_map_layout(self, view_y):
+        '''Convert a y coordinate in this view to a map layout y.'''
+        found, bounds = self.map.compute_bounds(self)
+        offset = bounds.get_y() if found else 0.0
+        map_widget_y = int(round(view_y - offset))
+        return self.map.window_to_buffer_coords(
+            Gtk.TextWindowType.WIDGET, 0, map_widget_y)[1]
+
+    def _viewport_layout_bounds(self):
+        '''Map layout y span (k_top, k_bot) of the editor's visible content.'''
+        visible = self._source_view.get_visible_rect()
+        line_count = self._buffer.get_line_count()
+        e_min = self._line_span(0)[0]
+        e_max = max(e_min, self._line_span(line_count - 1)[1])
+        top_ey = min(max(visible.y, e_min), e_max)
+        bot_ey = min(max(visible.y + visible.height, top_ey), e_max)
+        return (self._editor_y_to_map_y(top_ey),
+                self._editor_y_to_map_y(bot_ey))
+
+    def _map_widget_y_for_layout(self, map_y):
+        '''Y inside map widget for a map layout y (independent of map offset).'''
+        return self.map.buffer_to_window_coords(
+            Gtk.TextWindowType.WIDGET, 0, int(round(map_y)))[1]
+
+    def _box_height_layout(self):
+        '''Height of the viewport box in map pixels.'''
+        k_top, k_bot = self._viewport_layout_bounds()
+        return max(MIN_VIEWPORT_HEIGHT, k_bot - k_top)
+
+    def _max_box_top(self, height):
+        return max(0.0, height - self._box_height_layout())
+
+    def _box_frac(self):
+        adjustment = self._source_view.get_vadjustment()
+        lower = adjustment.get_lower()
+        span = adjustment.get_upper() - adjustment.get_page_size() - lower
+        if span <= 0:
+            return 0.0
+        return min(max(adjustment.get_value() - lower, 0.0), span) / span
+
+    def _viewport_area(self):
+        '''(top, height) of the shaded viewport box, in view coordinates.
+
+        Computed from the map positions of the editor's visible bounds so the
+        box always frames the same lines on the minimap as the editor shows.
+        '''
+        if self._buffer is None:
+            return None
+        visible = self._source_view.get_visible_rect()
+        if visible.height <= 0:
+            return None
+        k_top, k_bot = self._viewport_layout_bounds()
+        top_y = self._map_layout_to_view_y(k_top)
+        bot_y = self._map_layout_to_view_y(k_bot)
+        return top_y, max(MIN_VIEWPORT_HEIGHT, bot_y - top_y)
+
+    def _on_editor_vadj_value_changed(self, adjustment):
+        self.canvas.queue_allocate()
+        self.queue_draw_marks()
+
+    def _on_editor_vadj_changed(self, adjustment):
+        self.canvas.queue_allocate()
+        self.queue_draw_marks()
+
+    def _get_slider_area(self):
+        '''(top, height) of the shaded area, in the view.'''
+        return self._viewport_area()
+
+    def _editor_value_per_map_pixel(self):
+        '''Editor scroll value change per map pixel of pointer drag.
+
+        Reciprocal of the canonical slider ratio (max_box_top / value_span),
+        fixed at drag-begin like VS Code's computedSliderRatio.
+        '''
+        if self._buffer is None:
+            return None
+        area = self._viewport_area()
+        if area is None:
+            return None
+        max_box_top = self.get_height() - area[1]
+        adjustment = self._source_view.get_vadjustment()
+        lower = adjustment.get_lower()
+        value_span = adjustment.get_upper() - adjustment.get_page_size() - lower
+        if max_box_top <= 0 or value_span <= 0:
+            return None
+        return value_span / max_box_top
 
     def _on_scroll_drag_begin(self, gesture, start_x, start_y):
         picked = self.pick(start_x, start_y, Gtk.PickFlags.DEFAULT)
         area = self._get_slider_area()
-        if picked is self.handle or area is None:
+        if self._is_in_handle(picked) or area is None:
+            self._reset_scroll_drag()
             gesture.set_state(Gtk.EventSequenceState.DENIED)
             return
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-        self._scroll_drag_moved = False
-        self._slider_grab = self._get_slider_grab(start_y)
-        self._get_slider().add_css_class('dragging')
+        adjustment = self._source_view.get_vadjustment()
         if not area[0] <= start_y <= area[0] + area[1]:
             self._jump_to(start_y)
+        else:
+            # Plain set_value cancels any running scroll_to_iter animation at
+            # once without moving, so holding still never drifts.
+            adjustment.set_value(adjustment.get_value())
+        self._drag_start_value = adjustment.get_value()
+        self._drag_value_per_px = self._editor_value_per_map_pixel()
+        self.queue_draw_marks()
 
-    def _jump_to(self, y):
-        '''Show the text at this height of the map, like GtkSourceMap.'''
-        _x, buffer_y = self.map.window_to_buffer_coords(
-            Gtk.TextWindowType.WIDGET, 0, int(y))
-        _found, text_iter = self.map.get_iter_at_location(0, buffer_y)
-        self._source_view.scroll_to_iter(text_iter, 0, True, 1.0, 0.5)
+    def _is_in_handle(self, widget):
+        while widget is not None and widget is not self:
+            if widget is self.handle:
+                return True
+            widget = widget.get_parent()
+        return False
+
+    def _jump_to(self, view_y):
+        '''Align the point at this view height to the top of the editor.'''
+        map_layout_y = self._view_y_to_map_layout(view_y)
+        target_y = self._map_y_to_editor_y(map_layout_y)
+        target_y += self._source_view.get_top_margin()
+        adjustment = self._source_view.get_vadjustment()
+        lower = adjustment.get_lower()
+        upper = max(lower, adjustment.get_upper() - adjustment.get_page_size())
+        # Direct set_value: no centering (yalign=0.5) and no gradual animation.
+        adjustment.set_value(min(max(target_y, lower), upper))
 
     def _on_scroll_drag_update(self, gesture, offset_x, offset_y):
-        if self._slider_grab is None:
-            return
-        if not self._scroll_drag_moved:
-            if abs(offset_y) < SCROLL_DRAG_THRESHOLD:
-                return
-            self._scroll_drag_moved = True
-        found, _start_x, start_y = gesture.get_start_point()
-        area = self._get_slider_area()
-        if not found or area is None:
+        if self._drag_start_value is None or self._drag_value_per_px is None:
             return
         adjustment = self._source_view.get_vadjustment()
-        lower, page = adjustment.get_lower(), adjustment.get_page_size()
-        content = adjustment.get_upper() - lower
-        if page <= 0 or content <= page:
+        lower = adjustment.get_lower()
+        max_value = adjustment.get_upper() - adjustment.get_page_size()
+        if max_value <= lower:
             return
-        # A short file does not fill the map; its slider stops earlier.
-        height = area[1]
-        travel = min(self.map.get_height(), height * content / page) - height
-        if travel <= 0:
-            return
-        position = (start_y + offset_y - self._slider_grab) / travel
-        adjustment.set_value(
-            lower + min(max(position, 0), 1) * (content - page))
+        value = self._drag_start_value + offset_y * self._drag_value_per_px
+        adjustment.set_value(min(max(value, lower), max_value))
 
-    def _on_scroll_drag_end(self, *args):
-        if self._slider_grab is None:
-            return
-        self._slider_grab = None
-        slider = self._get_slider()
-        if slider is not None:
-            slider.remove_css_class('dragging')
+    def _reset_scroll_drag(self):
+        self._drag_start_value = None
+        self._drag_value_per_px = None
+        self.queue_draw_marks()
+
+    def _on_scroll_drag_end(self, gesture, offset_x=0, offset_y=0):
+        self._reset_scroll_drag()
+
+    def _on_scroll_drag_cancel(self, gesture, sequence=None):
+        self._reset_scroll_drag()
 
     def queue_draw_marks(self, *args):
         self.marks.queue_draw()
+        self.viewport_box.queue_draw()
+
+    def _draw_viewport(self, area, ctx, width, height):
+        bounds = self._viewport_area()
+        if bounds is None:
+            return
+        top, box_height = bounds
+        bottom = min(float(height), top + box_height)
+        top = max(0.0, top)
+        if bottom <= top:
+            return
+        color = ColorManager.get_ui_color_copy('setzer_accent_selected')
+        if color.alpha >= 1.0:
+            color.alpha = 0.25
+        Gdk.cairo_set_source_rgba(ctx, color)
+        ctx.rectangle(0, top, width, bottom - top)
+        ctx.fill()
 
     def _draw_marks(self, area, ctx, width, height):
-        if self.get_marks is None:
+        if self.get_marks is None or self._buffer is None:
             return
-        _x, top = self.map.window_to_buffer_coords(
-            Gtk.TextWindowType.WIDGET, 0, 0)
-        first = self.map.get_line_at_y(top)[0].get_line() + 1
-        last = self.map.get_line_at_y(top + height)[0].get_line() + 1
+        top_layout = self._view_y_to_map_layout(0.0)
+        bottom_layout = self._view_y_to_map_layout(float(height))
+        first = self.map.get_line_at_y(int(top_layout))[0].get_line() + 1
+        last = self.map.get_line_at_y(int(bottom_layout))[0].get_line() + 1
         mark_width = UIZoomManager.scale_px(MARK_WIDTH)
         right_to_left = area.get_direction() == Gtk.TextDirection.RTL
         if right_to_left:
@@ -210,15 +379,16 @@ class OverviewMapView(Gtk.Overlay):
                 if line_height <= 0:
                     # Folded
                     continue
+                view_y = self._map_layout_to_view_y(y)
                 Gdk.cairo_set_source_rgba(ctx, self.get_mark_color(kind))
                 if kind == 'deleted':
                     size = UIZoomManager.scale_px(DELETED_MARK_SIZE)
-                    ctx.move_to(0, y - top - size / 2)
-                    ctx.line_to(size, y - top)
-                    ctx.line_to(0, y - top + size / 2)
+                    ctx.move_to(0, view_y - size / 2)
+                    ctx.line_to(size, view_y)
+                    ctx.line_to(0, view_y + size / 2)
                     ctx.close_path()
                 else:
-                    ctx.rectangle(0, y - top, mark_width,
+                    ctx.rectangle(0, view_y, mark_width,
                                   max(MINIMUM_MARK_HEIGHT, line_height))
                 ctx.fill()
 
@@ -226,6 +396,8 @@ class OverviewMapView(Gtk.Overlay):
         # Not taken over. Without it a long paragraph is one line in the map.
         self.map.set_wrap_mode(
             Gtk.WrapMode.WORD_CHAR if wrap else Gtk.WrapMode.NONE)
+        self.canvas.queue_allocate()
+        self.queue_draw_marks()
 
     def get_font_size(self):
         return self._font_size
@@ -236,6 +408,45 @@ class OverviewMapView(Gtk.Overlay):
         self._font_size = font_size
         self._font_provider.load_from_string(
             'textview {{ font-size: {:.3f}pt; }}'.format(font_size))
+        self.canvas.queue_allocate()
+        self.queue_draw_marks()
+
+
+class _MinimapCanvasLayout(Gtk.LayoutManager):
+    '''Places the map at full content height and offsets it by canonical travel.
+
+    Full height keeps page_size >= upper on the map's own vadjustment, so GTK
+    clamps its value to 0 and GtkSourceMap's update never scrolls it. Moving the
+    child allocation translates the whole minimap picture rigidly in one step.
+    '''
+
+    def __init__(self, view):
+        super().__init__()
+        self._view = view
+
+    def do_measure(self, widget, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            m = self._view.map.measure(orientation, for_size)
+            return (m[0], m[1], m[2], m[3])
+        return (0, 0, -1, -1)
+
+    def do_allocate(self, widget, width, height, baseline):
+        view = self._view
+        if view._buffer is None or height <= 0 or width <= 0:
+            return
+        map_adj = view.map.get_vadjustment()
+        child_height = max(float(height), map_adj.get_upper() + 200.0)
+        k_top, _ = view._viewport_layout_bounds()
+        max_box_top = view._max_box_top(height)
+        target_rel_to_canvas = max_box_top * view._box_frac()
+        rel_in_map = view._map_widget_y_for_layout(k_top)
+        map_alloc_y = int(round(target_rel_to_canvas - rel_in_map))
+        rect = Gdk.Rectangle()
+        rect.x = 0
+        rect.y = map_alloc_y
+        rect.width = int(width)
+        rect.height = int(round(child_height))
+        view.map.size_allocate(rect, -1)
 
 
 class OverviewMapResizeHandle(Gtk.Box):

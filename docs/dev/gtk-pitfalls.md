@@ -7,7 +7,7 @@
 | 1 弹层与通知 | Banner、ToastOverlay、菜单生命周期、Popover 与锚点的销毁顺序、Adw.Dialog 的 Esc 焦点前提 |
 | 2 行与分段控件 | ActionRow、ComboRow、Toggle / ToggleGroup、图标名 |
 | 3 顶栏与容器 | HeaderBar reparent、ScrolledWindow 中的卡片 |
-| 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、折叠隐形区域与跳转可见性、离屏截图、输入法组字 |
+| 4 文本与绘制 | TextBuffer / TextTag、滚动判稳、折叠隐形区域与跳转可见性、离屏截图、输入法组字、`GtkSource.Map` 视口框对齐 |
 | 5 事件与动画 | 手势、FlowBox 丢点击、FrameClock、过渡动画、绑定可用性 |
 | 6 无显示环境与测试 | headless SIGSEGV、守卫判据、属性探查 |
 | 7 SyncTeX 与预览跳转 | 非 TeX 输入、坐标解析、文本匹配、编译后滚动边界 |
@@ -613,6 +613,25 @@ False——可"栈位对上了"并不等于"内容等于磁盘"：未命名文�
 [test_save_point_undo.py](../../tests/python/test_save_point_undo.py)（**真**
 `GtkSource.Buffer`：复现"保存后施加标签 → 撤销回原文 → 标志不灭"、`get_char_count()`
 与全文长度在 emoji / `\\r` / 制表符下同口径、CRLF 与重做往返、未命名与基线作废后补脏）。
+
+### 4.15 `GtkSource.Map` 滑块与自滚动：折行不一致时全局比例必错位，勿回写 `map` 的 `vadjustment`
+
+`GtkSource.Map`（5.18）内部是一个**自己也会滚动**的 `Gtk.TextView`：`update_child_vadjustment` 在 tick 里按 `(value / (upper - page)) * (child_upper - child_page)` 改 `map` 自己的 `vadjustment`，而原生滑块位置 `get_slider_position` 用的是全局线性比例 `them_visible_rect.y / them_height * us_height - us_visible_rect.y`（`them_height`/`us_height` 取自两端 `end_iter` 位置）。一旦编辑器与窄 minimap 折行宽度不同（编辑器宽、minimap 约 50px 文字宽），某行在 map 里的 layout y 与编辑器 layout y 不成全局比例，原生滑块会整段偏离编辑器可见行（实测可见行在 minimap `y=437..564`，滑块却画在 `y=281..412`），而按真实行位置画的标记自然也跟着「对不上」。
+
+三条实测边界：
+
+- **不要在 `map` `vadjustment` 的 `value-changed` 里回写它的值去抢滚动控制权**：C 侧 `gtk_text_view_value_changed` / `set_vadjustment_values` 会按 `first_para` 锚点再次写值，与外部纠正叠加造成每帧重排/信号风暴，主循环被高优先级源占满（实测测试主循环卡死超时）。
+- **不要在拖动 update 里重读实时滑块高度/行程当比例分母**：滑块高度取整与布局校验随滚动微变，分母变化让同一指针位置算出不同滚动值（反馈抖动）。
+- **取消滚动动画用 `adjustment.set_value(get_value())`**：`scroll_to_iter` 走的是 `gtk_adjustment_animate_to_value`（默认约 200ms 逐帧写值），非动画 `set_value` 会无条件调用 `gtk_adjustment_end_updating` 取消该动画，即使数值不变；`set_value` 不会触发居中或横向对齐（`scroll_to_iter(..., use_align=True, xalign=1.0, yalign=0.5)` 两者都会改）。
+
+**可行结构（VS Code 模型映射到 `GtkSourceMap`）**：VS Code 是「`sliderTop = scrollTop * ratio` 线性框位置 + 按框位置摆画布起始行（`startLineNumber`）」。对应到本项目：
+
+1. 隐藏原生 `slider`，自绘全宽视口框，标记与框统一画在**外层视图坐标**（经 `_map_layout_to_view_y` / `buffer_to_window_coords` 换算，注意 `map` 若作为子件有偏移，旧的 `y - top` 只相对 `map` 控件原点会整体画偏）。
+2. 逻辑行 knots（`get_line_yrange` 的行顶 y）在编辑器 layout y 与 map layout y 之间做**分段线性互逆映射**；框内容位置由编辑器 `vis` 经正映射得到，保证框与 minimap 行、标记永远贴合。
+3. `map` 放进 `Overflow.HIDDEN` 的裁剪容器，用自定义 `Gtk.LayoutManager` 把 `map` 按**全内容高度**分配（`page_size >= upper`，GTK 自己把 `map` `vadjustment` 钳到 0，`GtkSourceMap` tick 也无法滚动它），并在 `do_allocate` 里直接分配子件 `rect.y` 使编辑器顶部点落在规范框顶 `max_box_top * frac`——纯布局分配、零信号回写。
+4. 拖动沿用按下时固定的 `(start_value, per_px)` 增量公式 `value = start_value + offset_y * per_px`（`per_px = value_span / max_box_top`），幂等、回原点精确归零。
+
+先例：[overview_map_viewgtk.py](../../setzer/document/overview_map/overview_map_viewgtk.py)；回归测试：[test_overview_map.py](../../tests/python/test_overview_map.py)（窄/宽编辑器折行失配下的框行号对应、框像素行对比、标记像素顶边与行位置一致、拖动跟手与幂等、XTest 真实事件流）。
 
 ## 5 事件与动画
 
