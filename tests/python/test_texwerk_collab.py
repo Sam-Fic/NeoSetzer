@@ -643,6 +643,8 @@ class TestGtkCollabIntegration(unittest.TestCase):
         doc.source_buffer.set_text(text)
         doc.source_buffer.set_modified(False)
         doc.source_buffer.set_enable_undo(True)
+        doc._undo_group_depth = 0
+        doc._undo_timeout_id = None
         doc.source_view = self.GtkSource.View.new_with_buffer(doc.source_buffer)
         doc.view = None
         doc.controller = None
@@ -4691,6 +4693,8 @@ class TestMultiProjectDiscussIntegration(unittest.TestCase):
         doc.source_buffer.set_text(text)
         doc.source_buffer.set_modified(False)
         doc.source_buffer.set_enable_undo(True)
+        doc._undo_group_depth = 0
+        doc._undo_timeout_id = None
         doc.source_view = self.GtkSource.View.new_with_buffer(doc.source_buffer)
         doc.view = None
         doc.controller = None

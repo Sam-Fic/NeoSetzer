@@ -142,6 +142,7 @@ foreach t : [
   ['test_collab_multiproject_discuss', 'test_collab_multiproject_discuss.py'],
   ['test_collab_history_timeline', 'test_collab_history_timeline.py'],
   ['test_collab_save_fallback', 'test_collab_save_fallback.py'],
+  ['test_collab_undo_groups', 'test_collab_undo_groups.py'],
   ['test_collab_ai_publish', 'test_collab_ai_publish.py'],
   ['test_collab_sidebar_page', 'test_collab_sidebar_page.py'],
   ['test_collab_agent_chat_context', 'test_collab_agent_chat_context.py'],
