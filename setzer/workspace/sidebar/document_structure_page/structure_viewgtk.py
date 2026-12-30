@@ -113,6 +113,10 @@ class StructureSectionView(structure_widget.StructureWidget):
             has_children = len(node['children']) > 0
             expanded = node['offset'] not in self.model.collapsed
             row = self.make_row(icon_name, text, level, node, has_children, expanded)
+            if icon_name == 'text-x-generic-symbolic' and level > 0:
+                # 章节内引入的文件淡化显示，让章节标题更突出（见 style_gtk.css）。
+                # 顶层文件不淡化：主文档只有 \input 时，它们就是各章本身。
+                row.add_css_class('structure-file')
             row.item_data = node
             self.model.register_row(row, node)
             self.append_row(row)

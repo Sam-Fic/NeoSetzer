@@ -198,6 +198,7 @@ foreach t : [
   ['test_open_already_open_toast', 'test_open_already_open_toast.py'],
   ['test_open_failure_feedback', 'test_open_failure_feedback.py'],
   ['test_open_terminal', 'test_open_terminal.py'],
+  ['test_outline_file_rows', 'test_outline_file_rows.py'],
   ['test_parser_bibtex', 'test_parser_bibtex.py'],
   ['test_paste_block_indent', 'test_paste_block_indent.py'],
   ['test_paste_clipboard', 'test_paste_clipboard.py'],
