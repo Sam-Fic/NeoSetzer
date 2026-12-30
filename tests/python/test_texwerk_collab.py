@@ -603,6 +603,176 @@ class TestTexwerkEndToEnd(unittest.TestCase):
             shutil.rmtree(project_dir, ignore_errors=True)
 
 
+class TestCursorOverlayManagerMinimap(unittest.TestCase):
+    '''CursorOverlayManager 把正文远端光标同源 peers 同步到各文档 minimap。'''
+
+    class _RecordingOverlay:
+        def __init__(self, doc):
+            self.doc = doc
+            self.overlay = object()
+            self.peers = []
+            self.shut_down = False
+
+        def update_peers(self, peers):
+            self.peers = list(peers)
+
+        def shutdown(self):
+            self.shut_down = True
+
+    class _RecordingOverview:
+        def __init__(self, raises=False):
+            self.calls = []
+            self.raises = raises
+
+        def set_collaborator_peers(self, peers):
+            if self.raises:
+                raise RuntimeError('overview broken')
+            self.calls.append(list(peers))
+
+    def setUp(self):
+        from unittest.mock import patch
+        from setzer.collab.cursors import CursorOverlayManager
+        patcher = patch(
+            'setzer.collab.cursors.DocCursorOverlay', self._RecordingOverlay)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.manager = CursorOverlayManager()
+        self.addCleanup(self.manager.shutdown)
+
+    class _FakeDoc:
+        def __init__(self, overview=None):
+            self.overview_map = overview
+
+    def _doc(self, raises=False):
+        return self._FakeDoc(self._RecordingOverview(raises=raises))
+
+    def test_update_filters_and_syncs_overview_per_doc(self):
+        doc1 = self._doc()
+        doc2 = self._doc()
+        doc3 = self._FakeDoc()
+        del doc3.overview_map
+        doc4 = self._doc()
+        managed = {
+            doc1: ('p1', 'main.tex'),
+            doc2: ('p2', 'main.tex'),
+            doc3: 'plain.tex',
+            doc4: ('p1', 'four.tex'),
+        }
+        alice = {'name': 'Alice', 'file': 'main.tex', 'head': 5,
+                 'anchor': 5, '_project_id': 'p1'}
+        bob = {'name': 'Bob', 'file': 'main.tex', 'head': 8,
+               'anchor': 8, '_project_id': 'p2'}
+        carol = {'name': 'Carol', 'file': 'plain.tex', 'head': 2, 'anchor': 2}
+        no_head = {'name': 'NoHead', 'file': 'main.tex', 'head': None,
+                   '_project_id': 'p1'}
+        other_file = {'name': 'Other', 'file': 'other.tex', 'head': 3,
+                      '_project_id': 'p1'}
+        self.manager.update(
+            managed, [alice, bob, carol, no_head, other_file])
+
+        self.assertEqual(doc1.overview_map.calls[-1], [alice])
+        self.assertEqual(doc2.overview_map.calls[-1], [bob])
+        self.assertEqual(doc4.overview_map.calls[-1], [])
+        self.assertEqual(self.manager.get_peers_for_doc(doc1), [alice])
+        self.assertEqual(self.manager.get_peers_for_doc(doc2), [bob])
+        self.assertEqual(self.manager.get_peers_for_doc(doc3), [carol])
+        self.assertEqual(self.manager.get_peers_for_doc(doc4), [])
+
+        got = self.manager.get_peers_for_doc(doc1)
+        got.append(bob)
+        self.assertEqual(self.manager.get_peers_for_doc(doc1), [alice])
+
+    def test_clear_on_peer_leave_doc_detach_reset_and_shutdown(self):
+        doc = self._doc()
+        alice = {'name': 'Alice', 'file': 'main.tex', 'head': 5,
+                 'anchor': 5, '_project_id': 'p1'}
+        managed = {doc: ('p1', 'main.tex')}
+        self.manager.update(managed, [alice])
+        self.assertEqual(doc.overview_map.calls[-1], [alice])
+
+        moved = dict(alice, file='other.tex')
+        self.manager.update(managed, [moved])
+        self.assertEqual(doc.overview_map.calls[-1], [])
+        self.assertEqual(self.manager.get_peers_for_doc(doc), [])
+
+        self.manager.update(managed, [alice])
+        self.assertEqual(doc.overview_map.calls[-1], [alice])
+        self.manager.update({}, [alice])
+        self.assertEqual(doc.overview_map.calls[-1], [])
+        self.assertEqual(self.manager.get_peers_for_doc(doc), [])
+
+        self.manager.update(managed, [alice])
+        self.assertEqual(self.manager.get_peers_for_doc(doc), [alice])
+        self.manager.update({}, [])
+        self.assertEqual(doc.overview_map.calls[-1], [])
+
+        self.manager.update(managed, [alice])
+        self.manager.shutdown()
+        self.assertEqual(doc.overview_map.calls[-1], [])
+        self.assertEqual(self.manager.get_peers_for_doc(doc), [])
+        self.assertEqual(self.manager._minimap_peers, {})
+
+    def test_deferred_overview_and_exception_isolated(self):
+        # 模拟 overview_map 尚未经延迟 idle 创建的文档（属性尚不存在）。
+        doc_lazy = self._FakeDoc()
+        del doc_lazy.overview_map
+        doc_bad = self._doc(raises=True)
+        alice = {'name': 'Alice', 'file': 'main.tex', 'head': 5,
+                 'anchor': 5, '_project_id': 'p1'}
+        self.manager.update(
+            {doc_lazy: ('p1', 'main.tex'), doc_bad: ('p1', 'main.tex')},
+            [alice])
+        self.assertEqual(self.manager.get_peers_for_doc(doc_lazy), [alice])
+        doc_lazy.overview_map = self._RecordingOverview()
+        self.manager.update(
+            {doc_lazy: ('p1', 'main.tex'), doc_bad: ('p1', 'main.tex')},
+            [alice])
+        self.assertEqual(doc_lazy.overview_map.calls[-1], [alice])
+        self.assertIn(doc_lazy, self.manager.overlays)
+
+    def test_session_refresh_does_not_draw_stale_peers_on_minimap(self):
+        from setzer.collab.session import CollabSession
+
+        doc = self._doc()
+        alice = {'name': 'Alice', 'clientId': 11, 'file': 'main.tex',
+                 'head': 5, 'anchor': 5}
+        stub = types.SimpleNamespace(
+            _primary_peers=[alice],
+            _extra_channels={},
+            project_id='p1',
+            peers=[],
+            peers_stale=False,
+            _stale_peers=[],
+            state='active',
+            cursor_overlays=self.manager,
+            _managed_doc_map=lambda: {doc: ('p1', 'main.tex')},
+            _notify_listeners=lambda: None,
+        )
+        stub._presence_synced = types.MethodType(
+            CollabSession._presence_synced, stub)
+
+        CollabSession._refresh_visible_peers(stub)
+        self.assertEqual(doc.overview_map.calls[-1], [
+            dict(alice, _project_id='p1')])
+
+        # 掉线：成员列表保留旧快照并标 stale，但 minimap 与正文光标一样清空。
+        stub.state = 'connecting'
+        stub._primary_peers = []
+        CollabSession._refresh_visible_peers(stub)
+        self.assertTrue(stub.peers_stale)
+        self.assertEqual(len(stub.peers), 1)
+        self.assertEqual(doc.overview_map.calls[-1], [])
+        self.assertEqual(self.manager.get_peers_for_doc(doc), [])
+
+        # 重连收到新快照后恢复。
+        stub.state = 'active'
+        stub._primary_peers = [alice]
+        CollabSession._refresh_visible_peers(stub)
+        self.assertFalse(stub.peers_stale)
+        self.assertEqual(doc.overview_map.calls[-1], [
+            dict(alice, _project_id='p1')])
+
+
 class TestGtkCollabIntegration(unittest.TestCase):
     '''GTK 绑定与防冲突测试；在 test-headless 的 Xvfb 下运行。'''
 

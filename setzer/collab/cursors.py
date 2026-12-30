@@ -264,13 +264,30 @@ class DocCursorOverlay(object):
 
 
 class CursorOverlayManager(object):
-    '''按文档维护远端光标叠层；随文档开关或会话停止清理。'''
+    '''按文档维护远端光标叠层，并把同源 peers 分发给各文档 minimap；随会话清理。'''
 
     def __init__(self):
         self.overlays = {}
+        self._minimap_peers = {}
+
+    def get_peers_for_doc(self, doc):
+        return list(self._minimap_peers.get(doc, ()))
+
+    def _push_minimap_peers(self, doc, doc_peers):
+        overview = getattr(doc, 'overview_map', None)
+        if overview is not None:
+            try:
+                overview.set_collaborator_peers(list(doc_peers))
+            except Exception:
+                pass
+        if doc_peers:
+            self._minimap_peers[doc] = list(doc_peers)
+        else:
+            self._minimap_peers.pop(doc, None)
 
     def update(self, managed_docs, peers):
         active_docs = set()
+        prev_minimap_docs = set(self._minimap_peers.keys())
         for doc, rel_info in managed_docs.items():
             if doc is None or rel_info is None:
                 continue
@@ -287,6 +304,7 @@ class CursorOverlayManager(object):
                 if p.get('file') == rel_path and p.get('head') is not None
                 and (project_id is None or p.get('_project_id') == project_id)
             ]
+            self._push_minimap_peers(doc, doc_peers)
             overlay = self.overlays.get(doc)
             if not doc_peers:
                 if overlay is not None:
@@ -310,12 +328,17 @@ class CursorOverlayManager(object):
                 overlay.update_peers(doc_peers)
             except Exception:
                 pass
+        for doc in prev_minimap_docs - active_docs:
+            self._push_minimap_peers(doc, [])
         for doc in list(self.overlays.keys()):
             if doc not in active_docs:
                 self.overlays[doc].shutdown()
                 self.overlays.pop(doc, None)
 
     def shutdown(self):
+        for doc in list(self._minimap_peers.keys()):
+            self._push_minimap_peers(doc, [])
+        self._minimap_peers.clear()
         for overlay in list(self.overlays.values()):
             overlay.shutdown()
         self.overlays.clear()

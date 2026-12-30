@@ -7,7 +7,7 @@ import builtins
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import gi
 gi.require_version('Gdk', '4.0')
@@ -15,6 +15,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('GtkSource', '5')
 from gi.repository import Gdk, GLib, Gtk, GtkSource
 
+from setzer.collab.cursors import adw_avatar_bright_rgb
 import setzer.document.overview_map.overview_map as overview_map
 import setzer.document.overview_map.overview_map_viewgtk as overview_map_viewgtk
 from setzer.document.overview_map.overview_map_viewgtk import OverviewMapView
@@ -54,6 +55,11 @@ class OverviewMapTest(unittest.TestCase):
             SimpleNamespace(OverviewMapView=self.create))
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.service_locator = SimpleNamespace(workspace=None)
+        sl_patcher = patch.object(
+            overview_map, 'ServiceLocator', self.service_locator)
+        sl_patcher.start()
+        self.addCleanup(sl_patcher.stop)
         self.settings = FakeSettings(
             show_overview_map=False, enable_line_wrapping=False,
             overview_map_font_size=1.0)
@@ -144,6 +150,52 @@ class OverviewMapTest(unittest.TestCase):
         overview.shutdown()
         self.assertEqual(self.settings.callbacks, [])
         self.assertIsNone(overview.view)
+
+    def test_collaborator_peers_cached_while_hidden_and_cleared_on_hide(self):
+        overview = overview_map.OverviewMap(self.document)
+        peers = [{'name': 'Alice', 'head': 12, 'anchor': 12}]
+        overview.set_collaborator_peers(peers)
+        self.assertEqual(overview.collaborator_peers, peers)
+        self.assertIsNone(overview.view)
+
+        peers.append({'name': 'Mutated', 'head': 1})
+        self.assertEqual(len(overview.collaborator_peers), 1)
+
+        self.settings.set_value('preferences', 'show_overview_map', True)
+        overview.view.set_collaborator_peers.assert_called_once_with(
+            [{'name': 'Alice', 'head': 12, 'anchor': 12}])
+
+        self.settings.set_value('preferences', 'show_overview_map', False)
+        self.assertIsNone(overview.view)
+        self.assertEqual(overview.collaborator_peers, [])
+
+    def test_collaborator_peers_pulled_from_session_on_show(self):
+        peer = {'name': 'Dave', 'head': 40, 'anchor': 40}
+        manager = SimpleNamespace(
+            get_peers_for_doc=Mock(return_value=[peer]))
+        session = SimpleNamespace(cursor_overlays=manager)
+        self.service_locator.workspace = SimpleNamespace(
+            get_collab_session=lambda: session)
+
+        overview = self.create_shown()
+        manager.get_peers_for_doc.assert_called_once_with(self.document)
+        overview.view.set_collaborator_peers.assert_called_with([peer])
+        self.assertEqual(overview.collaborator_peers, [peer])
+
+        overview.set_collaborator_peers([])
+        overview.view.set_collaborator_peers.assert_called_with([])
+
+    def test_collaborator_peers_pull_failure_keeps_cached(self):
+        def boom():
+            raise RuntimeError('no session')
+
+        overview = overview_map.OverviewMap(self.document)
+        overview.set_collaborator_peers([{'name': 'Alice', 'head': 3}])
+        self.service_locator.workspace = SimpleNamespace(
+            get_collab_session=boom)
+        self.settings.set_value('preferences', 'show_overview_map', True)
+        overview.view.set_collaborator_peers.assert_called_once_with(
+            [{'name': 'Alice', 'head': 3}])
 
 class _Rect:
 
@@ -521,6 +573,107 @@ class MarksAndViewportDrawUnitTest(unittest.TestCase):
         ctx.rectangle.assert_called_once_with(0, 0.0, 64, 15.0)
         ctx.fill.assert_called_once_with()
 
+    def _run_collaborator_draw(self, peers, yranges, char_count=500,
+                               height=600, high_contrast=False):
+        module = overview_map_viewgtk
+        requested = []
+
+        def get_iter_at_offset(off):
+            requested.append(off)
+            return ('iter', off)
+
+        map_origin = -200.0
+        map_yoffset = 100.0
+        view = SimpleNamespace(
+            _buffer=SimpleNamespace(
+                get_char_count=lambda: char_count,
+                get_iter_at_offset=get_iter_at_offset),
+            _collaborator_peers=peers,
+            map=SimpleNamespace(
+                compute_bounds=lambda _t: (True, _Rect(map_origin, 600)),
+                buffer_to_window_coords=lambda kind, x, y: (
+                    0, y - map_yoffset),
+                get_line_yrange=lambda it: yranges[it[1]],
+            ),
+        )
+        for name in ('_map_widget_y_for_layout', '_map_layout_to_view_y',
+                     '_offset_line_pos'):
+            setattr(view, name, getattr(OverviewMapView, name).__get__(view))
+        ctx = Mock()
+        with patch.object(
+                module.ColorManager, 'is_high_contrast',
+                return_value=high_contrast):
+            OverviewMapView._draw_collaborator_marks(view, None, ctx, 4, height)
+        return ctx, requested
+
+    def test_collaborator_draw_colors_positions_clamp_and_folded(self):
+        module = overview_map_viewgtk
+        yranges = {0: (300, 4), 250: (500, 1), 500: (700, 5), 50: (350, 0)}
+        # map layout y maps to view y as y - 300.
+        peers = [
+            {'name': 'Dave', 'head': 250, 'anchor': 250},
+            {'name': 'Alice', 'head': 9999, 'anchor': None},
+            {'name': 'Folded', 'head': 50},
+            {'name': 'NoHead', 'head': None},
+            {'name': 'BadHead', 'head': 'bad'},
+            'not-a-dict',
+            {'name': 'Neg', 'head': -10},
+        ]
+        ctx, requested = self._run_collaborator_draw(peers, yranges)
+        # Sorted by view_y: Neg (view_y 0, offset 0), Dave (200, 250),
+        # Alice (400, clamped to 500). Folded (queried then skipped) / bad skipped.
+        self.assertIn(0, requested)
+        self.assertIn(500, requested)
+        self.assertIn(50, requested)
+        ctx.rectangle.assert_has_calls([
+            call(0, 0.0, 4, 4),
+            call(0, 200.0, 4, module.MINIMUM_MARK_HEIGHT),
+            call(0, 400.0, 4, 5),
+        ])
+        self.assertEqual(ctx.rectangle.call_count, 3)
+        expected_colors = []
+        for name in ('Neg', 'Dave', 'Alice'):
+            r, g, b = adw_avatar_bright_rgb(name)
+            expected_colors.append(call(r, g, b, 1.0))
+        self.assertEqual(
+            ctx.set_source_rgba.call_args_list, expected_colors)
+
+    def test_collaborator_draw_selection_span_and_high_contrast(self):
+        yranges = {
+            0: (390, 4),
+            100: (400, 4),
+            300: (800, 6),
+        }
+        # view y = layout y - 300: line 0 -> 90, line 100 -> 100,
+        # line 300 -> 500 (bottom 506).
+        peers = [
+            {'name': 'Alice', 'anchor': 300, 'head': 100},
+            {'name': 'Dave', 'anchor': -50, 'head': 1000},
+        ]
+        ctx = self._run_collaborator_draw(
+            peers, yranges, char_count=300, height=450)[0]
+        # First peer (view_y 100) then second (view_y 500); selection rect
+        # precedes its tick and is clipped to [0, 450].
+        self.assertEqual(ctx.rectangle.call_count, 4)
+        self.assertEqual(
+            ctx.rectangle.call_args_list[0].args, (0, 100.0, 4, 350.0))
+        self.assertEqual(
+            ctx.rectangle.call_args_list[1].args, (0, 100.0, 4, 4))
+        self.assertEqual(
+            ctx.rectangle.call_args_list[2].args, (0, 90.0, 4, 360.0))
+        self.assertEqual(
+            ctx.rectangle.call_args_list[3].args, (0, 500.0, 4, 6))
+        alphas = [c.args[3] for c in ctx.set_source_rgba.call_args_list]
+        self.assertEqual(
+            alphas, [overview_map_viewgtk.ColorManager.OPACITY_AREA_FILL, 1.0,
+                     overview_map_viewgtk.ColorManager.OPACITY_AREA_FILL, 1.0])
+
+        ctx_hc = self._run_collaborator_draw(
+            peers, yranges, char_count=300, height=450, high_contrast=True)[0]
+        self.assertEqual(ctx_hc.rectangle.call_count, 2)
+        self.assertTrue(all(
+            c.args[3] == 1.0 for c in ctx_hc.set_source_rgba.call_args_list))
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -797,6 +950,76 @@ class OverviewMapRealWidgetTest(unittest.TestCase):
 
     def test_wrap_mismatch_box_and_marks_wide_editor(self):
         self._check_wrap_box_and_marks(1150)
+
+    def test_collaborator_marks_pixels_track_lines_on_outer_edge(self):
+        lines = ['row %d ' % i + 'word ' * 14 for i in range(400)]
+        self._build_view(
+            lines, wrap=True, font_size=0.9, ed_width=700,
+            line_spacing=4, bottom_margin=200)
+        omv = self.omv
+        rgb_a = tuple(round(c * 255) for c in adw_avatar_bright_rgb('Alice'))
+        rgb_b = tuple(round(c * 255) for c in adw_avatar_bright_rgb('Dave'))
+        self.assertNotEqual(rgb_a, rgb_b)
+
+        def expected_top_and_h(offset):
+            it = self.buffer.get_iter_at_offset(offset)
+            y, lh = omv.map.get_line_yrange(it)
+            return omv._map_layout_to_view_y(y), max(
+                overview_map_viewgtk.MINIMUM_MARK_HEIGHT, lh)
+
+        def matching_rows(rgb):
+            raw, stride, ox, oy, om_w, om_h = self._render_rgb_rows()
+            c_bounds = omv.collaborator_marks.compute_bounds(omv)[1]
+            self.assertGreaterEqual(c_bounds.get_x(), om_w - 8)
+            xx = int(c_bounds.get_x()) + int(c_bounds.get_width()) // 2
+            rows = []
+            for yy in range(om_h):
+                off = (oy + yy) * stride + (ox + xx) * 4
+                b, g, r = raw[off], raw[off + 1], raw[off + 2]
+                if (abs(r - rgb[0]) <= 4 and abs(g - rgb[1]) <= 4
+                        and abs(b - rgb[2]) <= 4):
+                    rows.append(yy)
+            return rows
+
+        for frac in (0.0, 0.35, 0.7):
+            self.vadj.set_value(
+                (self.vadj.get_upper() - self.vadj.get_page_size()) * frac)
+            _pump(120)
+            # Pick two lines inside the slice of the file currently framed by
+            # the minimap (offscreen lines are clipped like other marks).
+            top_layout = omv._view_y_to_map_layout(0.0)
+            bot_layout = omv._view_y_to_map_layout(float(self.VIEW_H))
+            first = omv.map.get_line_at_y(int(top_layout))[0].get_line()
+            last = omv.map.get_line_at_y(int(bot_layout))[0].get_line()
+            self.assertGreater(last - first, 6, (first, last))
+            line_a = first + (last - first) // 3
+            line_b = first + 2 * (last - first) // 3
+            off_a = self.buffer.get_iter_at_line(line_a)[1].get_offset()
+            off_b = self.buffer.get_iter_at_line(line_b)[1].get_offset()
+            peers = [
+                {'name': 'Alice', 'head': off_a, 'anchor': off_a},
+                {'name': 'Dave', 'head': off_b, 'anchor': off_b},
+            ]
+            omv.set_collaborator_peers(peers)
+            omv.queue_draw_marks()
+            _pump(80)
+            top_a, h_a = expected_top_and_h(off_a)
+            top_b, h_b = expected_top_and_h(off_b)
+            rows_a = matching_rows(rgb_a)
+            rows_b = matching_rows(rgb_b)
+            self.assertTrue(rows_a, 'Alice tick not painted on right edge')
+            self.assertTrue(rows_b, 'Dave tick not painted on right edge')
+            self.assertAlmostEqual(min(rows_a), top_a, delta=2.0)
+            self.assertAlmostEqual(
+                max(rows_a) - min(rows_a) + 1, h_a, delta=2.5)
+            self.assertAlmostEqual(min(rows_b), top_b, delta=2.0)
+            self.assertAlmostEqual(
+                max(rows_b) - min(rows_b) + 1, h_b, delta=2.5)
+
+        omv.set_collaborator_peers([])
+        _pump(80)
+        self.assertEqual(matching_rows(rgb_a), [])
+        self.assertEqual(matching_rows(rgb_b), [])
 
     def _check_wrap_click_and_drag(self, ed_width):
         lines = []
