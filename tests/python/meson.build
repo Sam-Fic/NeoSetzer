@@ -268,6 +268,7 @@ foreach t : [
   ['test_search_match_option_persistence', 'test_search_match_option_persistence.py'],
   ['test_search_reseed_on_invoke', 'test_search_reseed_on_invoke.py'],
   ['test_scroll_anchor', 'test_scroll_anchor.py'],
+  ['test_same_word_highlight', 'test_same_word_highlight.py'],
   ['test_search_selection_scope', 'test_search_selection_scope.py'],
   ['test_session_scroll_restore', 'test_session_scroll_restore.py'],
   ['test_settings_migration', 'test_settings_migration.py'],

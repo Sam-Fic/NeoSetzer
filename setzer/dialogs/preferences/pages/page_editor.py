@@ -172,6 +172,9 @@ class PageEditor(object):
         self.view.option_highlight_matching_begin_end.set_active(self.settings.get_value('preferences', 'highlight_matching_begin_end'))
         self.view.option_highlight_matching_begin_end.connect('notify::active', self.on_switch_toggled, 'highlight_matching_begin_end')
 
+        self.view.option_highlight_same_word.set_active(self.settings.get_value('preferences', 'highlight_same_word'))
+        self.view.option_highlight_same_word.connect('notify::active', self.on_switch_toggled, 'highlight_same_word')
+
         self.view.option_show_line_endings.set_active(self.settings.get_value('preferences', 'show_line_endings'))
         self.view.option_show_line_endings.connect('notify::active', self.on_switch_toggled, 'show_line_endings')
 
@@ -795,6 +798,7 @@ class PageEditor(object):
         self.view.option_highlight_current_line.set_active(defaults['highlight_current_line'])
         self.view.option_highlight_matching_brackets.set_active(defaults['highlight_matching_brackets'])
         self.view.option_highlight_matching_begin_end.set_active(defaults['highlight_matching_begin_end'])
+        self.view.option_highlight_same_word.set_active(defaults['highlight_same_word'])
         self.view.option_show_line_endings.set_active(defaults['show_line_endings'])
         self.view.option_show_whitespace.set_active(defaults['show_whitespace'])
         self._apply_preview_space_drawer()
@@ -1029,6 +1033,11 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_highlight_matching_begin_end = Adw.SwitchRow()
         self.option_highlight_matching_begin_end.set_title(_('Highlight Matching \\begin/\\end'))
         group_display.add(self.option_highlight_matching_begin_end)
+
+        self.option_highlight_same_word = Adw.SwitchRow()
+        self.option_highlight_same_word.set_title(_('Highlight Same Word'))
+        self.option_highlight_same_word.set_subtitle(_('Double-click a word to highlight it everywhere in the file'))
+        group_display.add(self.option_highlight_same_word)
 
         self.option_show_line_endings = Adw.SwitchRow()
         self.option_show_line_endings.set_title(_('Show Line Endings'))
