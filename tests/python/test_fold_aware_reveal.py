@@ -24,6 +24,7 @@ synctex / Typst LSP / AI 批注 / PDF 选区）全部漏掉。
 '''
 
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 
@@ -121,6 +122,8 @@ class RangeCenteringTest(unittest.TestCase):
                 self.cursor = FakeIter(12, 3)
                 self.end = FakeIter(80, 3)
                 self.source_buffer = self
+                self.view = SimpleNamespace(scrolled_window=SimpleNamespace(
+                    get_allocated_height=lambda: 500))
 
             def get_insert(self):
                 return 'insert-mark'
