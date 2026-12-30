@@ -333,3 +333,31 @@ def is_document_portal_path(path, runtime_dir=None):
         except ValueError:
             continue
     return False
+
+
+def document_portal_host_path(path):
+    '''Real host path of a file or folder in the document portal, or None.'''
+    if not is_document_portal_path(path) or not hasattr(os, 'getxattr'):
+        return None
+    try:
+        value = os.getxattr(path, 'user.document-portal.host-path')
+    except OSError:
+        return None
+    return os.fsdecode(value).rstrip('\0') or None
+
+
+def spawn_in_directory(argv, cwd):
+    '''Return (argv, cwd) so that a host command starts in the right folder.
+
+    flatpak-spawn passes its own working directory on, but the portal mount
+    (/run/flatpak/doc) does not exist on the host. The host's view of it under
+    /run/user is no substitute: git loses its working directory there. So start
+    the command in the real folder. Any other command is returned unchanged.
+    '''
+    argv = list(argv)
+    if len(argv) < 2 or argv[1] != '--host' or cwd is None:
+        return argv, cwd
+    host_path = document_portal_host_path(cwd)
+    if host_path is None:
+        return argv, cwd
+    return argv[:2] + ['--directory=' + host_path] + argv[2:], '/'
