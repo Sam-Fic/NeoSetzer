@@ -135,6 +135,7 @@ foreach t : [
   ['test_flatpak_folder_access', 'test_flatpak_folder_access.py'],
   ['test_flatpak_permissions', 'test_flatpak_permissions.py'],
   ['test_fold_aware_reveal', 'test_fold_aware_reveal.py'],
+  ['test_reveal_in_new_file', 'test_reveal_in_new_file.py'],
   ['test_folder_project', 'test_folder_project.py'],
   ['test_frequent_build_ui_feedback', 'test_frequent_build_ui_feedback.py'],
   ['test_forward_sync_origins', 'test_forward_sync_origins.py'],
