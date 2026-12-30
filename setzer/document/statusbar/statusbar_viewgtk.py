@@ -69,6 +69,10 @@ class StatusBarView(Gtk.Box):
 
     # info_box 的字段间距，同时用于折叠所需的宽度总和计算。
     _INFO_SPACING = 12
+    # 状态栏子项之间的间距（右侧构建结果/选区等相邻字段），对应
+    # --setzer-spacing-sm。Gtk.Box.spacing 不随 CSS 缩放，需按 UI 倍率换算；
+    # 折叠预算要把可见项之间的间距一并计入，否则窄宽度下字段会贴在一起。
+    _RIGHT_SPACING = 6
     # 折叠安全余量：覆盖 measure() 未计入的 box-shadow/边框与子像素取整。
     # 口径同 ShortcutsBar._OVERFLOW_SAFETY_MARGIN，只是文本字段被省略号兜住，
     # 不需要按钮那种「提前一个档位」的激进收起。
@@ -99,6 +103,10 @@ class StatusBarView(Gtk.Box):
         # Gtk.Box spacing 和折叠判定里的像素余量不随主题 CSS 缩放，需按
         # 有效 UI 倍率手动换算（实例属性覆盖类常量，保留原始设计值）。
         self._INFO_SPACING = UIZoomManager.scale_px(self._INFO_SPACING)
+        self._RIGHT_SPACING = UIZoomManager.scale_px(self._RIGHT_SPACING)
+        # Gtk.Box 间距（外层）：info_box 与 spacer、spacer 与右侧各项之间。
+        # 构建结果按钮与选区标签相邻时不再粘成一串（§3.6 / §5.4）。
+        self.set_spacing(self._RIGHT_SPACING)
         self._COLLAPSE_SAFETY_MARGIN = UIZoomManager.scale_px(
             self._COLLAPSE_SAFETY_MARGIN)
         self._COLLAPSE_HYSTERESIS = UIZoomManager.scale_px(
@@ -289,17 +297,26 @@ class StatusBarView(Gtk.Box):
         return sum(widths) + self._INFO_SPACING * (len(widths) - 1)
 
     def _right_total(self):
-        '''当前可见右侧项的宽度。spacer 有 hexpand，项间空隙不额外计。'''
+        '''当前可见右侧项所需的总宽度（含 Gtk.Box 间距）。
+
+        spacer 有 hexpand，会吸收剩余空间，但可见项之间（以及首个右侧项
+        与 spacer/info_box 之间）仍各占一个 spacing，计入固定开销才不会在
+        折叠判定时把间距挤掉。'''
         total = 0
+        visible_count = 0
         for widget in self._fixed_right_items:
             if not widget.get_visible():
                 continue
+            visible_count += 1
             width = self._width_cache.get(widget)
             if width is None or widget in self._dirty_widths:
                 width = self._measure_natural(widget)
                 self._width_cache[widget] = width
                 self._dirty_widths.discard(widget)
             total += width
+        # 可见子件：info_box、spacer、visible_count 个右侧项，
+        # 间距个数 = 可见子件数 - 1 = visible_count + 1。
+        total += self._RIGHT_SPACING * (visible_count + 1)
         return total
 
     def _compute_hidden(self, available_width):

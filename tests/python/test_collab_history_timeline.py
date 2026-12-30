@@ -161,6 +161,20 @@ class ChatMentionLogicTest(unittest.TestCase):
         self.assertIsNone(mention_suggestions('email@a', 7, names))
 
 
+class HistoryFileListRenderingTest(unittest.TestCase):
+    def test_file_list_ellipsizes_each_file_independently(self):
+        '''文件列表不得整串 join 后 MIDDLE 省略：那会把中间文件名从中间切碎
+        （如 main.toc → in.toc）。每个文件名单独成标签、各自中间省略并带
+        tooltip，行 tooltip 仍列出完整文件清单。'''
+        src = Path(REPO, 'setzer/workspace/sidebar/collab_page/history_panel.py').read_text(
+            encoding='utf-8')
+        self.assertNotIn("label=' · '.join(item['files'])", src)
+        self.assertIn('for index, path in enumerate(item[\'files\']):', src)
+        self.assertIn('file_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)', src)
+        self.assertIn('file_label.set_tooltip_text(path)', src)
+        self.assertIn("row.set_tooltip_text('\\n'.join(item['files']))", src)
+
+
 class FifthPanelContractTest(unittest.TestCase):
     def test_panel_switch_options_include_fifth_collaboration_entry(self):
         from setzer.workspace.sidebar.sidebar_viewgtk import PANEL_SWITCH_OPTIONS
@@ -172,10 +186,10 @@ class FifthPanelContractTest(unittest.TestCase):
         self.assertNotIn('source_toggle', src)
         self.assertNotIn('CollabHistoryPanel', src)
 
-    def test_collab_page_declares_five_collab_subpanels(self):
+    def test_collab_page_declares_four_collab_subpanels(self):
         from setzer.workspace.sidebar.collab_page.collab_page import SUBVIEW_OPTIONS
         self.assertEqual([opt[0] for opt in SUBVIEW_OPTIONS],
-                         ['history', 'git', 'comments', 'ai', 'chat'])
+                         ['history', 'git', 'comments', 'chat'])
 
     def test_share_dialog_stays_separate_window(self):
         ui_src = Path(REPO, 'setzer/collab/ui.py').read_text(encoding='utf-8')

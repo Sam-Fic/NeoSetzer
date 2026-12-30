@@ -254,6 +254,27 @@ class StatusBarNarrowCollapseTest(unittest.TestCase):
         self.assertEqual(self.view.get_width(), width_before,
                          '分配宽度未变（折叠只能来自 request_reflow）')
 
+    def test_adjacent_right_fields_have_spacing(self):
+        '''构建结果与选区相邻时必须有间距（不再显示成 "3 warnings1 line selected"）。'''
+        self.view.build_status_label.set_text('3 warnings')
+        self.view.build_status_button.set_visible(True)
+        self.view.selection_label.set_text('1 line selected')
+        self.view.selection_label.set_visible(True)
+        self._set_width(700)
+        pump(60)
+        self.assertGreater(self.view.get_spacing(), 0)
+        ok_build, build_bounds = self.view.build_status_button.compute_bounds(
+            self.view)
+        ok_selection, selection_bounds = self.view.selection_label.compute_bounds(
+            self.view)
+        self.assertTrue(ok_build and ok_selection)
+        gap = (selection_bounds.origin.x
+               - (build_bounds.origin.x + build_bounds.size.width))
+        self.assertGreaterEqual(
+            gap, self.view.get_spacing() - 1,
+            '相邻右侧项之间没有间距：gap=%s spacing=%s'
+            % (gap, self.view.get_spacing()))
+
     def test_every_ellipsized_field_keeps_full_text_in_tooltip(self):
         for name in FIELD_TEXTS:
             label = getattr(self.view, name)
