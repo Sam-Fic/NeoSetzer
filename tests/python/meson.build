@@ -94,6 +94,7 @@ foreach t : [
   ['test_build_log_header', 'test_build_log_header.py'],
   ['test_build_log_search_collapse', 'test_build_log_search_collapse.py'],
   ['test_build_log_states', 'test_build_log_states.py'],
+  ['test_build_status_pill', 'test_build_status_pill.py'],
   ['test_build_status_text', 'test_build_status_text.py'],
   ['test_build_timer_preference', 'test_build_timer_preference.py'],
   ['test_builtin_tools_merge', 'test_builtin_tools_merge.py'],
