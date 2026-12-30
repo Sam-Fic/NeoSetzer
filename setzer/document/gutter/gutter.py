@@ -444,6 +444,9 @@ class Gutter(object):
             return
         if not self.settings.get_value('preferences', 'git_gutter_diff'):
             return
+        # 打开文件时文档先构造、后设置文件名，此刻 filename 仍为 None；必须在
+        # 下面的提前返回之前监听，否则标记永远不会出现。
+        self.document.connect('filename_change', self.on_git_filename_change)
         filename = self.document.get_filename()
         if filename is None:
             return
@@ -454,7 +457,6 @@ class Gutter(object):
         repo.connect('state_changed', self.on_git_state_changed)
         repo.connect('diff_changed', self.on_git_diff_changed)
         self.document.connect('saved', self.on_document_saved)
-        self.document.connect('filename_change', self.on_git_filename_change)
         self._update_git_marks()
 
     def _teardown_git_diff(self):

@@ -151,6 +151,7 @@ foreach t : [
   ['test_git_sidebar_scroll', 'test_git_sidebar_scroll.py'],
   ['test_go_to_line_dialog', 'test_go_to_line_dialog.py'],
   ['test_gutter_annotation_badges', 'test_gutter_annotation_badges.py'],
+  ['test_gutter_git_marks_on_open', 'test_gutter_git_marks_on_open.py'],
   ['test_gutter_line_drag', 'test_gutter_line_drag.py'],
   ['test_gutter_reflow_cache', 'test_gutter_reflow_cache.py'],
   ['test_gutter_shift_click', 'test_gutter_shift_click.py'],
