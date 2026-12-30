@@ -9,7 +9,7 @@ msgstr ""
 "#-#-#-#-#  sources.pot (NeoSetzer 94)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 94\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-30 05:51+0800\n"
+"POT-Creation-Date: 2026-12-30 17:23+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "#-#-#-#-#  latexdb.pot (NeoSetzer 94)  #-#-#-#-#\n"
 "Project-Id-Version: NeoSetzer 94\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-30 05:51+0800\n"
+"POT-Creation-Date: 2026-12-30 17:23+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -365,7 +365,7 @@ msgid ""
 "Preferences → General → AI Settings."
 msgstr ""
 
-#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:462
+#: setzer/ai_fix/agent_runner.py:599 setzer/collab/agent_mirror.py:1098
 msgid "Opened {} in terminal"
 msgstr ""
 
@@ -409,7 +409,7 @@ msgstr ""
 msgid "Embedded terminal is not available on this system"
 msgstr ""
 
-#: setzer/ai_fix/agent_session.py:213 setzer/ai_fix/annotation_sender.py:474
+#: setzer/ai_fix/agent_session.py:213 setzer/ai_fix/annotation_sender.py:478
 #: setzer/workspace/build_log/build_log_controller.py:488
 #: setzer/workspace/headerbar/headerbar.py:474
 #: setzer/workspace/sidebar/git/git_section.py:852
@@ -418,9 +418,9 @@ msgid ""
 "No agent tool configured. Add one in Preferences → General → AI Settings."
 msgstr ""
 
-#: setzer/ai_fix/agent_session.py:221 setzer/ai_fix/annotation_sender.py:254
-#: setzer/ai_fix/annotation_sender.py:390
-#: setzer/ai_fix/annotation_sender.py:407
+#: setzer/ai_fix/agent_session.py:221 setzer/ai_fix/annotation_sender.py:258
+#: setzer/ai_fix/annotation_sender.py:394
+#: setzer/ai_fix/annotation_sender.py:411
 #: setzer/workspace/build_log/build_log_controller.py:473
 #: setzer/workspace/build_log/build_log_controller.py:606
 #: setzer/workspace/build_log/build_log_controller.py:611
@@ -429,7 +429,7 @@ msgstr ""
 msgid "Please save the document first"
 msgstr ""
 
-#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:204
+#: setzer/ai_fix/agent_session.py:266 setzer/collab/agent_bridge.py:220
 msgid "Failed to launch agent: {}"
 msgstr ""
 
@@ -457,8 +457,8 @@ msgstr ""
 
 #: setzer/ai_fix/agent_sessions.py:116 setzer/ai_fix/agent_terminal_tabs.py:317
 #: setzer/ai_fix/preview_dialog_viewgtk.py:63
-#: setzer/collab/comment_prompt_dialog.py:364
-#: setzer/collab/discuss_window.py:307 setzer/collab/ui.py:423
+#: setzer/collab/comment_prompt_dialog.py:459
+#: setzer/collab/discuss_window.py:326 setzer/collab/ui.py:423
 #: setzer/collab/ui.py:424
 #: setzer/dialogs/autosave_recovery/autosave_recovery.py:92
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1597
@@ -507,12 +507,11 @@ msgstr ""
 #: setzer/workspace/actions/actions.py:881
 #: setzer/workspace/actions/actions.py:1018
 #: setzer/workspace/actions/actions.py:1156
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:112
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:278
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:305
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:394
-#: setzer/workspace/sidebar/collab_page/history_panel.py:684
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:481
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:293
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:319
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:415
+#: setzer/workspace/sidebar/collab_page/history_panel.py:790
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:572
 #: setzer/workspace/sidebar/document_structure_page/structure.py:509
 #: setzer/workspace/sidebar/document_structure_page/structure.py:676
 #: setzer/workspace/sidebar/git/git_section.py:963
@@ -604,7 +603,6 @@ msgstr ""
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:597
 #: setzer/dialogs/preferences/pages/page_snippets.py:164
 #: setzer/workspace/actions/actions.py:811
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:497
 msgid "Close"
 msgstr ""
 
@@ -613,32 +611,32 @@ msgstr ""
 msgid "Dock Back Into the Sidebar"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:70 setzer/ai_fix/annotation_sender.py:101
-#: setzer/ai_fix/annotation_sender.py:179
-#: setzer/ai_fix/annotation_sender.py:250
+#: setzer/ai_fix/annotation_sender.py:72 setzer/ai_fix/annotation_sender.py:103
+#: setzer/ai_fix/annotation_sender.py:183
+#: setzer/ai_fix/annotation_sender.py:254
 msgid "No annotations to send"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:126
-#: setzer/ai_fix/annotation_sender.py:165
+#: setzer/ai_fix/annotation_sender.py:130
+#: setzer/ai_fix/annotation_sender.py:169
 #: setzer/workspace/build_log/build_log_controller.py:468
 #: setzer/workspace/headerbar/headerbar.py:454
 msgid "No active document"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:136
+#: setzer/ai_fix/annotation_sender.py:140
 #: setzer/workspace/actions/actions.py:2492
 #: setzer/workspace/actions/actions.py:2825
 #: setzer/workspace/actions/actions.py:3196
 msgid "Select some text first"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:206
+#: setzer/ai_fix/annotation_sender.py:210
 msgid ""
 "The selected task is no longer available. Choose another task and try again."
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:269
+#: setzer/ai_fix/annotation_sender.py:273
 #: setzer/workspace/build_log/build_log_controller.py:190
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:534
 #: setzer/workspace/sidebar/ai_page/ai_page.py:639
@@ -646,17 +644,17 @@ msgstr ""
 msgid "Copied to clipboard"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:287
+#: setzer/ai_fix/annotation_sender.py:291
 msgid "No annotations to resend"
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:384
+#: setzer/ai_fix/annotation_sender.py:388
 #: setzer/workspace/build_log/build_log_controller.py:459
 #: setzer/workspace/headerbar/headerbar.py:448
 msgid "AI agent is disabled. Enable it in Preferences → General → AI Settings."
 msgstr ""
 
-#: setzer/ai_fix/annotation_sender.py:461
+#: setzer/ai_fix/annotation_sender.py:465
 #: setzer/workspace/build_log/build_log_controller.py:590
 #: setzer/workspace/sidebar/git/git_section.py:1090
 msgid "Added to trusted projects"
@@ -677,8 +675,8 @@ msgid "Send to AI Agent"
 msgstr ""
 
 #: setzer/ai_fix/preview_dialog_viewgtk.py:68
-#: setzer/collab/discuss_window.py:370
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:84
+#: setzer/collab/discuss_window.py:389
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:115
 msgid "Send"
 msgstr ""
 
@@ -714,37 +712,37 @@ msgstr ""
 msgid "View Update"
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:121
+#: setzer/collab/agent_bridge.py:137
 msgid "Unauthorized host request."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:163
+#: setzer/collab/agent_bridge.py:179
 msgid "Project does not match this session."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:192
+#: setzer/collab/agent_bridge.py:208
 msgid "Live Sharing is not active right now."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:210
+#: setzer/collab/agent_bridge.py:226
 msgid ""
 "Timed out waiting for the agent to start (a confirmation dialog in NeoSetzer "
 "may still be open)."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:213
+#: setzer/collab/agent_bridge.py:229
 msgid "Agent ({}) started on the host in the project folder."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:214
+#: setzer/collab/agent_bridge.py:230
 msgid "{} started an agent from the browser."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:215
+#: setzer/collab/agent_bridge.py:231
 msgid "Started an agent from the browser."
 msgstr ""
 
-#: setzer/collab/agent_bridge.py:223
+#: setzer/collab/agent_bridge.py:239
 msgid "Could not launch the agent."
 msgstr ""
 
@@ -782,7 +780,7 @@ msgid "Open Folder"
 msgstr ""
 
 #: setzer/collab/agent_mirror_dialog.py:122
-#: setzer/collab/agent_mirror_dialog.py:389
+#: setzer/collab/agent_mirror_dialog.py:389 setzer/collab/agent_mirror.py:343
 msgid "Launch Agent"
 msgstr ""
 
@@ -976,83 +974,98 @@ msgid "Could not start local mirror: {}"
 msgstr ""
 
 #: setzer/collab/agent_mirror_dialog.py:500
-#: setzer/collab/comment_prompt_dialog.py:389
+#: setzer/collab/comment_prompt_dialog.py:486
 msgid "Copied"
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:200
-msgid "Could not deliver the chat message to the agent."
+#: setzer/collab/agent_mirror.py:328
+#, python-brace-format
+msgid ""
+"{author} mentioned @agent in Chat, but no Agent is running for this project."
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:204
+#: setzer/collab/agent_mirror.py:329
+msgid "Someone"
+msgstr ""
+
+#: setzer/collab/agent_mirror.py:466
 msgid "Failed to forward the chat message: {}"
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:427
+#: setzer/collab/agent_mirror.py:470
+msgid "Could not deliver the chat message to the agent."
+msgstr ""
+
+#: setzer/collab/agent_mirror.py:762
+msgid "Failed to prepare chat context: {}"
+msgstr ""
+
+#: setzer/collab/agent_mirror.py:1063
 msgid "Could not deliver message to {} terminal: {}"
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:439
+#: setzer/collab/agent_mirror.py:1075
 #, python-brace-format
 msgid "{tool} is not available on this system."
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:446
+#: setzer/collab/agent_mirror.py:1082
 msgid "Failed to start {} session: {}"
 msgstr ""
 
-#: setzer/collab/agent_mirror.py:458
+#: setzer/collab/agent_mirror.py:1094
 msgid "Failed to open a terminal window for the agent."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:363
+#: setzer/collab/ai_sync.py:423
 #, python-brace-format
 msgid ""
 "{count} AI annotation(s) are in files that are not shared with "
 "collaborators, so they stay local."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:367
+#: setzer/collab/ai_sync.py:427
 #, python-brace-format
 msgid ""
 "{count} AI annotation(s) could not be synced to the web page: the commented "
 "text is empty or no longer exists."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:595 setzer/collab/ai_sync.py:671
+#: setzer/collab/ai_sync.py:655 setzer/collab/ai_sync.py:736
 msgid ""
 "AI agent is disabled in NeoSetzer (Preferences → General → AI Settings)."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:631 setzer/collab/ai_sync.py:669
+#: setzer/collab/ai_sync.py:694 setzer/collab/ai_sync.py:734
 msgid "No pending AI annotations to send."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:650 setzer/collab/comment_prompt_dialog.py:419
+#: setzer/collab/ai_sync.py:713 setzer/collab/comment_prompt_dialog.py:519
 #, python-brace-format
 msgid "Sent {count} AI annotation(s) to the agent from NeoSetzer."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:656 setzer/collab/ai_sync.py:693
+#: setzer/collab/ai_sync.py:719 setzer/collab/ai_sync.py:782
 #, python-brace-format
 msgid "Failed to dispatch AI annotations: {reason}"
 msgstr ""
 
-#: setzer/collab/ai_sync.py:662 setzer/collab/ai_sync.py:698
+#: setzer/collab/ai_sync.py:725 setzer/collab/ai_sync.py:787
 #, python-brace-format
 msgid ""
 "Confirm the AI prompt dialog in NeoSetzer to send {count} annotation(s)."
 msgstr ""
 
-#: setzer/collab/ai_sync.py:667 setzer/collab/session.py:1677
-#: setzer/collab/session.py:1917 setzer/collab/session.py:2056
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:713
-#: setzer/workspace/sidebar/collab_page/history_panel.py:969
+#: setzer/collab/ai_sync.py:732 setzer/collab/session.py:2457
+#: setzer/collab/session.py:2460 setzer/collab/session.py:2849
+#: setzer/collab/session.py:3039
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:838
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1075
 msgid "Live collaboration is not active."
 msgstr ""
 
-#: setzer/collab/collab_capsule.py:180 setzer/collab/discuss_window.py:587
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:658
+#: setzer/collab/collab_capsule.py:180 setzer/collab/discuss_window.py:698
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:764
 #, python-brace-format
 msgid "File not found: {path}"
 msgstr ""
@@ -1062,58 +1075,67 @@ msgstr ""
 msgid "Open Comments & Chat"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:41
+#: setzer/collab/comment_prompt_dialog.py:50
 msgid "Prompt from Comments"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:69
+#: setzer/collab/comment_prompt_dialog.py:81
 #, python-brace-format
 msgid "{count} selected comment(s) · {ids}"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:75
+#: setzer/collab/comment_prompt_dialog.py:87
 msgid "Prompt Preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:78
+#: setzer/collab/comment_prompt_dialog.py:90
 msgid "Preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:79
+#: setzer/collab/comment_prompt_dialog.py:91
 msgid "Shared with everyone in this project"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:82
+#: setzer/collab/comment_prompt_dialog.py:95
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:376
+msgid "Project"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:95
+msgid "Shared project whose prompt presets are used"
+msgstr ""
+
+#: setzer/collab/comment_prompt_dialog.py:99
 msgid "New Preset Name"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:90
-#: setzer/collab/comment_prompt_dialog.py:298
+#: setzer/collab/comment_prompt_dialog.py:107
+#: setzer/collab/comment_prompt_dialog.py:389
 msgid "Save Preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:93
+#: setzer/collab/comment_prompt_dialog.py:110
 msgid "Delete Preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:100
+#: setzer/collab/comment_prompt_dialog.py:117
 #: setzer/dialogs/preferences/pages/page_appearance.py:2073
 msgid "Instruction"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:118
+#: setzer/collab/comment_prompt_dialog.py:135
 msgid ""
 "Placeholders: {{comments}} (selected threads), {{project}}, {{count}}, "
 "{{ids}}, {{files}}. Without {{comments}}, the threads are appended at the "
 "end."
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:123
+#: setzer/collab/comment_prompt_dialog.py:140
 msgid "Preview Prompt"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:151
-#: setzer/collab/comment_prompt_dialog.py:394
+#: setzer/collab/comment_prompt_dialog.py:168
+#: setzer/collab/comment_prompt_dialog.py:491
 #: setzer/command_palette/catalog.py:134
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:328
 #: setzer/document/preview/context_menu/context_menu.py:171
@@ -1123,68 +1145,68 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:153
+#: setzer/collab/comment_prompt_dialog.py:170
 msgid "Copy the prompt to the clipboard"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:155
+#: setzer/collab/comment_prompt_dialog.py:172
 msgid "Send to Chat"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:157
+#: setzer/collab/comment_prompt_dialog.py:174
 msgid "Send the prompt to the project chat, addressed to @agent"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:159
+#: setzer/collab/comment_prompt_dialog.py:176
 msgid "Send to AI"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:162
+#: setzer/collab/comment_prompt_dialog.py:179
 msgid "Create AI annotations for these comments and send them to the host AI"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:216
+#: setzer/collab/comment_prompt_dialog.py:308
 msgid "Default"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:299
+#: setzer/collab/comment_prompt_dialog.py:390
 msgid "Save the instruction above as a new project preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:302
+#: setzer/collab/comment_prompt_dialog.py:393
 msgid "Update Preset"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:303
+#: setzer/collab/comment_prompt_dialog.py:394
 msgid "Update this preset with the instruction above"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:336
+#: setzer/collab/comment_prompt_dialog.py:427
 msgid "The instruction cannot be empty."
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:342
+#: setzer/collab/comment_prompt_dialog.py:435
 msgid "Preset updated"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:346
+#: setzer/collab/comment_prompt_dialog.py:439
 msgid "Name the preset first."
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:351
+#: setzer/collab/comment_prompt_dialog.py:446
 msgid "Preset saved"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:362
+#: setzer/collab/comment_prompt_dialog.py:457
 msgid "Delete Preset?"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:363
+#: setzer/collab/comment_prompt_dialog.py:458
 #, python-brace-format
 msgid "“{name}” will be removed for everyone in this project."
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:365
+#: setzer/collab/comment_prompt_dialog.py:460
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:1598
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:2170
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:2171
@@ -1193,89 +1215,89 @@ msgstr ""
 #: setzer/dialogs/project_build_configuration_viewgtk.py:201
 #: setzer/dialogs/project_build_configuration_viewgtk.py:397
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:197
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:102
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:306
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:105
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:320
 #: setzer/workspace/sidebar/document_structure_page/structure.py:677
 msgid "Delete"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:376
+#: setzer/collab/comment_prompt_dialog.py:471
 msgid "Preset deleted"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:401
+#: setzer/collab/comment_prompt_dialog.py:501
 msgid "Sent to chat"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:409
+#: setzer/collab/comment_prompt_dialog.py:509
 #, python-brace-format
 msgid "Failed to create AI annotations: {reason}"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:413
+#: setzer/collab/comment_prompt_dialog.py:513
 msgid "The commented text of every selected thread was deleted or unavailable."
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:423
+#: setzer/collab/comment_prompt_dialog.py:523
 #, python-brace-format
 msgid "{count} AI annotation(s) added to the AI tab. {reason}"
 msgstr ""
 
-#: setzer/collab/comment_prompt_dialog.py:428
+#: setzer/collab/comment_prompt_dialog.py:528
 #, python-brace-format
 msgid ""
 "{count} thread(s) skipped: their commented text was deleted or unavailable."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:81
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:73
+#: setzer/collab/discuss_window.py:88
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:76
 msgid "Select this comment for a prompt"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:84
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:74
+#: setzer/collab/discuss_window.py:91
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:77
 #, python-brace-format
 msgid "Select comment {id}"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:115
+#: setzer/collab/discuss_window.py:122
 msgid "Write a reply…"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:119
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:120
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:156
+#: setzer/collab/discuss_window.py:126
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:123
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:173
 msgid "Reply"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:170
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:157
+#: setzer/collab/discuss_window.py:177
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:174
 msgid "Reopen"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:170
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:87
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:157
+#: setzer/collab/discuss_window.py:177
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:90
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:174
 msgid "Resolve"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:216
+#: setzer/collab/discuss_window.py:224
 msgid "Comments & Chat"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:259 setzer/collab/session.py:1655
-#: setzer/collab/session.py:1671
+#: setzer/collab/discuss_window.py:278 setzer/collab/session.py:2391
+#: setzer/collab/session.py:2401 setzer/collab/session.py:2427
 #: setzer/dialogs/open_document/open_document.py:46
 #: setzer/dialogs/preferences/pages/page_appearance.py:1847
 #: setzer/document/preview/preview_controller.py:1979
 #: setzer/workspace/actions/actions.py:1019
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:340
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:356
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:155
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:379
 msgid "Open"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:259
+#: setzer/collab/discuss_window.py:278
 #: setzer/workspace/build_log/build_log_controller.py:271
 #: setzer/workspace/build_log/build_log_controller.py:278
 #: setzer/workspace/build_log/build_log_filter_popover.py:102
@@ -1294,119 +1316,153 @@ msgstr ""
 #: setzer/workspace/build_log/build_log_presenter.py:439
 #: setzer/workspace/build_log/build_log_presenter.py:442
 #: setzer/workspace/build_log/build_log_presenter.py:463
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:64
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:341
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:357
 msgid "All"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:269 setzer/collab/discuss_window.py:554
+#: setzer/collab/discuss_window.py:288 setzer/collab/discuss_window.py:644
 msgid "Prompt"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:270 setzer/collab/discuss_window.py:557
+#: setzer/collab/discuss_window.py:289 setzer/collab/discuss_window.py:647
 msgid "Select comments below to build a prompt"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:274
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:351
+#: setzer/collab/discuss_window.py:293
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:367
 msgid "Comment on Selection"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:310
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:397
+#: setzer/collab/discuss_window.py:329
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:418
 msgid "Post Comment"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:338
-#: setzer/workspace/sidebar/collab_page/collab_page.py:238
+#: setzer/collab/discuss_window.py:357
+#: setzer/workspace/sidebar/collab_page/collab_page.py:240
 msgid "Comments"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:358
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:62
+#: setzer/collab/discuss_window.py:377
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:93
 msgid "Link current file and line"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:361
+#: setzer/collab/discuss_window.py:380
 msgid ""
 "Include the current cursor location in your message so others can jump to it"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:366
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:73
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:74
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:75
+#: setzer/collab/discuss_window.py:385
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:104
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:105
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:106
 msgid "Message… (@name to mention, Enter to send)"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:378
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:121
+#: setzer/collab/discuss_window.py:401
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:86
+msgid "Cancel reply"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:419
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:128
+msgid "Launch Agent…"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:428
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:175
 #: setzer/workspace/sidebar/collab_page/collab_page.py:241
 msgid "Chat"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:451
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:415
+#: setzer/collab/discuss_window.py:525
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:436
 msgid "Start live collaboration to sync comments and chat here."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:532
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:561
+#: setzer/collab/discuss_window.py:623
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:609
 msgid "No open comments. Switch to “All” to see resolved threads."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:534
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:563
+#: setzer/collab/discuss_window.py:625
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:613
 msgid ""
 "No comments yet. Select text in a project file and click “Comment on "
 "Selection”."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:554
+#: setzer/collab/discuss_window.py:644
 #, python-brace-format
 msgid "Prompt ({count})"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:556
+#: setzer/collab/discuss_window.py:646
 msgid "Compose a prompt from the selected comments for an AI"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:566
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:614
+#: setzer/collab/discuss_window.py:657
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:685
 msgid "Select some comments first."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:643
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:717
+#: setzer/collab/discuss_window.py:757
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:848
 msgid "Open a project file before adding a comment."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:648
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:722
+#: setzer/collab/discuss_window.py:763
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:854
 #, python-brace-format
 msgid "{path} (line {line}, selected text): {quote}"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:651
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:725
+#: setzer/collab/discuss_window.py:766
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:857
 #, python-brace-format
 msgid "{path}, line {line}"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:668
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:744
+#: setzer/collab/discuss_window.py:784
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:877
 msgid "Write a comment first."
 msgstr ""
 
-#: setzer/collab/discuss_window.py:750
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:284
-msgid "Recall"
+#: setzer/collab/discuss_window.py:882
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:380
+msgid "Reply to this message"
 msgstr ""
 
-#: setzer/collab/discuss_window.py:754
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:288
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:289
+#: setzer/collab/discuss_window.py:886
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:385
 msgid "Recall this message for everyone"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:898
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:398
+msgid "↪ Original message (not loaded)"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:1023
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:740
+#, python-brace-format
+msgid "Reply to {author}: {preview}"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:1105
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:823
+#, python-brace-format
+msgid "Agent is replying to {names}…"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:1106
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:824
+msgid "Agent is replying to @agent message…"
+msgstr ""
+
+#: setzer/collab/discuss_window.py:1121
+msgid "To talk to @agent, launch an Agent in this project first."
 msgstr ""
 
 #: setzer/collab/host_build.py:494
@@ -1448,62 +1504,72 @@ msgstr ""
 msgid "Share link QR code"
 msgstr ""
 
-#: setzer/collab/session.py:1061
+#: setzer/collab/session.py:872
+#, python-brace-format
+msgid "Live collaboration for {project} has stopped."
+msgstr ""
+
+#: setzer/collab/session.py:1547
 #, python-brace-format
 msgid "Could not add file to the shared session: {reason}"
 msgstr ""
 
-#: setzer/collab/session.py:1443
+#: setzer/collab/session.py:1932
 #, python-brace-format
 msgid "Shared compile request failed: {reason}"
 msgstr ""
 
-#: setzer/collab/session.py:1668
+#: setzer/collab/session.py:2387
+#, python-brace-format
+msgid "{author} mentioned you: {preview}"
+msgstr ""
+
+#: setzer/collab/session.py:2424
 #, python-brace-format
 msgid "New comment from {author}: {preview}"
 msgstr ""
 
-#: setzer/collab/session.py:1739
+#: setzer/collab/session.py:2565
 msgid "Failed to post comment"
 msgstr ""
 
-#: setzer/collab/session.py:1779
+#: setzer/collab/session.py:2681
 msgid "Failed to reply to comment"
 msgstr ""
 
-#: setzer/collab/session.py:1785
+#: setzer/collab/session.py:2688
 msgid "Failed to update comment"
 msgstr ""
 
-#: setzer/collab/session.py:1794
+#: setzer/collab/session.py:2698
 msgid "Failed to edit comment"
 msgstr ""
 
-#: setzer/collab/session.py:1802
+#: setzer/collab/session.py:2707
 msgid "Failed to delete comment"
 msgstr ""
 
-#: setzer/collab/session.py:1813
+#: setzer/collab/session.py:2735
 msgid "Failed to send chat message"
 msgstr ""
 
-#: setzer/collab/session.py:1820
+#: setzer/collab/session.py:2743
 msgid "Failed to recall message"
 msgstr ""
 
-#: setzer/collab/session.py:1832
+#: setzer/collab/session.py:2753
 msgid "Failed to save prompt preset"
 msgstr ""
 
-#: setzer/collab/session.py:1850
+#: setzer/collab/session.py:2772
 msgid "Failed to update prompt preset"
 msgstr ""
 
-#: setzer/collab/session.py:1857
+#: setzer/collab/session.py:2779
 msgid "Failed to delete prompt preset"
 msgstr ""
 
-#: setzer/collab/session.py:2082
+#: setzer/collab/session.py:3065
 #, python-brace-format
 msgid "Failed to update collaborator permission: {reason}"
 msgstr ""
@@ -1881,7 +1947,7 @@ msgstr ""
 msgid "TeXWerk server reported an error."
 msgstr ""
 
-#: setzer/collab/ui.py:1162
+#: setzer/collab/ui.py:1179
 msgid "Open a saved project file before starting live sharing."
 msgstr ""
 
@@ -1970,10 +2036,8 @@ msgstr ""
 #: setzer/dialogs/project_build_configuration_viewgtk.py:166
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:97
 #: setzer/workspace/actions/actions.py:882
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:398
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:281
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:484
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:614
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:296
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:984
 msgid "Save"
 msgstr ""
 
@@ -2054,7 +2118,7 @@ msgstr ""
 #: setzer/command_palette/catalog.py:126
 #: setzer/dialogs/building_failed/building_failed.py:60
 #: setzer/document/build_system/build_system.py:704
-#: setzer/document/statusbar/statusbar_viewgtk.py:184
+#: setzer/document/statusbar/statusbar_viewgtk.py:192
 msgid "Show Build Log"
 msgstr ""
 
@@ -2113,8 +2177,8 @@ msgstr ""
 #: setzer/command_palette/catalog.py:151 setzer/command_palette/catalog.py:152
 #: setzer/command_palette/catalog.py:153 setzer/command_palette/catalog.py:154
 #: setzer/command_palette/catalog.py:155 setzer/command_palette/catalog.py:156
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:102
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:248
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:105
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:264
 msgid "Edit"
 msgstr ""
 
@@ -2343,8 +2407,8 @@ msgstr ""
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:251
 #: setzer/workspace/context_menu/context_menu.py:166
 #: setzer/workspace/context_menu/context_menu.py:167
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:334
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:336
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:342
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:344
 msgid "Zoom In"
 msgstr ""
 
@@ -2354,8 +2418,8 @@ msgstr ""
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:236
 #: setzer/workspace/context_menu/context_menu.py:150
 #: setzer/workspace/context_menu/context_menu.py:151
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:302
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:304
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:310
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:312
 msgid "Zoom Out"
 msgstr ""
 
@@ -2388,7 +2452,7 @@ msgid "Git"
 msgstr ""
 
 #: setzer/command_palette/catalog.py:179
-#: setzer/workspace/sidebar/collab_page/collab_page.py:201
+#: setzer/workspace/sidebar/collab_page/collab_page.py:203
 #: setzer/workspace/sidebar/collab_page/collab_page.py:278
 #: setzer/workspace/sidebar/sidebar_viewgtk.py:45
 msgid "Collaboration"
@@ -2462,16 +2526,16 @@ msgstr ""
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:320
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:139
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1917
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:369
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1121
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:377
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1151
 msgid "Fullscreen PDF Preview"
 msgstr ""
 
 #: setzer/command_palette/catalog.py:191
 #: setzer/document/preview/context_menu/context_menu.py:236
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:387
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:389
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1109
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:395
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:397
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1139
 msgid "Refresh Diff"
 msgstr ""
 
@@ -3487,7 +3551,7 @@ msgstr ""
 #: setzer/dialogs/project_search_replace.py:75
 #: setzer/dialogs/project_search_replace.py:316
 #: setzer/dialogs/save_session/save_session.py:59
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:613
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:983
 msgid "_Cancel"
 msgstr ""
 
@@ -4827,7 +4891,7 @@ msgid "Enter a page number (1–{pages})"
 msgstr ""
 
 #: setzer/dialogs/go_to_page/go_to_page.py:51
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:216
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:224
 msgid "Page number"
 msgstr ""
 
@@ -6115,7 +6179,6 @@ msgid "Project locations where AI Fix skips the prompt before running."
 msgstr ""
 
 #: setzer/dialogs/preferences/pages/page_appearance.py:147
-#: setzer/workspace/sidebar/collab_page/collab_page.py:240
 msgid "AI Annotations"
 msgstr ""
 
@@ -9360,14 +9423,12 @@ msgstr ""
 #: setzer/document/ai_annotations/ai_annotations.py:222
 #: setzer/document/preview/preview_annotations.py:633
 #: setzer/workspace/sidebar/ai_page/ai_page.py:237
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:282
 #, python-brace-format
 msgid "AI Annotation {number}"
 msgstr ""
 
 #: setzer/document/ai_annotations/ai_annotations.py:229
 #: setzer/workspace/sidebar/ai_page/ai_page.py:250
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:294
 #, python-brace-format
 msgid "lines {range}"
 msgstr ""
@@ -9850,14 +9911,14 @@ msgid "Revert This Change…"
 msgstr ""
 
 #: setzer/document/preview/context_menu/context_menu.py:230
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:422
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:424
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:430
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:432
 msgid "Previous Change"
 msgstr ""
 
 #: setzer/document/preview/context_menu/context_menu.py:232
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:438
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:440
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:446
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:448
 msgid "Next Change"
 msgstr ""
 
@@ -9921,7 +9982,7 @@ msgstr ""
 
 #: setzer/document/preview/diff_change_dialog.py:82
 #: setzer/document/preview/diff_change_dialog.py:186
-#: setzer/workspace/sidebar/collab_page/history_panel.py:748
+#: setzer/workspace/sidebar/collab_page/history_panel.py:854
 msgid "Revert"
 msgstr ""
 
@@ -9969,8 +10030,8 @@ msgid "Keep this change for later; Accept All will skip it"
 msgstr ""
 
 #: setzer/document/preview/diff_change_dialog.py:212
-#: setzer/workspace/sidebar/collab_page/history_panel.py:768
-#: setzer/workspace/sidebar/collab_page/history_panel.py:787
+#: setzer/workspace/sidebar/collab_page/history_panel.py:874
+#: setzer/workspace/sidebar/collab_page/history_panel.py:893
 msgid "Restore"
 msgstr ""
 
@@ -10127,7 +10188,7 @@ msgid "Building…"
 msgstr ""
 
 #: setzer/document/preview/preview_viewgtk.py:1004
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:537
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:545
 msgid "No Preview Available"
 msgstr ""
 
@@ -10173,7 +10234,7 @@ msgid "Compare the Working Tree Against the Last Commit"
 msgstr ""
 
 #: setzer/document/preview/preview_viewgtk.py:1055
-#: setzer/workspace/sidebar/collab_page/history_panel.py:357
+#: setzer/workspace/sidebar/collab_page/history_panel.py:419
 msgid "Refresh"
 msgstr ""
 
@@ -10299,8 +10360,8 @@ msgstr ""
 
 #: setzer/document/search/search_viewgtk.py:232
 #: setzer/document/search/search_viewgtk.py:234
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:495
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:496
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:503
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:504
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:660
 #: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:661
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:387
@@ -10893,8 +10954,8 @@ msgid "Main Menu"
 msgstr ""
 
 #: setzer/popovers/preview_zoom_level/preview_zoom_level_viewgtk.py:50
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:311
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:313
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:319
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:321
 msgid "Fit to Width"
 msgstr ""
 
@@ -10989,7 +11050,7 @@ msgid "Cite Year With Brackets"
 msgstr ""
 
 #: setzer/popovers/shortcutsbar/cross_reference_menu.py:37
-#: setzer/workspace/sidebar/collab_page/history_panel.py:534
+#: setzer/workspace/sidebar/collab_page/history_panel.py:640
 msgid "Label"
 msgstr ""
 
@@ -12191,7 +12252,7 @@ msgid "Accept all pending changes except those marked as undecided"
 msgstr ""
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1193
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1352
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1382
 msgid "Accept All"
 msgstr ""
 
@@ -12245,93 +12306,92 @@ msgid "No Preview"
 msgstr ""
 
 #: setzer/workspace/preview_panel/preview_panel_presenter.py:1916
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1120
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1150
 msgid "Exit Fullscreen PDF Preview"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:183
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:191
 msgid "Full PDF Preview"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:186
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:543
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:194
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:551
 #: setzer/workspace/preview_panel/snippet_preview_view.py:116
 msgid "TikZ Snippet Preview"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:192
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1289
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:200
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1319
 msgid "Review Changes Since the Baseline"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:262
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:63
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:270
 msgid "Pending"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:263
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:271
 msgid "Show changes awaiting review"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:265
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:273
 msgid "Accepted"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:266
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:274
 msgid "Show accepted changes (click one to restore it)"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:327
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:329
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:335
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:337
 msgid "Set Zoom Level"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:344
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:347
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1106
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:352
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:355
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1136
 msgid "Magnifier: hold left mouse button on the PDF to zoom"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:355
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1107
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:363
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1137
 msgid "Select an Area for AI Annotation"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:379
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:381
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1108
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:387
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:389
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1138
 msgid "Detach Preview to Separate Window"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:431
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:439
 msgid "Accept This Change (Stop Marking It)"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:434
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:442
 msgid "Accept this change"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:545
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:553
 #: setzer/workspace/preview_panel/snippet_preview_view.py:118
 #: setzer/workspace/preview_panel/snippet_preview_view.py:169
 #: setzer/workspace/preview_panel/snippet_preview_view.py:196
 msgid "Put the cursor inside a tikzpicture to preview it here"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:971
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1001
 msgid "Updating…"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1291
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1321
 #, python-brace-format
 msgid "{base} — new changes"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1326
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1356
 msgid "{} accepted"
 msgstr ""
 
-#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1329
+#: setzer/workspace/preview_panel/preview_panel_viewgtk.py:1359
 msgid "{} change"
 msgid_plural "{} changes"
 msgstr[0] ""
@@ -12366,8 +12426,6 @@ msgid "Jump to source"
 msgstr ""
 
 #: setzer/workspace/sidebar/ai_page/ai_page.py:351
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:143
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:148
 msgid "Edit Annotation"
 msgstr ""
 
@@ -12384,8 +12442,6 @@ msgid "View Last Prompt"
 msgstr ""
 
 #: setzer/workspace/sidebar/ai_page/ai_page.py:365
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:144
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:150
 msgid "Delete Annotation"
 msgstr ""
 
@@ -12443,136 +12499,64 @@ msgstr ""
 msgid "Annotations"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:79
-msgid "Send All Pending Annotations"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:101
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:102
-msgid "Preset instruction"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:105
-msgid "Instructions for the AI (optional with a preset)…"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:115
-msgid "Add Annotation"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:131
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:240
-msgid "No Pending Annotations"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:132
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:242
-msgid "Select text in the editor and add an AI annotation."
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:141
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:148
-msgid "Jump to Source"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:142
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:149
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:304
-msgid "Send This Annotation"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:145
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:151
-msgid "Add AI Annotation on Selection"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:170
-msgid "(No preset)"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:240
-msgid "No AI Annotations"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:243
-msgid "AI annotations added to documents will appear here."
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:304
-msgid "Resend This Annotation"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:325
-msgid "(Preset instruction)"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:332
-msgid "Click anywhere in the row to jump to source"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:388
-msgid "Add an instruction"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:396
-#, python-brace-format
-msgid "Edit Annotation ({preset})"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:397
-msgid "No preset"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:405
-msgid "Select some text in the editor first."
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/ai_panel.py:424
-msgid "Add an instruction or choose a preset"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:66
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:97
 msgid "Mention someone"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:122
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:176
 msgid "Start live collaboration to chat with collaborators or talk to @agent."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:124
-#: setzer/workspace/sidebar/collab_page/history_panel.py:85
-#: setzer/workspace/sidebar/collab_page/history_panel.py:123
-#: setzer/workspace/sidebar/collab_page/history_panel.py:358
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:178
+#: setzer/workspace/sidebar/collab_page/history_panel.py:90
+#: setzer/workspace/sidebar/collab_page/history_panel.py:132
+#: setzer/workspace/sidebar/collab_page/history_panel.py:420
 msgid "Live Collaboration…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:247
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:331
+msgid ""
+"No messages yet. Write to everyone across all shared projects, or mention "
+"@agent."
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:333
 msgid ""
 "No messages yet. Write to everyone working on this project, or mention "
 "@agent to talk to your AI agent."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:325
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:408
+msgid "Jump to the replied message"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:444
 msgid "Open the comment thread"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/chat_panel.py:331
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:451
 msgid "Go to this line"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/collab_page.py:200
+#: setzer/workspace/sidebar/collab_page/chat_panel.py:845
+msgid ""
+"No Agent is listening in this project yet. Launch one so @agent can read "
+"context and reply."
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/collab_page.py:202
 msgid "Live Collaboration Active"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/collab_page.py:201
+#: setzer/workspace/sidebar/collab_page/collab_page.py:203
 msgid "Collaboration Starting…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/collab_page.py:234
+#: setzer/workspace/sidebar/collab_page/collab_page.py:236
 msgid "History and Labels"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/collab_page.py:236
+#: setzer/workspace/sidebar/collab_page/collab_page.py:238
 msgid "Collaboration Git"
 msgstr ""
 
@@ -12586,211 +12570,223 @@ msgstr ""
 msgid "{count} unread chat messages"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:102
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:247
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:105
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:263
 msgid "Copy Text"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:125
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:143
 msgid "Click anywhere in the card to jump to this comment in the editor"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:149
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:166
 #, python-brace-format
 msgid "{path} · text deleted"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:156
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:173
 msgid "Reply (reopens resolved thread)…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:185
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:201
 msgid "edited"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:249
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:265
 msgid "Delete the whole thread"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:249
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:265
 msgid "Delete this reply"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:302
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:316
 msgid "Delete thread"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:302
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:316
 msgid "Delete reply"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:303
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:317
 msgid "Delete this comment and all its replies?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:303
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:317
 msgid "Delete this reply?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:340
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:356
 msgid "Open Comments"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:341
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:357
 msgid "All Comments (Including Resolved)"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:356
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:598
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:372
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:663
 msgid "Build Prompt from Selected Comments"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:360
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:604
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:606
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:376
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:669
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:671
 msgid "Comment Actions"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:362
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:378
 msgid "Select All Shown"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:363
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:379
 msgid "Clear Selection"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:414
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:435
 msgid "No Comments"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:597
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:611
+msgid ""
+"No comments yet across shared projects. Select text in a project file and "
+"click “Comment on Selection”."
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:662
 #, python-brace-format
 msgid "Build Prompt from Selected Comments ({count})"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/comments_panel.py:604
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:669
 #, python-brace-format
 msgid "Comment Actions · {count} selected"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:80
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:742
+#: setzer/workspace/sidebar/collab_page/comments_panel.py:760
+msgid "Project root is not available."
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/history_panel.py:85
 msgid "Collaboration History"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:81
+#: setzer/workspace/sidebar/collab_page/history_panel.py:86
 msgid ""
 "Start Live Collaboration to view version labels, edit history and project "
 "Git."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:113
+#: setzer/workspace/sidebar/collab_page/history_panel.py:122
 msgid "Version label name…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:114
+#: setzer/workspace/sidebar/collab_page/history_panel.py:123
 msgid "Label name (creates a commit)"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:117
-#: setzer/workspace/sidebar/collab_page/history_panel.py:862
+#: setzer/workspace/sidebar/collab_page/history_panel.py:126
+#: setzer/workspace/sidebar/collab_page/history_panel.py:968
 msgid "Label Version…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:121
+#: setzer/workspace/sidebar/collab_page/history_panel.py:130
 msgid "More History Options"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:124
+#: setzer/workspace/sidebar/collab_page/history_panel.py:133
 msgid "Refresh History"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:158
+#: setzer/workspace/sidebar/collab_page/history_panel.py:167
 msgid "Back to History"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:167
+#: setzer/workspace/sidebar/collab_page/history_panel.py:176
 msgid "Version Actions"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:190
-#: setzer/workspace/sidebar/collab_page/history_panel.py:355
+#: setzer/workspace/sidebar/collab_page/history_panel.py:199
+#: setzer/workspace/sidebar/collab_page/history_panel.py:417
 msgid "Open Side-by-Side Diff"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:349
-msgid "Restore This File"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/history_panel.py:350
-msgid "Restore Project to Here…"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/history_panel.py:352
-msgid "Revert Project to This Label…"
-msgstr ""
-
-#: setzer/workspace/sidebar/collab_page/history_panel.py:382
+#: setzer/workspace/sidebar/collab_page/history_panel.py:367
+#: setzer/workspace/sidebar/collab_page/history_panel.py:452
 msgid "Loading history…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:390
+#: setzer/workspace/sidebar/collab_page/history_panel.py:411
+msgid "Restore This File"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/history_panel.py:412
+msgid "Restore Project to Here…"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/history_panel.py:414
+msgid "Revert Project to This Label…"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/history_panel.py:482
 #, python-brace-format
 msgid "Could not load history: {error}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:397
+#: setzer/workspace/sidebar/collab_page/history_panel.py:489
 #, python-brace-format
 msgid "{labels} label(s), {groups} edit group(s)."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:432
+#: setzer/workspace/sidebar/collab_page/history_panel.py:524
 msgid "{} file(s)"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:507
+#: setzer/workspace/sidebar/collab_page/history_panel.py:613
 msgid "Binary file — content diff not available."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:536
+#: setzer/workspace/sidebar/collab_page/history_panel.py:642
 msgid "Changes ({})"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:570
+#: setzer/workspace/sidebar/collab_page/history_panel.py:676
 msgid ""
 "A labelled version is a Git commit of the whole project. Use “Revert to "
 "Label…” in the menu to put every file back to this version."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:621
+#: setzer/workspace/sidebar/collab_page/history_panel.py:727
 msgid "Loading diff…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:628
+#: setzer/workspace/sidebar/collab_page/history_panel.py:734
 msgid "{} is a binary file — {} in this step."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:630
+#: setzer/workspace/sidebar/collab_page/history_panel.py:736
 msgid "Binary file cannot be shown as text diff."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:657
+#: setzer/workspace/sidebar/collab_page/history_panel.py:763
 msgid "No changes in this file."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:673
+#: setzer/workspace/sidebar/collab_page/history_panel.py:779
 msgid "… (diff truncated: too many lines)\n"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:710
+#: setzer/workspace/sidebar/collab_page/history_panel.py:816
 msgid "Labeling version…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:716
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1094
+#: setzer/workspace/sidebar/collab_page/history_panel.py:822
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1218
 msgid "Commit Large Files?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:717
+#: setzer/workspace/sidebar/collab_page/history_panel.py:823
 #, python-brace-format
 msgid ""
 "{count} large file(s) would be committed:\n"
@@ -12799,294 +12795,318 @@ msgid ""
 "Commit them anyway?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:719
+#: setzer/workspace/sidebar/collab_page/history_panel.py:825
 #: setzer/workspace/sidebar/git/git_section_viewgtk.py:270
 msgid "Commit"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:723
+#: setzer/workspace/sidebar/collab_page/history_panel.py:829
 #, python-brace-format
 msgid "Label failed: {error}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:746
+#: setzer/workspace/sidebar/collab_page/history_panel.py:852
 msgid "Revert Project to This Label?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:747
+#: setzer/workspace/sidebar/collab_page/history_panel.py:853
 #, python-brace-format
 msgid ""
 "Put every file back to \"{label}\"? The current state stays in history and "
 "the revert is saved as a new label."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:749
+#: setzer/workspace/sidebar/collab_page/history_panel.py:855
 #, python-brace-format
 msgid "Reverted to \"{label}\""
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:766
+#: setzer/workspace/sidebar/collab_page/history_panel.py:872
 msgid "Restore This File?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:767
+#: setzer/workspace/sidebar/collab_page/history_panel.py:873
 #, python-brace-format
 msgid ""
 "Set \"{path}\" back to this version? Everyone sees the change live, and it "
 "can be undone from history."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:769
+#: setzer/workspace/sidebar/collab_page/history_panel.py:875
 #, python-brace-format
 msgid "Restored {path}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:785
+#: setzer/workspace/sidebar/collab_page/history_panel.py:891
 msgid "Restore Project to This Point?"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:786
+#: setzer/workspace/sidebar/collab_page/history_panel.py:892
 msgid ""
 "Put every file back to how it was at {}? The current state stays in history."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:788
+#: setzer/workspace/sidebar/collab_page/history_panel.py:894
 msgid "Project restored"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:792
+#: setzer/workspace/sidebar/collab_page/history_panel.py:898
 msgid "Working…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:796
+#: setzer/workspace/sidebar/collab_page/history_panel.py:902
 #, python-brace-format
 msgid "Operation failed: {error}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:822
+#: setzer/workspace/sidebar/collab_page/history_panel.py:928
 msgid "Repository Status"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:823
+#: setzer/workspace/sidebar/collab_page/history_panel.py:929
 msgid "Status"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:828
+#: setzer/workspace/sidebar/collab_page/history_panel.py:934
 msgid "Remote (origin)"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:836
-#: setzer/workspace/sidebar/collab_page/history_panel.py:838
+#: setzer/workspace/sidebar/collab_page/history_panel.py:942
+#: setzer/workspace/sidebar/collab_page/history_panel.py:944
 msgid "Remote URL (https:// or git@…)"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:837
+#: setzer/workspace/sidebar/collab_page/history_panel.py:943
 msgid "Remote URL"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:841
+#: setzer/workspace/sidebar/collab_page/history_panel.py:947
 msgid "Save Remote"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:859
+#: setzer/workspace/sidebar/collab_page/history_panel.py:965
 msgid "Labels and Sync"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:860
+#: setzer/workspace/sidebar/collab_page/history_panel.py:966
 msgid "Label version…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:860
+#: setzer/workspace/sidebar/collab_page/history_panel.py:966
 msgid "Save a named Git commit"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:869
+#: setzer/workspace/sidebar/collab_page/history_panel.py:975
 msgid "Sync with Remote"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:869
+#: setzer/workspace/sidebar/collab_page/history_panel.py:975
 msgid "Pull and push with labels"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:871
+#: setzer/workspace/sidebar/collab_page/history_panel.py:977
 msgid "Pull"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:873
+#: setzer/workspace/sidebar/collab_page/history_panel.py:979
 msgid "Push"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:880
+#: setzer/workspace/sidebar/collab_page/history_panel.py:986
 msgid "Deploy Key"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:882
+#: setzer/workspace/sidebar/collab_page/history_panel.py:988
 msgid "Manage Deploy Key"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:884
+#: setzer/workspace/sidebar/collab_page/history_panel.py:990
 msgid "Deploy Key Actions"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:886
+#: setzer/workspace/sidebar/collab_page/history_panel.py:992
 msgid "Create Deploy Key"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:888
+#: setzer/workspace/sidebar/collab_page/history_panel.py:994
 msgid "Copy Public Key"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:889
+#: setzer/workspace/sidebar/collab_page/history_panel.py:995
 msgid "Copy Instructions for an Agent"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:891
+#: setzer/workspace/sidebar/collab_page/history_panel.py:997
 msgid "Test Connection"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:903
-#: setzer/workspace/sidebar/collab_page/history_panel.py:906
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1009
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1012
 msgid "Download"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:904
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1010
 msgid "Download Project"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:908
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1014
 msgid "Project as .zip"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:909
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1015
 msgid "Project as .zip + comments"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:910
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1016
 msgid "Compiled PDF"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:911
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1017
 msgid "Compiled PDF with comments"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1008
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1114
 #, python-brace-format
 msgid "Download failed: {error}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1051
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1174
 msgid "no labels yet"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1051
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1174
 msgid "unlabelled changes"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1051
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1174
 msgid "nothing new since label"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1053
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1176
 msgid "not pushed yet"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1053
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1176
 msgid "no remote"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1054
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1177
 #, python-brace-format
 msgid "{branch} · {since} · {sync}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1062
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1186
 msgid "Public key generated"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1062
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1186
 msgid "No deploy key yet"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1065
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1189
 msgid ""
 "Add this public key to the repository as a deploy key with write access."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1067
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1191
 msgid ""
 "Use an SSH remote to push to a private repository with this project’s deploy "
 "key."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1069
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1193
 msgid ""
 "This remote uses HTTPS: fine for pulling public repositories. To push, use "
 "an SSH remote."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1088
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1212
 #, python-brace-format
 msgid "{label}…"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1095
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1219
 #, python-brace-format
 msgid ""
 "{count} large file(s) would be committed:\n"
 "{files}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1096
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1220
 msgid "Commit & Continue"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1102
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1105
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1226
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1229
 #, python-brace-format
 msgid "{label}: done."
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1115
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1239
 msgid "Saving remote"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1118
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1242
 msgid "Pulling"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1121
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1245
 msgid "Pushing"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1151
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1275
 msgid "Key copied"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1165
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1289
 msgid "Instructions copied — paste them into your agent"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/history_panel.py:1168
+#: setzer/workspace/sidebar/collab_page/history_panel.py:1292
 msgid "Testing the connection"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:574
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:381
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:382
+msgid "Filter by shared project"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:410
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:1356
+msgid "All projects"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:568
+msgid ""
+"This message will be removed from the chat for everyone. This cannot be "
+"undone."
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:571
+msgid "Recall Message"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:573
+msgid "Recall"
+msgstr ""
+
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:944
 #, python-brace-format
 msgid "Save failed: {error}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:584
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:601
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:673
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:954
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:971
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:1043
 #, python-brace-format
 msgid "Saved to {path}"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:610
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:980
 msgid "Save File"
 msgstr ""
 
-#: setzer/workspace/sidebar/collab_page/panel_helpers.py:677
+#: setzer/workspace/sidebar/collab_page/panel_helpers.py:1047
 msgid "no writable directory"
 msgstr ""
 
