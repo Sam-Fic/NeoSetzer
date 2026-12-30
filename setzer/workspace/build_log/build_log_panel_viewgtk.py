@@ -146,7 +146,7 @@ class BuildLogPanelView(Gtk.Box):
         self.headerbar.set_title_widget(self.title_widget)
 
         # pack_end 的视觉顺序与调用顺序相反：先 pack 的靠近右缘。
-        # 目标（左→右）：restore / filter / ai / save / copy / collapse / close。
+        # 左侧：search / filter。右侧（左→右）：restore / ai / more / collapse / close。
         self.close_button = self._make_header_button(
             'window-close-symbolic', _('Close Build Log'))
         self.headerbar.pack_end(self.close_button)
@@ -155,13 +155,27 @@ class BuildLogPanelView(Gtk.Box):
             'pan-down-symbolic', _('Collapse to Summary Bar'))
         self.headerbar.pack_end(self.collapse_button)
 
-        self.copy_all_button = self._make_header_button(
-            'edit-copy-symbolic', _('Copy All Log Entries'))
-        self.headerbar.pack_end(self.copy_all_button)
+        # Used rarely, and the save icon looks like a second collapse button:
+        # both have a name in this menu instead.
+        self.more_button = Gtk.ToggleButton(icon_name='view-more-symbolic')
+        self.more_button.add_css_class('flat')
+        self.more_button.set_tooltip_text(_('More Options'))
+        a11y.label_widget(self.more_button, _('More Options'))
+        self.headerbar.pack_end(self.more_button)
 
-        self.save_log_button = self._make_header_button(
-            'document-save-symbolic', _('Save Log to File'))
-        self.headerbar.pack_end(self.save_log_button)
+        self.copy_all_action = Gio.SimpleAction.new('copy-all', None)
+        self.save_log_action = Gio.SimpleAction.new('save', None)
+        more_actions = Gio.SimpleActionGroup()
+        more_actions.add_action(self.copy_all_action)
+        more_actions.add_action(self.save_log_action)
+        self.more_button.insert_action_group('build-log', more_actions)
+        more_menu = Gio.Menu()
+        more_menu.append(_('Copy All Log Entries'), 'build-log.copy-all')
+        more_menu.append(_('Save Log to File'), 'build-log.save')
+        self.more_popover = Gtk.PopoverMenu.new_from_model(more_menu)
+        self.more_popover.set_parent(self.more_button)
+        self.more_button.connect('notify::active', self._on_more_button_active)
+        self.more_popover.connect('closed', self._on_more_popover_closed)
 
         self.ai_fix_all_button = self._make_header_button(
             'ai-slop-symbolic', _('Fix All Errors With AI'))
@@ -175,7 +189,6 @@ class BuildLogPanelView(Gtk.Box):
         self.filter_button.set_tooltip_text(_('Filter Log Entries'))
         a11y.label_widget(self.filter_button, _('Filter Log Entries'))
         self.filter_button.set_can_focus(True)
-        self.headerbar.pack_end(self.filter_button)
 
         self.restore_button = self._make_header_button(
             'edit-undo-symbolic', _('Restore Ignored Warnings'))
@@ -190,6 +203,7 @@ class BuildLogPanelView(Gtk.Box):
         a11y.label_widget(self.search_button, _('Search Build Log'))
         self.search_button.set_can_focus(True)
         self.headerbar.pack_start(self.search_button)
+        self.headerbar.pack_start(self.filter_button)
 
         self.filter_popover = self._create_filter_popover()
         self.filter_popover.set_parent(self.filter_button)
@@ -336,6 +350,8 @@ class BuildLogPanelView(Gtk.Box):
         self.filter_popover.popdown()
         self.search_button.set_active(False)
         self.filter_button.set_active(False)
+        self.more_popover.popdown()
+        self.more_button.set_active(False)
         for lst in self.lists.values():
             lst.popdown_row_menu()
 
@@ -347,6 +363,15 @@ class BuildLogPanelView(Gtk.Box):
 
     def _on_filter_popover_closed(self, popover):
         self.filter_button.set_active(False)
+
+    def _on_more_button_active(self, button, gparam):
+        if button.get_active():
+            self.more_popover.popup()
+        else:
+            self.more_popover.popdown()
+
+    def _on_more_popover_closed(self, popover):
+        self.more_button.set_active(False)
 
     def _on_group_toggle_clicked(self, button, item_type):
         revealer = self.revealers.get(item_type)
