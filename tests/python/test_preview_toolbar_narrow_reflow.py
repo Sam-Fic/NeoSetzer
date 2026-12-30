@@ -220,6 +220,34 @@ class PreviewToolbarNarrowReflowTest(unittest.TestCase):
         self.assertEqual(self.panel.zoom_controls.get_margin_bottom(), 12)
         self.assertEqual(self.panel.page_indicator.get_margin_bottom(), 12)
 
+    def test_floating_capsules_reserve_bottom_clearance_for_scroll_content(self):
+        # 胶囊浮在卡片底角时，滚动内容（stack）在胶囊上方结束，PDF 正文
+        # 不被页码/缩放胶囊压住。让位带 = 底距 12 + 胶囊高 46 + 间隙 6。
+        expected = 12 + 46 + 6
+        self._set_width(520)
+        self.assertFalse(self.panel.zoom_controls.get_visible())
+        self.assertTrue(self.panel.page_indicator.get_visible())
+        self.assertEqual(self.panel.stack_inset.get_margin_bottom(), expected)
+
+        # 页码胶囊隐藏且缩放胶囊未显示 → 不预留让位带，内容重新贴满卡片。
+        self.panel.set_item_visible(self.panel.paging_of_label, False)
+        self.panel.page_spin.set_visible(False)
+        self.assertTrue(pump_until(
+            lambda: not self.panel.page_indicator.get_visible()))
+        self.assertEqual(self.panel.stack_inset.get_margin_bottom(), 0)
+
+        # 仅缩放胶囊可见时同样预留，且构建日志上移量只移动胶囊本身。
+        self.panel.zoom_controls.set_visible(True)
+        self.assertTrue(pump_until(
+            lambda: self.panel.stack_inset.get_margin_bottom() == expected))
+        self.panel.set_zoom_controls_bottom_inset(40)
+        self.assertEqual(self.panel.stack_inset.get_margin_bottom(), expected)
+
+        # 全部胶囊隐藏后归零。
+        self.panel.zoom_controls.set_visible(False)
+        self.assertTrue(pump_until(
+            lambda: self.panel.stack_inset.get_margin_bottom() == 0))
+
     def test_wide_width_restores_overflow_items(self):
         self._set_width(420)
         self.assertTrue(self.panel.more_button.get_visible())
