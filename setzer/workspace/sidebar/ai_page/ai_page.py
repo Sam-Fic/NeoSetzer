@@ -98,8 +98,10 @@ class AiPage(object):
         self.view.set_agent_panel_visible(self._embedded_terminal_enabled)
 
         self.view.send_all_button.connect('clicked', self.on_send_all_clicked)
-        # 档位（ToggleGroup 无 toggled 信号）：notify::active 驱动内容栈。
-        self.view.view_toggle.connect('notify::active', self.on_view_toggle)
+        # 切换器绑定 content_stack 自动切页；这里监听栈的可见页变化处理
+        # 弹出态回退（点击 agent 档时抬起独立窗口并弹回批注）。
+        self.view.content_stack.connect(
+            'notify::visible-child-name', self.on_view_toggle)
         self.view.list_toggle.connect('notify::active', self.on_list_toggle)
         # 会话的关闭交给标签页自身的关闭按钮（AgentTerminalTabs）。
         self.terminal_tabs.new_session_button.connect('clicked', self.on_new_session_clicked)
@@ -645,17 +647,16 @@ class AiPage(object):
     def _presets(self):
         return self.workspace.settings.get_value('preferences', 'ai_annotation_presets') or []
 
-    def on_view_toggle(self, group, pspec=None):
-        '''批注/终端档位：驱动内容栈。终端已弹出时页内没有终端可显，
-        抬起独立窗口并把档位弹回批注（set_active_view 重入本回调切内容）。'''
-        name = group.get_active_name()
+    def on_view_toggle(self, stack, pspec=None):
+        '''内容栈可见页变化：终端已弹出时页内只有占位页，点击 agent 档要
+        抬起独立窗口并把档位弹回批注（set_active_view 重入本回调切页）。'''
+        name = stack.get_visible_child_name()
         if name is None:
             return
         if name == 'agent' and self.terminal_tabs._popped_out:
             self.workspace.pop_out_agent_terminal()  # 已弹出态 → present()
             self.view.set_active_view('annotations')
             return
-        self.view.set_content_view(name)
 
     def reveal_terminal(self):
         '''发送成功后亮出终端：页内切到终端档（已弹出则由 workspace 抬窗）。

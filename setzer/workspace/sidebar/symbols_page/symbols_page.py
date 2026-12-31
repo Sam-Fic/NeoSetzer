@@ -49,7 +49,8 @@ class SymbolsPage(ScrollAnimatorMixin):
         self.scroll_to = None
         self._current_section_title = ''  # 缓存 section title，用于变化检测
         # 分类档位防递归：ToggleGroup notify::active → scroll_view，滚动又触发
-        # 高亮同步 set_active_name，双向同步需打标（同 Document Structure 页）。
+        # 高亮同步 set_active_name，双向同步需打标（非页面状态同步的
+        # ToggleGroup 约定见 docs/ui-guidelines.md §6.3）。
         self._syncing_category = False
         # 符号属性缓存：category -> {command: attrib_dict}。add_recent/favorite_symbol_to_flowbox
         # 原每次插入符号都 ET.parse 整个分类 XML（数十到上百节点）。运行时不可变，

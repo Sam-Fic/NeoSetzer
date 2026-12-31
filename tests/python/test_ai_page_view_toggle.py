@@ -17,10 +17,11 @@
 
 '''AI 页视图档位（批注 / Agent 终端标签页）接线测试。
 
-契约：工具栏 .round ToggleGroup 是单一事实源，控制器 notify::active 回调
-驱动内容栈；弹出独立窗口时会话标签区从栈里整体摘下、档位弹回批注，
-收回时装回并落在终端档；弹出态程序化切到终端档 → 抬起独立窗口并弹回
-批注档；reveal_terminal 仅在未弹出时切档。
+契约：工具栏 .round InlineViewSwitcher 绑定 content_stack（Adw.ViewStack）
+自动切页，栈可见页是单一事实源；控制器监听 notify::visible-child-name。
+弹出独立窗口时会话标签区从栈里整体摘下、以空占位页保留 agent 档位并
+弹回批注；收回时移除占位页、装回终端并落在终端档；弹出态切到终端档 →
+抬起独立窗口并弹回批注档；reveal_terminal 仅在未弹出时切档。
 
 无显示环境时整体跳过（守卫原因见 test_agent_terminal_tabs.py docstring）。
 '''
@@ -141,10 +142,13 @@ class AiPageViewToggleTest(unittest.TestCase):
     def test_toggle_construction_and_initial_state(self):
         group = self.view.view_toggle
         self.assertTrue(group.has_css_class('round'))
-        self.assertEqual(
-            [group.get_toggle_by_name(n).get_name() for n in ('annotations', 'agent')],
-            ['annotations', 'agent'])
-        self.assertEqual(group.get_active_name(), 'annotations')
+        self.assertIs(group.get_stack(), self.view.content_stack)
+        child = self.view.content_stack.get_first_child()
+        names = []
+        while child is not None:
+            names.append(self.view.content_stack.get_page(child).get_name())
+            child = child.get_next_sibling()
+        self.assertEqual(names, ['annotations', 'agent'])
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
 
     def test_row_menu_matches_structure_width_and_cursor_corner(self):
@@ -245,33 +249,47 @@ class AiPageViewToggleTest(unittest.TestCase):
     def test_detach_agent_panel_removes_terminal_and_reverts(self):
         self.view.set_active_view('agent')
         self.view.detach_agent_panel()
-        self.assertIsNone(self.view.content_stack.get_child_by_name('agent'))
-        self.assertEqual(self.view.view_toggle.get_active_name(), 'annotations')
+        # terminal_panel 已摘出（reparent 前必须无父）；栈里以空占位页保留
+        # agent 档位，弹出态点击该档仍能重新抬起独立窗口。
+        self.assertFalse(self.view._agent_panel_attached)
+        self.assertIs(
+            self.view.content_stack.get_child_by_name('agent'),
+            self.view._agent_placeholder)
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
+
+    def test_agent_toggle_after_detach_uses_placeholder_to_present(self):
+        self.view.detach_agent_panel()
+        self.ai_page.terminal_tabs._popped_out = True
+        # 弹出态栈里是占位页，切到 agent 档仍应抬起独立窗口并弹回批注。
+        self.view.set_active_view('agent')
+        self.workspace.pop_out_agent_terminal.assert_called_once()
+        self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
+        self.assertIs(
+            self.view.content_stack.get_child_by_name('agent'),
+            self.view._agent_placeholder)
 
     def test_attach_agent_panel_restores_on_agent_view(self):
         self.view.detach_agent_panel()
         self.view.attach_agent_panel()
-        self.assertIsNotNone(self.view.content_stack.get_child_by_name('agent'))
-        self.assertEqual(self.view.view_toggle.get_active_name(), 'agent')
+        self.assertIs(
+            self.view.content_stack.get_child_by_name('agent'),
+            self.view.terminal_panel)
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'agent')
 
     def test_view_toggle_while_popped_out_presents_and_reverts(self):
         self.ai_page.terminal_tabs._popped_out = True
-        # set_active_view('agent') 经真实 notify::active 链进入 on_view_toggle。
+        # set_active_view('agent') 经真实 visible-child-name 通知进入 on_view_toggle。
         self.view.set_active_view('agent')
         self.workspace.pop_out_agent_terminal.assert_called_once()
-        self.assertEqual(self.view.view_toggle.get_active_name(), 'annotations')
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
 
     def test_reveal_terminal_switches_only_when_docked(self):
         self.ai_page.reveal_terminal()
-        self.assertEqual(self.view.view_toggle.get_active_name(), 'agent')
         self.assertEqual(self.view.content_stack.get_visible_child_name(), 'agent')
         self.view.set_active_view('annotations')
         self.ai_page.terminal_tabs._popped_out = True
         self.ai_page.reveal_terminal()
-        self.assertEqual(self.view.view_toggle.get_active_name(), 'annotations')
+        self.assertEqual(self.view.content_stack.get_visible_child_name(), 'annotations')
 
     # ---- 内嵌终端开关联动 ----
 
@@ -288,8 +306,6 @@ class AiPageViewToggleTest(unittest.TestCase):
         with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
             page = self._make_page(embedded=False)
         group = page.view.view_toggle
-        self.assertIsNone(group.get_toggle_by_name('agent'))
-        self.assertEqual(group.get_active_name(), 'annotations')
         self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
         self.assertFalse(page.view.has_agent_view())
         self.assertEqual(
@@ -300,9 +316,9 @@ class AiPageViewToggleTest(unittest.TestCase):
     def test_embedded_enabled_keeps_agent_toggle_and_panel(self):
         with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
             page = self._make_page(embedded=True)
-        self.assertIsNotNone(page.view.view_toggle.get_toggle_by_name('agent'))
-        self.assertIsNotNone(
-            page.view.content_stack.get_child_by_name('agent'))
+        self.assertIs(
+            page.view.content_stack.get_child_by_name('agent'),
+            page.view.terminal_panel)
         self.assertTrue(page.view.has_agent_view())
         self.assertTrue(page.view.view_toggle.get_visible())
 
@@ -315,20 +331,21 @@ class AiPageViewToggleTest(unittest.TestCase):
         page.workspace.settings.emit('ai_fix_embedded_terminal')
         # 已弹出的独立窗口收回，agent 档与面板从页内摘掉。
         page.workspace.pop_in_agent_terminal.assert_called_once()
-        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
         self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
-        self.assertEqual(page.view.view_toggle.get_active_name(), 'annotations')
+        self.assertEqual(
+            page.view.content_stack.get_visible_child_name(), 'annotations')
 
     def test_runtime_toggle_on_restores_agent_view(self):
         with mock.patch.object(agent_session, 'VTE_AVAILABLE', True):
             page = self._make_page(embedded=False)
-        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
+        self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
         page.workspace.settings.embedded = True
         page.workspace.settings.emit('ai_fix_embedded_terminal')
-        self.assertIsNotNone(page.view.view_toggle.get_toggle_by_name('agent'))
-        self.assertIsNotNone(
-            page.view.content_stack.get_child_by_name('agent'))
-        self.assertEqual(page.view.view_toggle.get_active_name(), 'annotations')
+        self.assertIs(
+            page.view.content_stack.get_child_by_name('agent'),
+            page.view.terminal_panel)
+        self.assertEqual(
+            page.view.content_stack.get_visible_child_name(), 'annotations')
         self.assertTrue(page.view.view_toggle.get_visible())
 
     def test_reveal_terminal_ignored_when_embedded_disabled(self):
@@ -336,14 +353,11 @@ class AiPageViewToggleTest(unittest.TestCase):
             page = self._make_page(embedded=False)
         page.reveal_terminal()
         self.assertEqual(
-            page.view.view_toggle.get_active_name(), 'annotations')
-        self.assertEqual(
             page.view.content_stack.get_visible_child_name(), 'annotations')
 
     def test_vte_unavailable_treats_embedded_as_disabled(self):
         with mock.patch.object(agent_session, 'VTE_AVAILABLE', False):
             page = self._make_page(embedded=True)
-        self.assertIsNone(page.view.view_toggle.get_toggle_by_name('agent'))
         self.assertIsNone(page.view.content_stack.get_child_by_name('agent'))
 
     def test_starts_without_tab_when_no_session(self):

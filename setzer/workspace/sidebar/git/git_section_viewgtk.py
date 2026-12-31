@@ -49,6 +49,14 @@ COMMIT_ACCELS = tuple(
     accelerator for accelerator, title, _subtitle in FIXED_SHORTCUTS
     if title == 'Commit')
 
+# Git 页内部档位：(档位名, 图标, 无障碍名/tooltip)。页面注册进 repo_view_stack
+# （Adw.ViewStack），切换器在 GitPageView 工具栏并绑定该栈自动同步。
+# 图标为应用自带（用户提供）：boolean = 改动勾选、commit = 提交历史。
+GIT_VIEW_OPTIONS = (
+    ('changes', 'boolean-symbolic', 'Changes'),
+    ('commits', 'commit-symbolic', 'Commits'),
+)
+
 
 def format_commit_date(timestamp):
     '''把 git 的 unix 时间戳格式化为本地时间；缺失时返回空串。'''
@@ -125,16 +133,17 @@ class GitSectionView(Gtk.Box):
     # —— 构造 ——————————————————————————————————————————————
 
     def _build_repo_box(self):
-        # Changes / Commits 两档内容（档位切换由 GitPageView 工具栏驱动）。
-        self.repo_view_stack = Gtk.Stack()
+        # Changes / Commits 两档内容（切换器在 GitPageView 工具栏，绑定此栈）。
+        self.repo_view_stack = Adw.ViewStack()
         self.repo_view_stack.set_vexpand(True)
-        self.repo_view_stack.set_interpolate_size(False)
         self.repo_box.append(self.repo_view_stack)
 
         self._build_changes_view()
         self._build_commits_view()
-        self.repo_view_stack.add_named(self.changes_box, 'changes')
-        self.repo_view_stack.add_named(self.commits_box, 'commits')
+        views = {'changes': self.changes_box, 'commits': self.commits_box}
+        for name, icon_name, label in GIT_VIEW_OPTIONS:
+            self.repo_view_stack.add_titled_with_icon(
+                views[name], name, _(label), icon_name)
 
     def _build_changes_view(self):
         self.changes_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
@@ -463,7 +472,8 @@ class GitSectionView(Gtk.Box):
         self.content_stack.set_visible_child_name('unavailable')
 
     def set_repo_view(self, name):
-        '''Changes / Commits 档位切换（GitPageView 工具栏驱动）。'''
+        '''Changes / Commits 档位切换（切换器绑定 repo_view_stack 自动同步；
+        保留此薄包装供现有调用与测试使用）。'''
         if name in ('changes', 'commits'):
             self.repo_view_stack.set_visible_child_name(name)
 

@@ -77,6 +77,20 @@ class FakeRevealer(FakeWidget):
         return False
 
 
+class FakeViewStack:
+    '''Adw.ViewStack 替身：只有 crossfade 开关与时长，没有 transition-type。'''
+
+    def __init__(self):
+        self.enable_transitions = None
+        self.transition_duration = None
+
+    def set_enable_transitions(self, value):
+        self.enable_transitions = value
+
+    def set_transition_duration(self, value):
+        self.transition_duration = value
+
+
 class FakeGtkSettings:
     def __init__(self, enable_animations=True):
         self.props = {'gtk-enable-animations': enable_animations}
@@ -255,6 +269,28 @@ class TestReducedRevealerLayout(AnimationPrefsTestCase):
             revealer = FakeRevealer()
             ap.set_transition(revealer, 5, 200)
             self.assertEqual(revealer.transition_type, 5)
+
+
+class TestViewStackTransitions(AnimationPrefsTestCase):
+    '''Adw.ViewStack 只有 enable-transitions 与时长，没有 transition-type。'''
+
+    def test_enables_crossfade_when_not_reduced(self):
+        self.install(False)
+        stack = FakeViewStack()
+        ap.set_transition(stack, 5, 200)
+        self.assertTrue(stack.enable_transitions)
+        self.assertEqual(stack.transition_duration, 200)
+
+    def test_reduced_disables_transitions_and_zeroes_duration(self):
+        settings = self.install(False)
+        stack = FakeViewStack()
+        ap.set_transition(stack, 5, 200)
+        settings.toggle_reduce(True)
+        self.assertFalse(stack.enable_transitions)
+        self.assertEqual(stack.transition_duration, 0)
+        settings.toggle_reduce(False)
+        self.assertTrue(stack.enable_transitions)
+        self.assertEqual(stack.transition_duration, 200)
 
 
 class TestLazyBootstrap(AnimationPrefsTestCase):

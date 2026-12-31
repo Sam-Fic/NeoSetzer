@@ -6,9 +6,10 @@
 """左侧栏第 5 个一级面板 Collaboration：聚合历史标签、评论与聊天。
 
 结构与其他侧栏页一致：
-- ``self.view``：Gtk.Box（第一行 .sidebar-toolbar 右侧是互相同步的五档面板切换器
-  ``self.switch_group``；第二行是 Collaboration 内部 4 档子页切换器）；
-- 内部 ``Gtk.Stack`` 管理 4 个子面板，只有可见页与可见子页激活轮询。
+- ``self.view``：Gtk.Box（第一行 .sidebar-toolbar 右侧是绑定到 Sidebar.stack
+  的五档面板切换器 ``self.switch_group``；第二行是 Collaboration 内部 4 档
+  子页切换器）；
+- 内部 ``Adw.ViewStack`` 管理 4 个子面板，只有可见页与可见子页激活轮询。
 - AI 批注不在本面板重复提供：侧栏「AI Agent」页已覆盖批注列表与发送。
 - Start Sharing 所在的 Live Collaboration 表单保留在原来的独立居中弹窗中，
   本页左上角分享图标与空态引导按钮都会打开该独立弹窗。
@@ -20,7 +21,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, Gtk
 
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.helpers import a11y
+from setzer.helpers.view_switcher import set_page_tooltip
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 from setzer.workspace.sidebar.collab_page.history_panel import CollabHistoryView
 from setzer.workspace.sidebar.collab_page.comments_panel import CollabCommentsView
@@ -61,25 +62,11 @@ class CollabPage(Gtk.Box):
         self.subview_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.subview_toolbar.add_css_class('sidebar-toolbar')
         self.subview_toolbar.add_css_class('subview-row')
-        self.subview_switch_group = Adw.ToggleGroup()
-        self.subview_switch_group.set_hexpand(True)
-        self.subview_switch_group.set_homogeneous(True)
-        self.subview_switch_group.set_valign(Gtk.Align.CENTER)
-        for name, icon_name, label in SUBVIEW_OPTIONS:
-            self.subview_switch_group.add(Adw.Toggle(
-                name=name, icon_name=icon_name, tooltip=self._subview_tooltip(name, label)))
-        a11y.label_toggle_group(self.subview_switch_group)
-        self.subview_toolbar.append(self.subview_switch_group)
-        self.subview_toolbar_handle = Gtk.WindowHandle()
-        self.subview_toolbar_handle.set_child(self.subview_toolbar)
-        self.append(self.subview_toolbar_handle)
-        self.subview_switch_group.connect('notify::active', self._on_subview_changed)
 
-        self.stack = Gtk.Stack()
+        self.stack = Adw.ViewStack()
         # 关闭横向均一宽度：隐藏子页不应把可见子页/整个左栏的最小宽度撑大。
         self.stack.set_hhomogeneous(False)
         self.stack.set_vexpand(True)
-        self.append(self.stack)
 
         self.history_view = CollabHistoryView(workspace)
         # 左上角分享按钮放在 History 内容行的 label_bar 左侧（不挤占顶层工具栏宽度），
@@ -94,10 +81,28 @@ class CollabPage(Gtk.Box):
             'comments': self.comments_view,
             'chat': self.chat_view,
         }
-        for name, _icon, _label in SUBVIEW_OPTIONS:
-            self.stack.add_named(self.views[name], name)
-        self.subview_switch_group.set_active_name('history')
-        self.stack.set_visible_child_name('history')
+        # 页面顺序与 SUBVIEW_OPTIONS 一致，切换器档位顺序随之对齐；首页
+        # history 即默认可见页。
+        for name, icon_name, label in SUBVIEW_OPTIONS:
+            self.stack.add_titled_with_icon(
+                self.views[name], name, self._subview_tooltip(name, label), icon_name)
+
+        self.subview_switch_group = Adw.InlineViewSwitcher()
+        self.subview_switch_group.set_display_mode(Adw.InlineViewSwitcherDisplayMode.ICONS)
+        self.subview_switch_group.set_hexpand(True)
+        self.subview_switch_group.set_homogeneous(True)
+        self.subview_switch_group.set_valign(Gtk.Align.CENTER)
+        self.subview_switch_group.set_stack(self.stack)
+        for name, _icon, label in SUBVIEW_OPTIONS:
+            set_page_tooltip(
+                self.subview_switch_group, self.stack, name,
+                self._subview_tooltip(name, label))
+        self.subview_toolbar.append(self.subview_switch_group)
+        self.subview_toolbar_handle = Gtk.WindowHandle()
+        self.subview_toolbar_handle.set_child(self.subview_toolbar)
+        self.append(self.subview_toolbar_handle)
+        self.append(self.stack)
+        self.stack.connect('notify::visible-child', self._on_subview_changed)
 
         # 订阅当前协作会话：跨会话自动重连并分发到子面板。
         workspace.connect('new_active_document', lambda *_a: self._sync_session_from_workspace())
@@ -133,18 +138,19 @@ class CollabPage(Gtk.Box):
         if tab in ('git', 'remote'):
             tab = 'git'
         name = mapping.get(tab or '', 'history' if not tab else tab)
+        if name not in self.views:
+            name = 'history'
+        # 程序化切页：副作用在下面显式做（git 档走 refresh_git 而非通用
+        # refresh），故用守卫拦住 notify 处理器，避免重复执行。
+        self._syncing_subview = True
+        try:
+            self.stack.set_visible_child_name(name)
+        finally:
+            self._syncing_subview = False
         if name == 'git':
-            self.stack.set_visible_child_name('git')
-            if self.subview_switch_group.get_active_name() != 'git':
-                self.subview_switch_group.set_active_name('git')
             self._sync_active_states()
             self.history_view.refresh_git()
             return
-        if name not in self.views:
-            name = 'history'
-        if self.subview_switch_group.get_active_name() != name:
-            self.subview_switch_group.set_active_name(name)
-        self.stack.set_visible_child_name(name)
         self._sync_active_states()
         if hasattr(self.views[name], 'refresh'):
             self.views[name].refresh()
@@ -207,10 +213,12 @@ class CollabPage(Gtk.Box):
     def _on_settings_changed(self, settings, parameter):
         self._sync_active_states()
 
-    def _on_subview_changed(self, group, pspec=None):
-        name = group.get_active_name()
-        if not self._syncing_subview and name in self.views:
-            self.stack.set_visible_child_name(name)
+    def _on_subview_changed(self, stack, pspec=None):
+        '''用户点击子视图切换器：ViewStack 已切页，这里同步激活态与刷新。'''
+        if self._syncing_subview:
+            return
+        name = stack.get_visible_child_name()
+        if name in self.views:
             self.history_view.set_active_page('git' if name == 'git' else 'history')
             self._sync_active_states()
             view = self.views[name]
@@ -264,9 +272,6 @@ class CollabPage(Gtk.Box):
         if unread_chat:
             states.append(_('{count} unread chat messages').format(count=unread_chat))
         for name, _icon, label in SUBVIEW_OPTIONS:
-            toggle = self.subview_switch_group.get_toggle_by_name(name)
-            if toggle is None:
-                continue
             base = self._subview_tooltip(name, label)
             if name == 'comments' and open_comments:
                 base = '{} ({})'.format(base, open_comments)
@@ -274,18 +279,16 @@ class CollabPage(Gtk.Box):
                 base = '{} ({} unread)'.format(base, unread_chat)
                 if mention_chat:
                     base += ' · @'
-            toggle.set_tooltip(base)
+            set_page_tooltip(self.subview_switch_group, self.stack, name, base)
         switch_tip = _('Collaboration')
         if states:
             switch_tip = switch_tip + '\n' + '\n'.join(states)
-        # 同步镜像切换器里 Collaboration 档的 tooltip
+        # 同步镜像切换器里 Collaboration 档的 tooltip（经 Sidebar 记下最新
+        # 文本，面板显隐重建按钮后会补回）。
         sidebar_ctrl = getattr(self.workspace, 'sidebar', None)
         sidebar_view = getattr(sidebar_ctrl, 'view', None)
-        groups = list(sidebar_view.switch_groups.values()) if sidebar_view is not None else []
-        for group in groups:
-            toggle = group.get_toggle_by_name('collaboration')
-            if toggle is not None:
-                toggle.set_tooltip(switch_tip)
+        if sidebar_view is not None and hasattr(sidebar_view, 'set_switch_tooltip'):
+            sidebar_view.set_switch_tooltip('collaboration', switch_tip)
 
     def focus_comment(self, thread_id, project_id=None):
         self.show_tab('comments')

@@ -21,12 +21,12 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, Gtk
 
-from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
+from setzer.helpers.view_switcher import set_page_tooltip
 
 
 # 侧栏各页的互斥切换档位：(面板名, 图标, 无障碍名/提示)。
-# 面板名同时用作 Gtk.Stack 的子页名与 ToggleGroup 的档位名。
+# 面板名同时用作 Adw.ViewStack 的页面名与 Adw.ViewStackPage 的 name。
 #
 # 前四档提示文字经 _(label) 运行时查表翻译：msgid 与「偏好设置 → 快捷键」页里的
 # 同名条目共用（page_shortcuts.py 中有字面量 _() 调用，xgettext 据此提取）。
@@ -46,25 +46,21 @@ def _panel_switch_tooltip(name, label):
 
 
 def build_panel_switch_group():
-    '''构建侧栏面板切换器（libadwaita「Group with Icons」分段控件）。
+    '''构建侧栏面板切换器（Adw.InlineViewSwitcher 图标档）。
 
     图标档位 + 当前档高亮，取代原先「单个按钮、图标显示目标面板」的写法：
     两个面板同时可见、单击直达，也省掉了切换时改写按钮图标的逻辑。
-    两页工具栏各放一个实例，它们由 Sidebar.set_visible_child_name() 统一同步。
+    两页工具栏各放一个实例，由 register_switch_group() 绑定到
+    Sidebar.stack（Adw.ViewStack）自动双向同步；未绑定前没有档位。
     '''
-    group = Adw.ToggleGroup()
+    switcher = Adw.InlineViewSwitcher()
+    switcher.set_display_mode(Adw.InlineViewSwitcherDisplayMode.ICONS)
     # 不加 .flat：保留分段控件自带的底槽（.flat 会移除该背景，把它变成一排
     # 独立按钮）。底槽让两档的归属关系一眼可辨，与旁边 .flat 的导航/查找按钮
     # 也形成层次区分。
-    group.set_valign(Gtk.Align.CENTER)
-    group.set_homogeneous(True)
-    for name, icon_name, label in PANEL_SWITCH_OPTIONS:
-        group.add(Adw.Toggle(name=name, icon_name=icon_name,
-                             tooltip=_panel_switch_tooltip(name, label)))
-    # Adw.Toggle 是 model（没有 update_property），无障碍名要落到
-    # ToggleGroup 内部生成的按钮子件上。
-    a11y.label_toggle_group(group)
-    return group
+    switcher.set_valign(Gtk.Align.CENTER)
+    switcher.set_homogeneous(True)
+    return switcher
 
 
 class Sidebar(Gtk.Box):
@@ -73,7 +69,7 @@ class Sidebar(Gtk.Box):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
 
-        self.stack = Gtk.Stack()
+        self.stack = Adw.ViewStack()
         # 关闭横向齐宽：隐藏一级页内容的最小宽度不再把当前可见页的左栏撑大。
         self.stack.set_hhomogeneous(False)
         self.stack.set_vexpand(True)
@@ -81,10 +77,20 @@ class Sidebar(Gtk.Box):
             self.stack, Gtk.StackTransitionType.CROSSFADE, 200)
         self.append(self.stack)
 
-        # 面板名 -> 该页工具栏上的切换器。两个切换器互为镜像，权威状态是
-        # Gtk.Stack 的可见子页（而非某个本地布尔），避免快捷键 / 会话恢复等
-        # 旁路切换后出现图标与实际显示不一致。
+        # 面板名 -> 该页工具栏上的切换器。多个切换器绑定到同一个
+        # Adw.ViewStack，高亮与切换由 libadwaita 自动同步；权威状态是
+        # ViewStack 的可见页（而非某个本地布尔）。
         self.switch_groups = dict()
+        # 面板名 -> Adw.ViewStackPage，供动态显隐与 tooltip 定位。
+        self._pages = dict()
+        # 面板名 -> 当前 tooltip 文本。页面增删/显隐会重建切换器内部按钮并
+        # 清掉已设 tooltip，这里记住最新文本供重建后补回（含动态计数）。
+        self._switch_tooltip_texts = {
+            name: _panel_switch_tooltip(name, label)
+            for name, _icon_name, label in PANEL_SWITCH_OPTIONS
+        }
+        # 仅用于区分「程序化写可见页」与「用户点击切换器」：前者不该再
+        # 触发 sidebar.py 的 workspace.activate_sidebar_page()。
         self._syncing_switch = False
 
         # 各页顶部工具栏（含第二行子视图/分类行），供 measure_minimum_width()
@@ -92,100 +98,77 @@ class Sidebar(Gtk.Box):
         self.toolbars = list()
         self._page_toolbars = dict()
         self._adaptive_width_idle = None
+        self.stack.connect('notify::visible-child',
+                           self._on_visible_child_changed)
+
+    def _on_visible_child_changed(self, stack, pspec):
+        self._schedule_adaptive_widths()
+
+    def _apply_switch_tooltips(self, switcher):
+        '''给已注册页面的档位补当前 tooltip（含无障碍名）。'''
+        for name in self._pages:
+            text = self._switch_tooltip_texts.get(name)
+            if text is not None:
+                set_page_tooltip(switcher, self.stack, name, text)
+
+    def set_switch_tooltip(self, name, text):
+        '''更新某面板档位的 tooltip（如 Collaboration 计数）并记住最新文本。'''
+        self._switch_tooltip_texts[name] = text
+        for switcher in self.switch_groups.values():
+            set_page_tooltip(switcher, self.stack, name, text)
 
     def register_switch_group(self, name, group):
         '''登记某页工具栏上的面板切换器（见 build_panel_switch_group）。
 
-        登记时立即对齐一次当前可见页，这样即使注册晚于首次
+        绑定到共享 ViewStack 后自动对齐当前可见页，即使注册晚于首次
         set_visible_child_name()（例如会话恢复先拨了页），高亮也不会停在
         默认档位上。'''
         self.switch_groups[name] = group
-        self._set_group_active(group, self.stack.get_visible_child_name())
+        group.set_stack(self.stack)
+        self._apply_switch_tooltips(group)
 
     def set_visible_child_name(self, name):
-        self.stack.set_visible_child_name(name)
-        self._sync_switch_groups(name)
-        self._schedule_adaptive_widths()
-
-    def _set_group_active(self, group, name):
-        '''把单个切换器拨到 name；name 不是本组档位时保持原状。
-
-        Adw.ToggleGroup.set_active_name() 对未知名字会打 CRITICAL 并拒绝赋值，
-        故先确认档位存在（侧栏将来若加第三个页面，未同步登记的组不会刷警告）。'''
-        if name is not None and group.get_toggle_by_name(name) is not None:
-            group.set_active_name(name)
-
-    def _sync_switch_groups(self, name):
-        '''把各页工具栏上的切换器拨到当前可见面板。
-
-        重入保护：set_active_name() 会发射 notify::active，控制器据此回调
-        set_visible_child_name()；不拦就会来回递归。'''
+        '''程序化切页（workspace 状态驱动）。未注册的页面名直接忽略。'''
+        if self.stack.get_child_by_name(name) is None:
+            return
         self._syncing_switch = True
         try:
-            for group in self.switch_groups.values():
-                self._set_group_active(group, name)
+            self.stack.set_visible_child_name(name)
         finally:
             self._syncing_switch = False
+        self._schedule_adaptive_widths()
 
     def set_switch_option_visible(self, name, visible):
         '''显示/隐藏各页工具栏切换器里的某个面板档位。
 
-        Adw.Toggle 不是 Widget，没有 set_visible（libadwaita 的档位是纯
-        GObject），所以「隐藏」只能是把它从 ToggleGroup 里 remove 掉。
-        ToggleGroup 也没有 insert：add 只会追加到末尾，而档位顺序必须与
-        PANEL_SWITCH_OPTIONS 一致（AI 固定在最右），因此重新补档不能像
-        早期「AI 恰为最后一档」时那样直接 add，而是整组重建——记下当前
-        激活档位，remove 全部，再按 spec 顺序 re-add 可见档位，最后由
-        _sync_switch_groups 按可见页对齐高亮。AI Agent 与 Collaboration 档位
-        分别随各自总开关隐藏。'''
-        if next((opt for opt in PANEL_SWITCH_OPTIONS if opt[0] == name), None) is None:
+        Adw.ViewStack 页面 visible=False 会自动隐藏切换器对应档位，不需要
+        像 ToggleGroup 那样整组 remove 再 re-add。隐藏当前可见页时显式回落
+        到 Document Structure，与 sidebar.py 的可用性回落保持一致。'''
+        page = self._pages.get(name)
+        if page is None:
             return
         self._syncing_switch = True
         try:
-            for group in self.switch_groups.values():
-                toggle = group.get_toggle_by_name(name)
-                if visible and toggle is not None:
-                    continue
-                if not visible and toggle is None:
-                    continue
-                # 目标档位集合：组里现有的档位，按 desired 状态增删目标档。
-                desired_names = [
-                    opt[0] for opt in PANEL_SWITCH_OPTIONS
-                    if (opt[0] == name and visible)
-                    or (opt[0] != name and group.get_toggle_by_name(opt[0]) is not None)
-                ]
-                # 重建前记下激活档位：移除正在激活的档位会让组失去高亮，
-                # 而重建后的 set_active_name 由循环外的 _sync_switch_groups 做。
-                active_name = group.get_active_name()
-                for opt in PANEL_SWITCH_OPTIONS:
-                    existing = group.get_toggle_by_name(opt[0])
-                    if existing is not None:
-                        group.remove(existing)
-                for toggle_name in desired_names:
-                    # 不用 `_, icon_name, label = ...`：解包会把 `_` 写成模块
-                    # 全局（str），遮蔽 builtins._ 翻译函数，下一行 _(label)
-                    # 就会变成调用 str。丢弃项须用具名变量接。
-                    spec_name, icon_name, label = next(
-                        opt for opt in PANEL_SWITCH_OPTIONS if opt[0] == toggle_name)
-                    group.add(Adw.Toggle(
-                        name=toggle_name, icon_name=icon_name,
-                        tooltip=_panel_switch_tooltip(toggle_name, label)))
-                # 整组重建后新按钮是新建的，无障碍名要重新补。
-                a11y.label_toggle_group(group)
-                # 激活档位仍在组里（未被本次操作移除）时才恢复，否则留给
-                # _sync_switch_groups 按可见页对齐。
-                if (active_name is not None
-                        and active_name != name
-                        and group.get_toggle_by_name(active_name) is not None):
-                    group.set_active_name(active_name)
+            was_active = self.stack.get_visible_child_name() == name
+            page.set_visible(bool(visible))
+            if (not visible and was_active
+                    and self.stack.get_child_by_name('document_structure') is not None):
+                self.stack.set_visible_child_name('document_structure')
         finally:
             self._syncing_switch = False
-        # 增删档位后按可见页重新对齐一次（目标档位被移除且原本激活时，
-        # 这里会把高亮拨回当前可见页）。
-        self._sync_switch_groups(self.stack.get_visible_child_name())
+        # 页面显隐会重建切换器内部按钮并清掉 tooltip，补回最新文本。
+        for switcher in self.switch_groups.values():
+            self._apply_switch_tooltips(switcher)
 
     def add_named(self, child, name):
-        self.stack.add_named(child, name)
+        spec = next((opt for opt in PANEL_SWITCH_OPTIONS if opt[0] == name), None)
+        if spec is not None:
+            _spec_name, icon_name, label = spec
+            self.stack.add_titled_with_icon(
+                child, name, _panel_switch_tooltip(name, label), icon_name)
+        else:
+            self.stack.add_named(child, name)
+        self._pages[name] = self.stack.get_page(child)
         # 各页把工具栏放在不同属性上，这里按约定名登记实际存在的那些。
         page_toolbars = []
         for attribute_name in ('toolbar', 'subview_toolbar', 'category_toolbar'):
@@ -235,5 +218,3 @@ class Sidebar(Gtk.Box):
 
     def get_visible_child(self):
         return self.stack.get_visible_child()
-
-

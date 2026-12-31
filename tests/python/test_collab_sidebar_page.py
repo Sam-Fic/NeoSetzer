@@ -211,7 +211,8 @@ class TestCollabSidebarPage(unittest.TestCase):
             for name in ('history', 'git', 'comments', 'chat'):
                 page.show_tab(name)
                 self.assertEqual(page.current_tab(), name)
-                self.assertEqual(page.subview_switch_group.get_active_name(), name)
+                self.assertEqual(page.stack.get_visible_child_name(), name)
+                self.assertIs(page.subview_switch_group.get_stack(), page.stack)
             self.assertNotIn('overview', page.views)
             # AI 批注由侧栏 AI Agent 页统一承载，Collaboration 不再重复设子页
             self.assertNotIn('ai', page.views)
@@ -275,10 +276,33 @@ class TestCollabSidebarPage(unittest.TestCase):
             view.add_named(label, name)
             view.register_switch_group(name, group)
             groups.append(group)
-        self.assertEqual(sum(1 for _ in view.stack), 4)
-        view.set_visible_child_name('collaboration')
+        child = view.stack.get_first_child()
+        page_count = 0
+        while child is not None:
+            page_count += 1
+            child = child.get_next_sibling()
+        self.assertEqual(page_count, 4)
         for group in groups:
-            self.assertEqual(group.get_active_name(), 'collaboration')
+            self.assertIs(group.get_stack(), view.stack)
+        view.set_visible_child_name('collaboration')
+        self.assertEqual(view.stack.get_visible_child_name(), 'collaboration')
+        # 动态显隐走 ViewStackPage.set_visible：页面与切换器档位同时隐藏
+        from setzer.helpers.view_switcher import get_page_button
+        view.set_switch_tooltip('collaboration', 'Collab tip')
+        view.set_switch_option_visible('ai_agent', False)
+        self.assertFalse(view.stack.get_page(view.stack.get_child_by_name('ai_agent')).get_visible())
+        # 页面显隐会重建切换器内部按钮并清掉 tooltip，Sidebar 需按最新文本补回
+        for group in groups:
+            self.assertIsNone(get_page_button(group, view.stack, 'ai_agent'))
+            button = get_page_button(group, view.stack, 'collaboration')
+            self.assertIsNotNone(button)
+            self.assertEqual(button.get_tooltip_text(), 'Collab tip')
+        view.set_switch_option_visible('ai_agent', True)
+        self.assertTrue(view.stack.get_page(view.stack.get_child_by_name('ai_agent')).get_visible())
+        # 隐藏当前可见页时回落到 document_structure
+        view.set_visible_child_name('collaboration')
+        view.set_switch_option_visible('collaboration', False)
+        self.assertEqual(view.stack.get_visible_child_name(), 'document_structure')
 
     def test_history_diff_and_session_comment_api_payloads(self):
         from setzer.collab.session import CollabSession
@@ -624,7 +648,7 @@ class TestCollabSidebarUiGuidelines(unittest.TestCase):
     def test_minimum_width_not_inflated_by_hidden_subpages_or_detail(self):
         win, view, page = self._build_page_and_sidebar()
         try:
-            # 侧栏左栏工具栏测量基线：五档面板切换器工具栏为 ~214px，
+            # 侧栏左栏工具栏测量基线（面板切换器 + 子视图切换器工具栏），
             # 任何子页（含隐藏的 History 详情、Git 视图）都不能把它推高。
             self.assertLessEqual(view.measure_minimum_width(), 225)
             baseline = view.measure_minimum_width()

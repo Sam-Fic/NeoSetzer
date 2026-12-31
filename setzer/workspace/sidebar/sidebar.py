@@ -50,16 +50,12 @@ class Sidebar(object):
         self.view.add_named(self.collab_page, 'collaboration')
 
         # 各页工具栏各有一个面板切换器（图标档 + 当前档高亮），登记到 view
-        # 由它统一同步；点击后把选中面板写回 workspace（供隐藏侧栏后恢复）。
+        # 绑定共享 ViewStack 自动同步；点击后把选中面板写回 workspace（供
+        # 隐藏侧栏后恢复）。
         self.view.register_switch_group('document_structure', self.document_structure_page.switch_group)
         self.view.register_switch_group('git', self.git_page.switch_group)
         self.view.register_switch_group('ai_agent', self.ai_page.view.switch_group)
         self.view.register_switch_group('collaboration', self.collab_page.switch_group)
-        for group in (self.document_structure_page.switch_group,
-                      self.git_page.switch_group,
-                      self.ai_page.view.switch_group,
-                      self.collab_page.switch_group):
-            group.connect('notify::active', self.on_panel_switch_changed)
 
         # 一次性连接：原先这三行写在 on_switch_button_clicked() 里，每次点击都会
         # 再挂一份，导致文档变更回调与 stats 定时器随点击次数重复触发。
@@ -68,6 +64,9 @@ class Sidebar(object):
         # Document Stats 定时器随可见性启停：切到 Symbols 页时暂停 stats 的
         # 1s/2s 定时器（stat + texcount spawn），回到 Structure 页时恢复。
         self.view.stack.connect('notify::visible-child', self.on_visible_child_changed)
+        # 用户点击任一面板切换器会直接改 ViewStack 的可见页，这里据此同步
+        # workspace 状态（程序化切页由 _syncing_switch 守卫跳过）。
+        self.view.stack.connect('notify::visible-child', self.on_panel_switch_changed)
 
         # AI Agent 总开关：关闭时把 AI 面板档位从切换器上摘掉。
         self.workspace.settings.connect('settings_changed', self.on_settings_changed)
@@ -119,18 +118,17 @@ class Sidebar(object):
         if not enabled and self.workspace.show_git:
             self.workspace.set_show_symbols_or_document_structure(False, True)
 
-    def on_panel_switch_changed(self, group, pspec=None):
-        '''某页工具栏上的切换器被点击：切到对应面板。'''
+    def on_panel_switch_changed(self, stack, pspec=None):
+        '''某页工具栏上的切换器被点击：ViewStack 已切页，这里同步 workspace。'''
         if self.view._syncing_switch:
             return
-        name = group.get_active_name()
+        name = stack.get_visible_child_name()
         if name is None:
             return
-        self.view.set_visible_child_name(name)
         # 同步当前面板到 workspace（拨动对应页的可见性布尔 + 记忆面板，
         # 使隐藏侧栏后能恢复上一次所处的面板）。
         self.workspace.activate_sidebar_page(name)
-        self.view.stack.queue_draw()
+        stack.queue_draw()
 
     def on_visible_child_changed(self, stack, pspec):
         active = (stack.get_visible_child() is self.document_structure_page)
@@ -153,14 +151,16 @@ class Sidebar(object):
     def create_document_structure_page(self):
         self.document_structure_page = document_structure_page.DocumentStructurePage()
 
-        self.files_section = files_section.FilesSection(self.data_provider)
-        self.document_structure_page.add_section('files', _('Files'), self.files_section.view)
-
+        # 注册顺序与 DocumentStructurePage.SUBVIEW_OPTIONS 一致：切换器档位
+        # 顺序跟随 ViewStack 页面顺序，首页 structure 即默认可见页。
         self.structure_section = structure_section.StructureSection(self.data_provider)
         self.document_structure_page.add_section('structure', _('Document Structure'), self.structure_section.view)
 
         self.bookmarks_section = bookmarks_section.BookmarksSection(self.workspace)
         self.document_structure_page.add_section('bookmarks', _('Bookmarks'), self.bookmarks_section.view)
+
+        self.files_section = files_section.FilesSection(self.data_provider)
+        self.document_structure_page.add_section('files', _('Files'), self.files_section.view)
 
         self.labels_section = labels_section.LabelsSection(self.data_provider)
         self.document_structure_page.add_section('labels', _('Labels'), self.labels_section.view)

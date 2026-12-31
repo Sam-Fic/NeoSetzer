@@ -23,14 +23,15 @@ from gi.repository import Gtk, GLib, Adw
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.widgets.search_entry.search_entry import SearchEntry
-from setzer.helpers import a11y
 from setzer.helpers import animation_prefs
+from setzer.helpers.view_switcher import set_page_tooltip
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 
 # 子视图档位：切换式重构后，原「纵向堆叠的 PreferencesPage 长页」拆为五页
 # （Adw.Sidebar 内建滚动视口塞不进整页滚动流，见 adw-sidebar.c:2183）。
-# 档位顺序即默认页序，图标全部取自本库/Adwaita 已有素材。
+# 档位顺序即页面注册顺序（sidebar.py 按此顺序 add_section）与默认页序，
+# 图标全部取自本库/Adwaita 已有素材。
 SUBVIEW_OPTIONS = (
     ('structure', 'catlog-symbolic', 'Document Structure'),
     ('bookmarks', 'bookmark-symbolic', 'Bookmarks'),
@@ -41,20 +42,19 @@ SUBVIEW_OPTIONS = (
 )
 
 
-def build_subview_switch_group():
-    '''构建子视图切换器（Adw.ToggleGroup 图标档）。
+def build_subview_switch_group(stack):
+    '''构建子视图切换器（Adw.InlineViewSwitcher 图标档）。
 
-    与顶层面板切换器（build_panel_switch_group）同款写法：图标档位 +
-    当前档高亮，不加 .flat 保留分段底槽。
+    绑定 view_stack（Adw.ViewStack）自动同步高亮与切页；图标档位 +
+    当前档高亮，不加 .flat 保留分段底槽。各页 tooltip 在 add_section()
+    注册页面后经 helper 补到内部按钮上。
     '''
-    group = Adw.ToggleGroup()
-    group.set_valign(Gtk.Align.CENTER)
-    group.set_homogeneous(True)
-    for name, icon_name, label in SUBVIEW_OPTIONS:
-        group.add(Adw.Toggle(name=name, icon_name=icon_name, tooltip=_(label)))
-    # Adw.Toggle 是 model，无障碍名落在 ToggleGroup 内部的按钮子件上。
-    a11y.label_toggle_group(group)
-    return group
+    switcher = Adw.InlineViewSwitcher()
+    switcher.set_display_mode(Adw.InlineViewSwitcherDisplayMode.ICONS)
+    switcher.set_valign(Gtk.Align.CENTER)
+    switcher.set_homogeneous(True)
+    switcher.set_stack(stack)
+    return switcher
 
 
 class DocumentStructurePage(Gtk.Box):
@@ -67,18 +67,17 @@ class DocumentStructurePage(Gtk.Box):
         # 非 latex 文档时的整页隐藏。
         self.sections = dict()
         self.section_widgets = dict()
+        self._subview_tooltip_texts = dict()
         self._filter_idle_id = None
-        # 子视图切换防递归：ToggleGroup notify::active → set_visible_child_name，
-        # stack notify::visible-child → set_active_name，双向同步需打标。
-        self._syncing_subview = False
 
-        self.add_buttons()
-
-        # 五页子视图 stack（content 态的实体）。
-        self.view_stack = Gtk.Stack()
+        # 子视图页面栈（content 态的实体）：先建栈，切换器在 add_buttons()
+        # 里绑定它；高亮与切页由 libadwaita 自动同步。
+        self.view_stack = Adw.ViewStack()
         self.view_stack.set_vexpand(True)
         animation_prefs.set_transition(
             self.view_stack, Gtk.StackTransitionType.CROSSFADE, 150)
+
+        self.add_buttons()
 
         self.no_document_status = Adw.StatusPage()
         self.no_document_status.add_css_class('compact')
@@ -101,19 +100,6 @@ class DocumentStructurePage(Gtk.Box):
         self.search_button.connect('toggled', self.on_search_button_toggled)
         self.search_entry.connect('stop-search', self.on_search_stopped)
         self.search_entry.connect('changed', self.on_search_changed)
-
-        # 子视图切换器与 view_stack 双向同步（同 Sidebar 面板切换器的镜像
-        # 模式；权威状态是 stack 的可见子页）。初始对齐延迟到首个 add_section：
-        # __init__ 时 sidebar.py 尚未调用 add_section，view_stack 还是空的
-        # （set_visible_child_name 会打 CRITICAL）；而 Gtk.Stack 默认显示第一个
-        # 添加的页（files 先于 structure 注册），与 ToggleGroup 默认激活的第一档
-        # （structure）错位——首个子页落位时按档位切正。
-        self.subview_switch_group.connect('notify::active', self._on_subview_switch_activated)
-        self.view_stack.connect('notify::visible-child', self._on_view_stack_changed)
-        # 默认档固定为第一档——不能在此读 get_active_name()：add_section 时
-        # Gtk.Stack 首页注册会发射 notify 把 ToggleGroup 拨到 files，读到的
-        # 是被污染的状态（详见 _align_initial_subview）。
-        self._pending_initial_subview = SUBVIEW_OPTIONS[0][0]
 
         # widget 销毁时取消待执行的过滤去抖。
         self.connect('destroy', self._on_destroy)
@@ -142,21 +128,27 @@ class DocumentStructurePage(Gtk.Box):
             container = scrolled
         else:
             container = widget
-        self.view_stack.add_named(container, name)
+        spec = next((opt for opt in SUBVIEW_OPTIONS if opt[0] == name), None)
+        if spec is not None:
+            _spec_name, icon_name, label = spec
+            page_title = _(label)
+            self.view_stack.add_titled_with_icon(
+                container, name, page_title, icon_name)
+        else:
+            page_title = title
+            self.view_stack.add_named(container, name)
         self.sections[name] = container
         self.section_widgets[name] = widget
-        # 默认档位页落位时才对齐两端：add_section 首页（files）注册时
-        # Gtk.Stack 自动设其为可见页并发射 notify，_on_view_stack_changed
-        # 会把 ToggleGroup 拨到 files——对齐值不能用此时的 get_active_name()
-        # （被污染），必须用 pending 本身。
-        if name == self._pending_initial_subview:
-            self._pending_initial_subview = None
-            self._syncing_subview = True
-            try:
-                self.subview_switch_group.set_active_name(name)
-                self.view_stack.set_visible_child_name(name)
-            finally:
-                self._syncing_subview = False
+        self._subview_tooltip_texts[name] = page_title
+        # 增删页面会重建切换器内部按钮并清掉已设 tooltip，每次注册后统一补回。
+        for section_name, text in self._subview_tooltip_texts.items():
+            set_page_tooltip(
+                self.subview_switch_group, self.view_stack, section_name, text)
+        # 正常顺序（sidebar.py 按 SUBVIEW_OPTIONS 注册）下 structure 是首页，
+        # 天然默认可见；这里再显式拨一次，保证调用方打乱顺序时默认页仍是
+        # SUBVIEW_OPTIONS 首档。
+        if name == SUBVIEW_OPTIONS[0][0]:
+            self.view_stack.set_visible_child_name(name)
         return container
 
     def _wrap_tree_view(self, widget):
@@ -207,18 +199,18 @@ class DocumentStructurePage(Gtk.Box):
         spacer.set_hexpand(True)
         self.toolbar.append(spacer)
 
-        # 面板切换：Adw.ToggleGroup 图标档（当前档高亮），取代原来「单按钮、
-        # 图标显示目标面板」的写法；同步由 Sidebar.set_visible_child_name() 统一做。
+        # 面板切换：Adw.InlineViewSwitcher 图标档（当前档高亮），绑定到
+        # Sidebar.stack（Adw.ViewStack）自动同步。
         self.switch_group = build_panel_switch_group()
         self.toolbar.append(self.switch_group)
 
-        # 第二行：五档子视图切换器单独一行（Jump-to-section 菜单已被其
+        # 第二行：六档子视图切换器单独一行（Jump-to-section 菜单已被其
         # 取代——原长页的分区跳转对象不复存在）。.subview-row 顶距归零：
         # 行间空隙由第一行的 6px 底距单独承担，见 style_gtk.css。
         self.subview_toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.subview_toolbar.add_css_class('sidebar-toolbar')
         self.subview_toolbar.add_css_class('subview-row')
-        self.subview_switch_group = build_subview_switch_group()
+        self.subview_switch_group = build_subview_switch_group(self.view_stack)
         self.subview_switch_group.set_hexpand(True)
         self.subview_toolbar.append(self.subview_switch_group)
 
@@ -248,28 +240,6 @@ class DocumentStructurePage(Gtk.Box):
 
     # ---------- 子视图切换 ----------
 
-    def _on_subview_switch_activated(self, group, pspec):
-        if self._syncing_subview:
-            return
-        name = group.get_active_name()
-        if name is not None:
-            self._syncing_subview = True
-            try:
-                self.view_stack.set_visible_child_name(name)
-            finally:
-                self._syncing_subview = False
-
-    def _on_view_stack_changed(self, stack, pspec):
-        if self._syncing_subview:
-            return
-        name = stack.get_visible_child_name()
-        self._syncing_subview = True
-        try:
-            if name is not None and self.subview_switch_group.get_toggle_by_name(name) is not None:
-                self.subview_switch_group.set_active_name(name)
-        finally:
-            self._syncing_subview = False
-
     def scroll_next_section(self):
         '''Alt+Down 快捷键：原为长页内跨分区滚动，切换式重构后对象消失，
         重绑为下一个子视图档位（循环）。方法名保留以兼容 shortcut_accels.py
@@ -287,11 +257,7 @@ class DocumentStructurePage(Gtk.Box):
             index = names.index(current)
         except ValueError:
             index = 0
-        self._syncing_subview = True
-        try:
-            self.view_stack.set_visible_child_name(names[(index + direction) % len(names)])
-        finally:
-            self._syncing_subview = False
+        self.view_stack.set_visible_child_name(names[(index + direction) % len(names)])
 
     # ---------- 搜索过滤 ----------
 

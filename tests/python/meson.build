@@ -233,6 +233,7 @@ foreach t : [
   ['test_preview_geometry_anchor', 'test_preview_geometry_anchor.py'],
   ['test_viewer_protocol', 'test_viewer_protocol.py'],
   ['test_viewer_socket_origins', 'test_viewer_socket_origins.py'],
+  ['test_view_switcher_helper', 'test_view_switcher_helper.py'],
   ['test_preview_magnifier', 'test_preview_magnifier.py'],
   ['test_preview_magnifier_lifecycle', 'test_preview_magnifier_lifecycle.py'],
   ['test_preview_no_flash_on_rebuild', 'test_preview_no_flash_on_rebuild.py'],

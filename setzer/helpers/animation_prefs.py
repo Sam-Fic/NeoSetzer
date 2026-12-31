@@ -28,6 +28,8 @@
 偏好取或：任一为真即减弱；系统值只读，绝不常关。
 取而代之：
   - Gtk.Stack：transition-type 置 NONE、duration 置 0；
+  - Adw.ViewStack：enable-transitions 置 False、duration 置 0（它只有
+    crossfade 开关，没有 transition-type）；
   - Gtk.Revealer：**只**把 duration 置 0，transition-type 保留原来的滑动类型。
     GTK4 的 NONE 语义是「不裁剪子控件」：reveal_child=False 时仍按子控件
     完整高度申请尺寸（实测 GTK 4.22：SLIDE_* 收起为 0px，NONE 收起仍为
@@ -245,6 +247,12 @@ def _apply_widget(widget):
         return
     transition_type, duration = desired
     try:
+        set_enable_transitions = getattr(widget, 'set_enable_transitions', None)
+        if callable(set_enable_transitions):
+            # Adw.ViewStack 只有 crossfade 开关与时长，没有 transition-type。
+            set_enable_transitions(not _reduced)
+            widget.set_transition_duration(0 if _reduced else duration)
+            return
         if _reduced:
             # Revealer 的 NONE 过渡在 GTK4 下即使收起也按子控件全高申请尺寸，
             # 会在纯搜索模式的替换行（以及其它收起的 revealer）下方留一条空白。

@@ -26,13 +26,14 @@ ListBox(.boxed-list)。列表不设 vexpand，只占内容自然高度，空白�
 齐平——本页分组没有标题，不需要那点呼吸空间。
 
 批注列表与 Agent 终端（会话标签页：Adw.TabBar + 每个会话一个终端卡片）
-用 Git 页 Changes/Commits 同款 .round ToggleGroup 切档：内容单栈
+用 .round Adw.InlineViewSwitcher 切档并绑定 Adw.ViewStack：内容单栈
 不同屏展现，一次只看一个，不再上下分栏。批注档内部再用同结构页
 「This Document / All Documents」同款全宽分段 ToggleGroup 切换
 Current（待发送批注）/ History（已发送批注）；Send All 是 Current 档
 列表上方的整行图标+文字按钮（git 页 Commit 行同款），在档内随列表显隐——
 空列表、History 档与终端档都不会出现它。终端弹出独立窗口时经
-detach/attach_agent_panel 从栈里整体摘装（VTE 与 PTY 随 widget 搬移）。
+detach/attach_agent_panel 从栈里整体摘装（VTE 与 PTY 随 widget 搬移），
+摘出后用空占位页保留 agent 档位（点击可重新抬起独立窗口）。
 """
 
 import gi
@@ -43,12 +44,13 @@ from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers import a11y
 from setzer.helpers.clamp import create_scaled_preferences_page
+from setzer.helpers.view_switcher import set_page_tooltip
 from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
-# AI 页内部档位：(档位名, 图标)。纯视图层状态，控制器连 notify::active
-# 驱动内容栈（ToggleGroup 无 toggled 信号）。图标：comment = 批注
-# （icon-dev-kit 自带，与 boolean/commit 同源打包）、utilities-terminal =
-# 终端（主题图标，终端卡片空态同款）。
+# AI 页内部档位：(档位名, 图标)。页面注册进 content_stack（Adw.ViewStack），
+# 切换器绑定该栈自动同步；控制器监听栈的 notify::visible-child-name 处理
+# 弹出态回退。图标：comment = 批注（icon-dev-kit 自带，与 boolean/commit
+# 同源打包）、utilities-terminal = 终端（主题图标，终端卡片空态同款）。
 AI_VIEW_OPTIONS = (
     ('annotations', 'comment-symbolic'),
     ('agent', 'utilities-terminal-symbolic'),
@@ -64,6 +66,14 @@ class AiPageView(Gtk.Box):
         # 让首条批注顶边与工具栏下沿 / 标签条顶边对齐）。
         self.add_css_class('ai-page')
         self.terminal_panel = terminal_panel
+        self._agent_panel_attached = False
+        # 弹出终端时顶替 terminal_panel 的空占位页，用来保留 agent 档位。
+        self._agent_placeholder = Gtk.Box()
+
+        # ---- 内容栈：批注列表 / Agent 终端。切换器绑定此栈自动同步；
+        # 弹出/收回由 detach/attach 摘装页面。 ----
+        self.content_stack = Adw.ViewStack()
+        self.content_stack.set_vexpand(True)
 
         # ---- 顶部工具栏（与其他侧栏页同款 .sidebar-toolbar）----
         self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
@@ -73,18 +83,18 @@ class AiPageView(Gtk.Box):
         # 左：AI 页内部 批注/终端 图标档位（同 Git 页 Changes/Commits）。
         # 用 libadwaita 内置的 .round 变体：整组为全圆角胶囊底槽、选中档为
         # 圆角矩形高亮，与右侧面板切换器的常规分段控件形成区分。名称由
-        # tooltip 展示；tooltip 必须写字面量 _() 调用——经变量传的字符串
-        # xgettext 提取不到（git 页踩过：Changes/Commits 因此缺席 pot）。
+        # tooltip 展示（经 view_switcher helper 补到内部按钮）；tooltip 必须
+        # 写字面量 _() 调用——经变量传的字符串 xgettext 提取不到。
         #
         # 内嵌终端关闭（preferences.ai_fix_embedded_terminal 或 VTE 缺失）时，
-        # agent 档从组里摘除、终端面板不进内容栈，本页只剩批注；摘/补由
+        # agent 页面从栈里移除、终端面板不进内容栈，本页只剩批注；摘/补由
         # set_agent_panel_visible() 完成，初始形态由控制器按设置传入。
-        self.view_toggle = Adw.ToggleGroup()
+        self.view_toggle = Adw.InlineViewSwitcher()
         self.view_toggle.add_css_class('round')
+        self.view_toggle.set_display_mode(Adw.InlineViewSwitcherDisplayMode.ICONS)
         self.view_toggle.set_valign(Gtk.Align.CENTER)
         self.view_toggle.set_homogeneous(True)
-        self._agent_panel_attached = False
-        self._build_view_toggle(include_agent=True)
+        self.view_toggle.set_stack(self.content_stack)
         self.toolbar.append(self.view_toggle)
 
         # 弹性空档：把面板切换器推到最右（档位固定在左）。
@@ -92,7 +102,7 @@ class AiPageView(Gtk.Box):
         spacer.set_hexpand(True)
         self.toolbar.append(spacer)
 
-        # 与其他页互为镜像的面板切换器（sidebar_viewgtk 统一同步）。
+        # 与其他页互为镜像的面板切换器（绑定到 Sidebar.stack 自动同步）。
         self.switch_group = build_panel_switch_group()
         self.toolbar.append(self.switch_group)
 
@@ -102,11 +112,6 @@ class AiPageView(Gtk.Box):
         self.toolbar_handle = Gtk.WindowHandle()
         self.toolbar_handle.set_child(self.toolbar)
         self.append(self.toolbar_handle)
-
-        # ---- 内容单栈：批注列表 / Agent 终端。档位是单一事实源，栈由
-        # 控制器的 notify::active 回调驱动；弹出/收回由 detach/attach 摘装。
-        self.content_stack = Gtk.Stack()
-        self.content_stack.set_vexpand(True)
 
         # 批注档内部的分段标签：Current（待发送）/ History（已发送历史）。
         # 与结构页 To-Do 的 This Document / All Documents 同款全宽等宽
@@ -201,40 +206,41 @@ class AiPageView(Gtk.Box):
         annotations_view.set_vexpand(True)
         annotations_view.append(self.list_tabs_tools)
         annotations_view.append(self.list_stack)
-        self.content_stack.add_named(annotations_view, 'annotations')
+        self.content_stack.add_titled_with_icon(
+            annotations_view, 'annotations', self._view_tooltip('annotations'),
+            dict(AI_VIEW_OPTIONS)['annotations'])
         self._attach_agent_panel()
+        self._apply_view_tooltips()
         self.append(self.content_stack)
 
     # ---- 内嵌终端档位 / 面板显隐 ----
 
-    def _build_view_toggle(self, include_agent):
-        '''按是否包含 agent 档重建内部档位组。
+    def _view_tooltip(self, name):
+        '''档位 tooltip 与无障碍名（字面量 _() 供 xgettext 提取）。'''
+        if name == 'annotations':
+            return _('Annotations')
+        return _('Agent Terminal')
 
-        Adw.Toggle 是纯 GObject model、没有 set_visible；与侧栏面板切换器
-        同款手法：整组 remove 后按 AI_VIEW_OPTIONS 顺序 re-add，重建后重新
-        补无障碍名。激活档固定落在 annotations。
-        '''
-        tooltips = {'annotations': _('Annotations'), 'agent': _('Agent Terminal')}
-        active_name = self.view_toggle.get_active_name()
-        existing = {opt[0]: self.view_toggle.get_toggle_by_name(opt[0])
-                    for opt in AI_VIEW_OPTIONS}
-        for toggle in (t for t in existing.values() if t is not None):
-            self.view_toggle.remove(toggle)
-        for name, icon_name in AI_VIEW_OPTIONS:
-            if name == 'agent' and not include_agent:
-                continue
-            self.view_toggle.add(Adw.Toggle(
-                name=name, icon_name=icon_name, tooltip=tooltips[name]))
-        a11y.label_toggle_group(self.view_toggle)
-        # 重建前激活的 agent 档已被摘掉时，退回 annotations。
-        if active_name == 'agent' and not include_agent:
-            active_name = None
-        self.view_toggle.set_active_name(active_name or 'annotations')
+    def _apply_view_tooltips(self):
+        '''给当前已挂入栈的档位补 tooltip（含无障碍名）。'''
+        for name, _icon_name in AI_VIEW_OPTIONS:
+            if self.content_stack.get_child_by_name(name) is not None:
+                set_page_tooltip(
+                    self.view_toggle, self.content_stack, name,
+                    self._view_tooltip(name))
+
+    def _remove_agent_placeholder(self):
+        '''移除弹出态用来保留 agent 档位的空占位页。'''
+        if self.content_stack.get_child_by_name('agent') is self._agent_placeholder:
+            self.content_stack.remove(self._agent_placeholder)
 
     def _attach_agent_panel(self):
-        '''把终端面板装回内容栈（若尚未挂入）。'''
+        '''把终端面板装回内容栈（若尚未挂入），并移除占位页。'''
+        self._remove_agent_placeholder()
         if not self._agent_panel_attached:
-            self.content_stack.add_named(self.terminal_panel, 'agent')
+            self.content_stack.add_titled_with_icon(
+                self.terminal_panel, 'agent', self._view_tooltip('agent'),
+                dict(AI_VIEW_OPTIONS)['agent'])
             self._agent_panel_attached = True
 
     def _detach_agent_panel(self):
@@ -246,25 +252,28 @@ class AiPageView(Gtk.Box):
     def set_agent_panel_visible(self, visible):
         '''按内嵌终端可用性摘/补 agent 档与终端面板。
 
-        关闭时档位弹回批注、面板摘出；打开时补回档位与面板，初始仍落
-        批注档。弹出独立窗口时面板已由 detach_agent_panel() 摘出，这里
-        不重复处理。
+        关闭时档位弹回批注、终端与占位页摘出；打开时补回终端页，初始仍落
+        批注档。弹出独立窗口时 terminal_panel 已由 detach_agent_panel()
+        摘出（栈里是占位页），这里不重复处理。
 
         只剩批注一档时内部切换组不再有可切选项，整组隐藏（与侧栏面板
         切换器不同：后者右侧始终有其它面板可切，这里单按钮无意义）。
         '''
         if visible:
-            self._build_view_toggle(include_agent=True)
             self._attach_agent_panel()
+            self._apply_view_tooltips()
             self.view_toggle.set_visible(True)
         else:
             self._detach_agent_panel()
-            self._build_view_toggle(include_agent=False)
+            self._remove_agent_placeholder()
+            if self.content_stack.get_child_by_name('annotations') is not None:
+                self.content_stack.set_visible_child_name('annotations')
+            self._apply_view_tooltips()
             self.view_toggle.set_visible(False)
 
     def has_agent_view(self):
         '''页内当前是否存在 agent 档位（内嵌终端可用且未被关闭）。'''
-        return self.view_toggle.get_toggle_by_name('agent') is not None
+        return self.content_stack.get_child_by_name('agent') is not None
 
     def get_list_tab(self):
         name = self.list_toggle.get_active_name()
@@ -273,24 +282,33 @@ class AiPageView(Gtk.Box):
     # ---- 视图档位 / 内容栈 ----
 
     def set_content_view(self, name):
-        '''切内容栈（'annotations' / 'agent'）。档位是事实源，正常路径经
-        set_active_view 触发控制器回调走到这里。'''
-        self.content_stack.set_visible_child_name(name)
+        '''切内容栈（'annotations' / 'agent'）。'''
+        if self.content_stack.get_child_by_name(name) is not None:
+            self.content_stack.set_visible_child_name(name)
 
     def set_active_view(self, name):
-        '''程序化切档；notify::active 由控制器接管后同步内容栈。'''
-        self.view_toggle.set_active_name(name)
+        '''程序化切档；栈可见页变化由控制器监听后处理（弹出态回退等）。'''
+        self.set_content_view(name)
 
     def detach_agent_panel(self):
-        '''弹出终端前从内容栈整体摘下（reparent 前必须无父），档位弹回批注。'''
-        self._agent_panel_attached = False
-        self.content_stack.remove(self.terminal_panel)
-        self.set_active_view('annotations')
+        '''弹出终端前从内容栈整体摘下（reparent 前必须无父），档位弹回批注。
+
+        摘出 terminal_panel 后用空占位页保留 agent 档位，弹出态点击 agent
+        档仍能触发控制器重新抬起独立窗口。'''
+        had_agent_page = self.content_stack.get_child_by_name('agent') is not None
+        if self.content_stack.get_child_by_name('annotations') is not None:
+            self.content_stack.set_visible_child_name('annotations')
+        self._detach_agent_panel()
+        if had_agent_page and self.content_stack.get_child_by_name('agent') is None:
+            self.content_stack.add_titled_with_icon(
+                self._agent_placeholder, 'agent', self._view_tooltip('agent'),
+                dict(AI_VIEW_OPTIONS)['agent'])
+            self._apply_view_tooltips()
 
     def attach_agent_panel(self):
-        '''收回终端：装回内容栈并切到终端档。'''
-        self.content_stack.add_named(self.terminal_panel, 'agent')
-        self._agent_panel_attached = True
+        '''收回终端：移除占位页、装回内容栈并切到终端档。'''
+        self._attach_agent_panel()
+        self._apply_view_tooltips()
         self.set_active_view('agent')
 
     def set_has_annotations(self, has_annotations, tab='current'):
