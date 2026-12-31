@@ -27,7 +27,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.latex_db import LaTeXDB
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clamp as clamp_tiers
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
 from setzer.project.preamble_assistant import PreambleAssistant
 from setzer.widgets.search_highlight import escape_markup
 
@@ -118,11 +118,9 @@ class PreambleAssistantDialog(DialogView):
         # 限宽居中：与 libadwaita demo 的 Boxed Lists 页一致
         # (demo/pages/lists/adw-demo-page-lists.ui)，列表最大 400px，
         # 不会铺满 620px 弹窗；窄于 tightening_threshold 时随弹窗收缩。
-        clamp = Adw.Clamp()
-        clamp.set_maximum_size(clamp_tiers.NARROW)
-        clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        clamp = create_scaled_clamp(
+            clamp_tiers.NARROW, clamp_tiers.NARROW_THRESHOLD)
         clamp.set_child(self.stack)
-        scale_clamp_on_map(clamp)
 
         scroll = Gtk.ScrolledWindow()
         # 用 set_policy 真正写入 Gtk.ScrolledWindow 属性；直接给对象赋

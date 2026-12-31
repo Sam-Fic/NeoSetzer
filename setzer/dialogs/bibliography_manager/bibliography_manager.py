@@ -35,10 +35,11 @@ from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.text_input_card import style_text_input
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import (
+    create_scaled_clamp,
     create_scaled_preferences_page,
-    scale_clamp_on_map,
 )
 from setzer.helpers.ellipsize import ellipsize_middle
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.widgets.search_highlight import escape_markup, highlight
 from setzer.document.bibtex.entry_store import (
     BibTeXEntry,
@@ -324,7 +325,7 @@ class BibliographyManagerDialog(DialogView):
         header.pack_start(self.search_button)
         header.pack_end(self._build_file_menu())
 
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         placeholder = _('Search citation key, title, author, or year')
         self.search_entry.set_placeholder_text(placeholder)
         self.search_entry.update_property(
@@ -336,13 +337,10 @@ class BibliographyManagerDialog(DialogView):
         self.search_entry.connect('stop-search', self._on_search_stop)
         # 组件推荐宽度：libadwaita 标题栏搜索框同款 400/300 限宽（NARROW 档），
         # 居中而不是随 600 弹窗拉满；缩放由 Clamp 同比换算。
-        self.search_clamp = Adw.Clamp()
-        self.search_clamp.set_maximum_size(clamp_tiers.NARROW)
-        self.search_clamp.set_tightening_threshold(
-            clamp_tiers.NARROW_THRESHOLD)
+        self.search_clamp = create_scaled_clamp(
+            clamp_tiers.NARROW, clamp_tiers.NARROW_THRESHOLD)
         self.search_clamp.set_hexpand(True)
         self.search_clamp.set_child(self.search_entry)
-        scale_clamp_on_map(self.search_clamp)
 
         # 标题栏标题区在「来源切换按钮 ↔ 搜索框」之间切换，搜索框不再
         # 单独占内容行：标题栏高度固定 46px，内部控件上下各留 6px。
@@ -2070,7 +2068,7 @@ class _StringsDialog(DialogView):
         self.toast_overlay.set_child(self.toolbar_view)
         self.set_child(self.toast_overlay)
 
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         self.search_entry.set_placeholder_text(_('Search string name or value'))
         self.search_entry.connect('search-changed', self._rebuild_rows)
         self.search_entry.connect('stop-search', self._on_search_stop)

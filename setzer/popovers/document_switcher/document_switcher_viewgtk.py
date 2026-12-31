@@ -26,9 +26,10 @@ from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.helpers import a11y
 from setzer.helpers import clamp as clamp_tiers
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
 from setzer.helpers.ellipsize import ellipsize_row
 from setzer.widgets.search_highlight import highlight_fuzzy
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.workspace import document_capabilities
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     create_recent_document_row,
@@ -125,19 +126,17 @@ class DocumentSwitcherView(object):
 
         # 搜索框进 HeaderBar 居中（对齐 command_palette/dialog.py），去掉与
         # 搜索框重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         placeholder = _('Search documents…')
         self.search_entry.set_placeholder_text(placeholder)
         self.search_entry.update_property(
             [Gtk.AccessibleProperty.LABEL], [placeholder])
         self.search_entry.set_hexpand(True)
         self.query = ''
-        search_clamp = Adw.Clamp()
-        search_clamp.set_maximum_size(clamp_tiers.NARROW)
-        search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        search_clamp = create_scaled_clamp(
+            clamp_tiers.NARROW, clamp_tiers.NARROW_THRESHOLD)
         search_clamp.set_hexpand(True)
         search_clamp.set_child(self.search_entry)
-        scale_clamp_on_map(search_clamp)
         self.dialog.headerbar.set_title_widget(search_clamp)
 
         # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，
@@ -150,9 +149,8 @@ class DocumentSwitcherView(object):
         self.groups_box.set_margin_end(UIZoomManager.scale_px(12))
 
         # 与设置页相同的默认限宽（Adw.Clamp 默认 600/400，不手设）。
-        content_clamp = Adw.Clamp()
+        content_clamp = create_scaled_clamp()
         content_clamp.set_child(self.groups_box)
-        scale_clamp_on_map(content_clamp)
 
         self.scrolled_window = Gtk.ScrolledWindow()
         self.scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)

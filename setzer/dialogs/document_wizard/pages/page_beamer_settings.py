@@ -28,6 +28,7 @@ from setzer.dialogs.document_wizard.beamer_themes import filter_theme_names
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 from setzer.app.service_locator import ServiceLocator
 from setzer.widgets.search_highlight import highlight
+from setzer.widgets.search_entry.search_entry import SearchEntry
 
 import os
 
@@ -147,7 +148,7 @@ class BeamerSettingsPageView(PageView):
 
         self.theme_names = ['Warsaw', 'Malmoe', 'Luebeck', 'Copenhagen', 'Szeged', 'Singapore', 'Frankfurt', 'Darmstadt', 'Dresden', 'Ilmenau', 'Berlin', 'Hannover', 'Marburg', 'Goettingen', 'PaloAlto', 'Berkeley', 'Montpellier', 'JuanLesPins', 'Antibes', 'Rochester', 'Pittsburgh', 'EastLansing', 'CambridgeUS', 'AnnArbor', 'Madrid', 'Boadilla', 'Bergen', 'default']
 
-        self.theme_search = Gtk.SearchEntry()
+        self.theme_search = SearchEntry()
         self.theme_search.set_placeholder_text(_('Search themes'))
         self.theme_search.set_tooltip_text(
             _('Filter the available Beamer themes by name'))

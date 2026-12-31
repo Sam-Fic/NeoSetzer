@@ -22,7 +22,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 from setzer.app.ui_zoom import UIZoomManager
 
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
 
 
 class Page(object):
@@ -87,11 +87,8 @@ class PageView(Gtk.Box):
         # 时需要补上。
         content.set_margin_bottom(UIZoomManager.scale_px(18))
 
-        clamp = Adw.Clamp()
-        clamp.set_maximum_size(maximum_size)
-        clamp.set_tightening_threshold(tightening_threshold)
+        clamp = create_scaled_clamp(maximum_size, tightening_threshold)
         clamp.set_child(content)
-        scale_clamp_on_map(clamp)
 
         scrolled = Gtk.ScrolledWindow()
         # 横向滚动一律由 Gtk.ScrolledWindow.set_policy() 关闭。直接给对象赋

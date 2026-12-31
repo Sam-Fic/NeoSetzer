@@ -21,11 +21,12 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, Gdk, Gio, GObject, GLib, Pango
 
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
 from setzer.helpers import a11y, animation_prefs
 from setzer.helpers.build_status_text import format_build_status
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.widgets.search_highlight import highlight
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.workspace.build_log.build_log_presenter import classify_warning_type
 import os.path
 
@@ -222,17 +223,16 @@ class BuildLogPanelView(Gtk.Box):
         self.search_revealer = Gtk.Revealer()
         animation_prefs.set_transition(
             self.search_revealer, Gtk.RevealerTransitionType.SLIDE_DOWN, 150)
-        search_clamp = Adw.Clamp()
+        search_clamp = create_scaled_clamp()
         search_bar_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         search_bar_box.set_margin_top(UIZoomManager.scale_px(4))
         search_bar_box.set_margin_bottom(UIZoomManager.scale_px(4))
         search_bar_box.set_margin_start(UIZoomManager.scale_px(6))
         search_bar_box.set_margin_end(UIZoomManager.scale_px(6))
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         self.search_entry.set_hexpand(True)
         search_bar_box.append(self.search_entry)
         search_clamp.set_child(search_bar_box)
-        scale_clamp_on_map(search_clamp)
         self.search_revealer.set_child(search_clamp)
         self.search_button.bind_property(
             'active', self.search_revealer, 'reveal-child',
@@ -252,9 +252,8 @@ class BuildLogPanelView(Gtk.Box):
         # 面板宽度跟随右侧预览列，但日志列表按 preferences 内容的标准
         # 阅读宽度限宽居中（Adw.Clamp 默认 600/400，与 PreferencesPage
         # 内建一致），避免长错误行横向铺满整块面板。
-        self.clamp = Adw.Clamp()
+        self.clamp = create_scaled_clamp()
         self.clamp.set_child(self.container)
-        scale_clamp_on_map(self.clamp)
         self.scroller.set_child(self.clamp)
 
         self.page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

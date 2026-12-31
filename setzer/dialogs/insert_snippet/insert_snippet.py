@@ -32,7 +32,8 @@ from setzer.dialogs.helpers.dialog_viewgtk import (
 from setzer.document.ime_preedit import ImePreeditTracker
 from setzer.helpers import a11y
 from setzer.helpers import clamp as clamp_tiers
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.snippets.snippet_search import search_snippets
 from setzer.snippets.user_snippets import SnippetStoreError, UserSnippetStore
 from setzer.widgets.search_highlight import (
@@ -64,7 +65,7 @@ class InsertSnippetDialog(DialogView):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.topbox.append(content)
 
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         placeholder = _('Search snippets by name or trigger')
         self.search_entry.set_placeholder_text(placeholder)
         a11y.label_widget(self.search_entry, placeholder)
@@ -77,12 +78,10 @@ class InsertSnippetDialog(DialogView):
         self.ime_preedit = ImePreeditTracker(self.search_entry)
         # 搜索框进 HeaderBar（对齐命令面板的标题栏搜索形态），去掉与搜索框
         # 重复的标题行；限宽 NARROW 居中，两侧留出关闭按钮空间。
-        search_clamp = Adw.Clamp()
-        search_clamp.set_maximum_size(clamp_tiers.NARROW)
-        search_clamp.set_tightening_threshold(clamp_tiers.NARROW_THRESHOLD)
+        search_clamp = create_scaled_clamp(
+            clamp_tiers.NARROW, clamp_tiers.NARROW_THRESHOLD)
         search_clamp.set_hexpand(True)
         search_clamp.set_child(self.search_entry)
-        scale_clamp_on_map(search_clamp)
         self.headerbar.set_title_widget(search_clamp)
 
         # 设置页同款：分组标题 + boxed-list 卡片，左右留白放在滚动视口内，

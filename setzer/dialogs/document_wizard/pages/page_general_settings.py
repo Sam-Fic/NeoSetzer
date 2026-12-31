@@ -30,6 +30,7 @@ from setzer.dialogs.document_wizard.wizard_state import (
 )
 from setzer.dialogs.helpers.dialog_viewgtk import close_dialog_on_stop_search
 from setzer.widgets.search_highlight import highlight
+from setzer.widgets.search_entry.search_entry import SearchEntry
 
 
 
@@ -325,7 +326,7 @@ class GeneralSettingsPageView(PageView):
         self.group_packages_title.set_halign(Gtk.Align.START)
         self.group_packages.append(self.group_packages_title)
 
-        self.packages_search_entry = Gtk.SearchEntry()
+        self.packages_search_entry = SearchEntry()
         self.packages_search_entry.set_placeholder_text(_('Search packages'))
         self.packages_search_entry.connect('search-changed', self.on_packages_search)
         # 搜索框会消费 Esc；向导里 Esc 的语义是取消整个弹窗。

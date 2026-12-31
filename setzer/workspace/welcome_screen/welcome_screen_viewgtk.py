@@ -23,7 +23,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.helpers.clamp import scale_clamp_on_map
+from setzer.helpers.clamp import create_scaled_clamp
 
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_title
@@ -359,9 +359,7 @@ def WelcomeScreenView():
     # 520：让操作行与最近文档列表保持舒适的阅读宽度，是欢迎页的内容宽度
     # 锚点（docs/ui-guidelines.md §5.2），不走 NARROW/默认档。
     # threshold 保持官方默认 400，不手设。
-    clamp = Adw.Clamp()
-    clamp.set_maximum_size(520)
-    scale_clamp_on_map(clamp)
+    clamp = create_scaled_clamp(520)
     column.append(clamp)
 
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(12))
