@@ -4,7 +4,7 @@
 
 | 章节 | 覆盖内容 |
 |------|----------|
-| 1 设计原则（强制） | 决策优先级、少写自定义 |
+| 1 设计原则（强制） | 决策优先级、原生组件优先、少写自定义 |
 | 2 设计令牌 | 不透明度、间距 |
 | 3 排版与色彩 | 字号、颜色层级、图标、描边、高对比度、长文本省略、内容高亮、列表搜索命中高亮 |
 | 4 控件规范 | 输入框、窗口失焦、无障碍名称、选择控件语义、快捷键标注 |
@@ -15,9 +15,23 @@
 
 ## 1 设计原则（强制）
 
-- 所有 UI 改动遵循 GNOME HIG 与 Adwaita：优先复用 libadwaita 标准样式类和语义色，尽量少写自定义样式。
-- 取值优先级（从高到低）：组件默认值 → 语义色 / 标准样式类 → 设计令牌 → 自定义 CSS（必须注释说明前三级为何不适用）。
+- 所有 UI 改动遵循 GNOME HIG 与 Adwaita：优先复用 libadwaita 原生组件、标准样式类和语义色，尽量少写自定义控件与自定义样式。
+- 取值优先级（从高到低）：原生组件默认行为与属性 → 标准样式类 / 语义色 → 设计令牌 → 自定义 CSS 或自绘（必须注释说明前三级为何不适用）。
 - 用户可见的概念必须是用户概念。内部实现（会话快照、缓存、索引、临时文件）不升格为可命名、可管理的对象：需要持久化的状态默认自动处理（启动即恢复上次的文档与面板状态）；只有可跨机器复用的东西才以普通文件类型出现，入口走「打开文件」与命令面板，不进主菜单、不另设应用内最近列表（现行例子：`.stzs` 工作区文件）。
+
+### 1.1 原生组件优先（libadwaita 1.9）
+
+出现对应需求时先按下表选原生组件；写自定义控件或自定义 CSS 前，先确认 libadwaita 1.9 与 GTK 4 都没有现成能力，并注释说明为什么原生组件不适用。以下组件均在项目最低依赖（libadwaita 1.9+）内：
+
+| 场景 | 原生组件 | 说明 |
+|------|----------|------|
+| 底部可展开面板（peek / expanded） | `Adw.BottomSheet`（`content` / `sheet` / `bottom-bar`，1.6+） | 不要用 `Gtk.Revealer` + 手写拖拽自搭；先例：构建日志宿主 |
+| 页面 / 模式切换绑定到页面集合 | `Adw.ViewStack` + `Adw.InlineViewSwitcher`（分段，1.7+）或 `Adw.ViewSwitcher`（标题栏，图标+文字） | `InlineViewSwitcher` 与 `ViewStack` 自动双向同步，支持 `.flat` / `.round` 与 `display-mode`（ICONS / LABELS / BOTH）；页面 `visible` 自动隐藏对应档位，`needs-attention` / `badge-number` 直接产生原生未读圆点 / 数字徽标 |
+| 侧栏导航（图标+文字、分组、筛选、空态） | `Adw.ViewSwitcherSidebar`（1.9，控制 `Adw.ViewStack`） | 列表式侧栏导航优先用它，`activated` 信号配合抽屉开合；平铺分组列表仍用 `Adw.Sidebar`，两者都不必手写行规格（§5.5） |
+| 卡片 / 表单内整行动作（导出、导入、恢复、重置、删除等单一动作） | `Adw.ButtonRow`（1.6+） | 行本身就是按钮，支持 start/end 图标与 `.suggested-action`；替代 `Adw.ActionRow` + 后缀按钮 + `set_activatable_widget()` 的组合（§4.4、§6.4） |
+| 非网格的流式换行容器（标签、chip、按钮带） | `Adw.WrapBox`（1.7+） | 固定格子且需要键盘网格导航时仍用 `Gtk.FlowBox`（符号面板、配色方案平铺） |
+| 文档标签页 / 多页导航 | `Adw.TabView` + `Adw.TabBar`、`Adw.NavigationView` + `Adw.NavigationPage` | 不自造标签条或平面 Stack 页面关系（§6.2） |
+| 顶栏、弹窗、行控件、反馈 | `Adw.HeaderBar` + `Adw.ToolbarView`、`Adw.Dialog` / `Adw.PreferencesDialog` / `Adw.AlertDialog`、§6.4 行组件、`Adw.StatusPage` / `Adw.Spinner` / `Adw.Toast` / `Adw.Banner` | 只读快捷键用 `Adw.ShortcutLabel`；菜单用 `Gtk.PopoverMenu` + `Gio.Menu`（§6.6） |
 
 ## 2 设计令牌
 
@@ -274,7 +288,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 
 ### 4.1 输入框
 
-**全局统一口径：所有用户可编辑的输入框（单行与多行）外观、聚焦行为与展示方式一律对齐原生 `Gtk.Entry`**。单行输入优先直接用原生 `Gtk.Entry` / `Gtk.SearchEntry` / `Adw.EntryRow`；多行输入（`Gtk.TextView`）必须走下方统一的自绘多行输入样式，逐项复刻 `Gtk.Entry` 的外观，不再另造卡片式输入框样式。
+**全局统一口径：所有用户可编辑的输入框（单行与多行）外观、聚焦行为与展示方式一律对齐原生 `Gtk.Entry`**。单行输入优先直接用原生 `Gtk.Entry` / `Gtk.SearchEntry` / `Adw.EntryRow`；多行输入（`Gtk.TextView`）必须走下方统一的自绘多行输入样式，逐项复刻 `Gtk.Entry` 的外观，不再另造卡片式输入框样式。libadwaita 1.9 / GTK 4 没有原生多行输入组件（`Adw.EntryRow` 与 `Gtk.Entry` 都只支持单行），所以多行输入才允许按本节统一包装 `Gtk.TextView`；若上游出现原生多行输入组件，应迁移替换 `text_input_card.py`。
 
 | 类型 | 做法 |
 |------|------|
@@ -335,7 +349,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 - 所有纯图标按钮都必须显式给出无障碍名称（`a11y.label_widget(widget, _('…'))`）。主窗口标题栏控件还应有 tooltip；其他区域只在确有补充价值时提供，不把 tooltip 当必需项，也不依赖它传达关键信息。已有 tooltip 时，无障碍名直接复用同一文案（**大小写也一致**），避免拆成两条 msgid；同一容器内若一个控件提供 tooltip，其余同类控件也应提供。**tooltip 不会成为无障碍名**——GTK4 不从 tooltip 推导 name，只有 LABEL 会被朗读。
 - 无障碍属性属于规格，不是 best-effort：不要用裸 `except: pass` 吞掉设置失败（先例：结构树 `LEVEL` / 展开状态、符号面板 `Insert \xxx` 都曾因此静默失效）。统一走 [a11y.py](../setzer/helpers/a11y.py) 的包装，失败返回 False 交给测试断言。
 - `update_property` / `update_state` 必须传两个**序列**（属性列表 + 值列表）；单值形式在 GTK 4 抛 TypeError。统一走 `a11y.update_property` / `a11y.update_state` / `a11y.label_widget`，[test_a11y_api_signatures.py](../tests/python/test_a11y_api_signatures.py) 会静态拦截单值调用。
-- `Adw.Toggle` 自 libadwaita 1.7 起是 **model 而非 Widget**，没有 `update_property`；纯图标档位在构建/重建 `Adw.ToggleGroup` 后调用 `a11y.label_toggle_group(group)`，由它把 `label`（退回 `tooltip`）补到内部生成的按钮子件上（内部结构见 [gtk-pitfalls 2.2](dev/gtk-pitfalls.md)）。
+- `Adw.Toggle` 自 libadwaita 1.7 起是 **model 而非 Widget**，没有 `update_property`；纯图标档位在构建/重建 `Adw.ToggleGroup` 后调用 `a11y.label_toggle_group(group)`，由它把 `label`（退回 `tooltip`）补到内部生成的按钮子件上（内部结构见 [gtk-pitfalls 2.2](dev/gtk-pitfalls.md)）。改用 `Adw.ViewStack` + `Adw.InlineViewSwitcher` 时，无障碍角色与名称由原生切换器（tab-list / tab，取自页面 title）提供，不需要再手工补。
 - 自绘可点击控件必须保证同一操作有键盘路径，不能只依赖鼠标手势：文档结构展开器用方向键展开/收起；`SplitResizeHandle` 支持 Tab 聚焦 + 左右方向键调宽（Shift 为 1px 精调），聚焦时由 `.split-resize-handle:focus-visible` 画出 2px accent 内描边。
 - 工具图标开关（`Gtk.ToggleButton`）同样属于图标按钮，必须给出无障碍名称，并用按下态表达「开」。
 - 按钮不得用 `set_can_focus(False)` 关闭键盘可达；要避免点击抢焦点用 `set_focus_on_click(False)`，两者作用不同（先例：构建日志面板按钮显式 `set_can_focus(True)`）。
@@ -347,11 +361,12 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 | 立即生效的二元设置 | `Adw.SwitchRow`（列表/弹窗内）、`Gtk.Switch`（工具栏） | 切换即生效，无确认步骤 |
 | 2–5 个互斥可见选项 | 单选组：`Gtk.CheckButton` + `set_group()`，或 `Adw.ComboRow` | 选项一屏可见时优先可见单选 |
 | 6 个及以上互斥选项 | `Adw.ComboRow` | 避免一长串单选行 |
-| 视图 / 面板 / 模式切换 | `Adw.ToggleGroup` | 恒有一档激活，规则见 6.3 |
+| 视图 / 面板 / 模式切换 | `Adw.ViewStack` + `Adw.InlineViewSwitcher`（绑定页面时）；否则 `Adw.ToggleGroup` | 恒有一档激活，规则见 6.3 |
 | 工具栏独立开关 | `Gtk.ToggleButton`（flat + symbolic 图标） | 配 tooltip 与无障碍 LABEL，见 4.3 |
 | 多选列表 | 行前缀 `Gtk.CheckButton`（`Adw.ActionRow.add_prefix`） | 行内不要改用开关 |
 | 单选 / 主从列表 | `Gtk.ListBox` 的 `SelectionMode.SINGLE` / `BROWSE` | 不再叠复选框 |
 | 行内动作列表（增 / 删 / 移除等重复动作） | `Adw.ActionRow` 右侧 flat 图标按钮（`add_suffix`），列表用 `SelectionMode.NONE` | 动作就在被操作的那一行上，不配「选中 + 列表下方动作按钮」；不逐行刷红（见 6.2），配 tooltip 与无障碍 LABEL（见 4.3）；单动作行整行可点（见 4.6） |
+| 卡片 / 偏好组内的整行动作（导出 / 导入 / 恢复 / 重置等单一动作） | `Adw.ButtonRow` | 行本身就是按钮，支持 start/end 图标与 `.suggested-action`；不要再包成 `Adw.ActionRow` + 后缀按钮 + `set_activatable_widget()` |
 | 纯展示列表 | `SelectionMode.NONE` | 行内不放开关 / 复选框；行内动作按钮见上一行 |
 | 菜单中的独立开关项 | 布尔 `Gio.SimpleAction`（stateful） | GTK 自动渲染为对勾，不要手写符号 |
 | 菜单中的互斥项 | 非布尔 stateful action + target | GTK 自动渲染为单选圆点 |
@@ -360,7 +375,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 禁止：
 
 - 用开关表达多选，或用开关表达需要确认后才生效的选项（对话框例外见下）。
-- 用互斥的 `Gtk.ToggleButton` 组替代 `Adw.ToggleGroup`。
+- 用互斥的 `Gtk.ToggleButton` 组替代 `Adw.InlineViewSwitcher` / `Adw.ToggleGroup`。
 - 在菜单里用两条文案相反的普通项表达同一开关（如 Pin / Unpin），应改为单一勾选项。
 - 手动给菜单项拼 `✓`、`•` 等字符；选中态交给 stateful action。
 - 在同一个列表行里同时放复选框和开关表达同一种选择。
@@ -449,6 +464,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 - 只在「行 = 单一动作」时使用。以下情况不设 `set_activatable_widget`：行内带开关、滑块、输入框（`Adw.SwitchRow` / `Adw.EntryRow` / 后缀为 `Gtk.Scale` 的 `Adw.ActionRow`），或行内有多个动作控件（编辑 + 删除、Pull + Push、Choose + Clear），避免整行点击与控件自身交互或动作选择冲突。
 - 例外：行内唯一动作是立即生效的破坏性图标（如移除项目文件夹的 ×、删除预设的垃圾桶）时，保持只有图标可点，避免误触；破坏性动作本身有确认对话框的行（如 Clear / Reset）仍可整行可点。
 - 新增或改造单按钮行时同时补上 `set_activatable_widget`；测试可直接断言 `row.get_activatable_widget() is button`。
+- **整行动作优先 `Adw.ButtonRow`**：偏好页/卡片列表中唯一动作就是整行本身（导出、导入、恢复、重置等，不需要保留子控件外观）时，新实现直接用 `Adw.ButtonRow`（§6.4），不要再用 `Adw.ActionRow` + 后缀按钮 + `set_activatable_widget()` 拼。`ActionRow + set_activatable_widget` 保留给需要保留复选框、文件选择器、链接等子控件，或带副标题的行。现有 ActionRow 写法在下次改动该界面时迁移。
 
 ## 5 布局与容器
 
@@ -462,6 +478,8 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
   - 禁止把裸 `Gtk.TextView` / `Gtk.Picture` 直接塞进带圆角的容器而在两者上都不做上述处理；多行文本输入/只读预览一律走 §4.1 的 `create_text_input_card()`。此条只约束单个卡片容器，包裹 boxed-list 的滚动容器**不要**加 overflow 裁剪投影（见 §5.5、[dev/gtk-pitfalls.md](dev/gtk-pitfalls.md) 3.2）。
 - 纯说明文字不要包在卡片/带底框的容器里，避免制造可交互的错觉。
 - 文本密集区不引入带边框的普通按钮；轻量入口用 flat 按钮 + `dimmed`。
+- 底部可展开面板（peek / expanded）用 `Adw.BottomSheet`（`content` / `sheet` / `bottom-bar`），不要用 `Gtk.Revealer` 与手写拖拽自搭；先例：构建日志宿主（`document/document_viewgtk.py`、`preview_panel/preview_panel_viewgtk.py` 的 `build_log_host`）。
+- 流式换行的容器（标签、chip、按钮带）用 `Adw.WrapBox`（1.7+）；需要固定格子与键盘网格导航时仍用 `Gtk.FlowBox`（符号面板、配色方案平铺）。
 - 按钮尺寸与交互反馈遵循 Adwaita 默认规范，不手工硬编码尺寸或关闭原生点击动画。
 
 ### 5.2 内容限宽（Adw.Clamp）
@@ -492,7 +510,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 - 同一状态只用一种反馈通道，不在 Spinner、局部持续状态、Toast、模态框之间重复播报（通道选择见 §7）。
 - Spinner 只用于无法立即显示现有内容、且确实需要等待的加载；可能在极短时间内完成的操作应延迟显示或不显示，避免一闪而过。已有内容刷新时优先保留旧内容。整窗空白加载层只用于启动、会话恢复等阻塞性初始化，不用于普通保存、构建或面板切换。
-- `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。尺寸按具体加载层级选择，不为凑图标档位覆盖；当前全局 48px、预览/更新等局部 32px 是既有视觉锚点。
+- `Adw.Spinner` 没有 `start()` / `stop()`，可见性即播放开关：隐藏状态层，不要让静止 spinner 留在页面上。尺寸按具体加载层级选择，不为凑图标档位覆盖；当前全局 48px、预览/更新等局部 32px 是既有视觉锚点（Spinner 尺寸走 `set_size_request` 的容器锚点，不属于 §3.3 图标档；不要把 48px 推广到 symbolic 图标）。
 - **收起入口后仍生效的裁剪必须让入口可辨**：筛选条件在 popover 收起后继续裁剪列表时，入口按钮要留下可见差异，不得改用「关闭即清空」掩盖不可见状态——条件是用户刻意设置的。先例：Build Log 的 filter 按钮在非默认过滤生效时脱离 `flat`（同 welcome 页折叠按钮的 `flat` / 非 `flat` 约定），按下态仍只表达弹层开合；样式由 `BuildLogPanelPresenter._sync_filter_indicator` 在每次过滤值变更后回写，不另存一份状态。
 - 状态文案遵守 §8.3。
 
@@ -507,6 +525,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 **容器形态**
 
 - **帮助不是右栏的一页**：LaTeX 手册是与当前文档无关的参考资料，右栏三档（PDF / TikZ / Diff）却都是同一份源码的投影——并进同一个分段控件会在概念上撒谎，还会带来两个真实缺陷（查手册顶掉正在看的预览；帮助显隐跟着文档走，没有 LaTeX 文档时 F1 直接失效）。现在它是独立单例窗口（`setzer/workspace/help_window/help_window.py`，`Adw.Window` + `Adw.ToolbarView`，`set_transient_for(main_window)` 且非模态，关窗只隐藏以保留 WebView 历史/搜索词/几何），`show-help` 动作常驻启用、不受文档前提限制。入口：F1 / 汉堡菜单 / 命令面板（`Open Help` 与手册页结果）、以及编辑器里 Shift+F1 的光标处速查（`setzer/document/command_peek/`）。application accel 不进独立顶层窗口，窗口内的 Ctrl+F 由它自己的 `Gtk.ShortcutController`（GLOBAL 作用域）接管。
+- **侧栏导航优先原生切换器**：图标+文字的列表式侧栏导航（可带分组、筛选、空态、未读点/徽标）用 `Adw.ViewSwitcherSidebar`（libadwaita 1.9，控制 `Adw.ViewStack`，`activated` 信号配合抽屉开合）；左栏顶部的紧凑图标分段切换器与各页子视图切换器，迁移方向是 `Adw.ViewStack` + `Adw.InlineViewSwitcher`（`display-mode=ICONS`）——原生切换器自动与页面同步，`ViewStackPage.set_visible()` 控制档位显隐、`needs-attention` / `badge-number` 直接产生未读圆点/数字徽标，不再维护镜像 `ToggleGroup`、`_syncing_*` 标志与整组重建。现有手写切换器在改动对应界面时随迁移。
 - 左侧栏（结构/AI/git/协作四页）= `sidebar_split`，右栏（只有 PDF 预览一个面板）= `preview_split`，均为 `Adw.OverlaySplitView`。右侧预览在窗口窄于「三栏平铺最小总宽」时折叠为浮层抽屉；左侧栏更积极让位：右侧内联时，若保留左侧会让编辑器低于 `WINDOW_MIN_WIDTH` 的可用宽度，左侧先折叠为限宽抽屉（`left_sidebar_should_collapse`）；窗口再窄到连三栏最低配置都放不下时两侧都折叠。三栏阈值不是固定像素：由左栏工具栏最小宽 + 编辑器列最小宽（`EDITOR_MIN_WIDTH`）+ 右栏工具栏最小宽实时算出，字体/DPI/缩放变化后重算（`breakpoint.set_condition`），避免在已塞不下三列的宽度上继续挤压。
 - **两栏都打开时不让右栏被压窄**：右栏最小宽按「与折叠状态无关的最坏情况」测量（含返回按钮、面板工具栏里的窗口按钮），既作为 `preview_split` 的折叠阈值，也写进 `preview_split` 的 `min-sidebar-width`（PX 单位，仅内联时；折叠为全宽抽屉时重置为 1）。Adw 会按它把侧栏放宽到内容最小宽，编辑器先让位，因此不会出现右栏工具栏/PDF 被裁切。总宽仍不够时由左侧先让位、再整体折叠为抽屉。
 - **抽屉的退出入口**：`Adw.OverlaySplitView` 折叠时忽略 `sidebar-width-fraction`，直接使用 `max-sidebar-width`（宽窗为了允许大比例拖动设为 4000）。左栏在 `_update_left_collapse` 折叠时把 `max-sidebar-width` 收到 `SIDEBAR_NARROW_MAX_WIDTH`（320sp），抽屉不再铺满整窗，点击抽屉外即可收起；整窗另有 `WINDOW_MIN_WIDTH`（480px）下限，避免折叠后单栏编辑器被卡片/正文边距与行号槽裁切；右栏预览需要完整宽度（表格/PDF），保留全宽抽屉，靠工具栏行首的返回按钮退出（`setzer/widgets/panel_back_button.py`，`go-previous-symbolic`，文案复用既有 `Back`）。返回按钮只在该 split view 的 `collapsed` 为真时显示（显隐由 `workspace_viewgtk._sync_preview_back_buttons` 同步），并在收起动画期间保持可见，避免工具栏控件在滑动途中跳位。
@@ -621,14 +640,17 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - Esc 关闭由 Adw.Dialog 原生处理，语义即 Cancel（见 [dialog_viewgtk.py](../setzer/dialogs/helpers/dialog_viewgtk.py) 注释），不要在单个弹窗里拦截。原生 Esc 是挂在 floating / bottom sheet 的 `sheet_bin` 上的 LOCAL shortcut，只有焦点在弹窗子树里才生效；焦点在编辑器或为空时（典型：后台事件弹出确认框）由承载窗口的 `DialogEscapeController` 在冒泡阶段兜底关闭 `visible-dialog`。`Gtk.SearchEntry` 还会先消费 Esc（`stop-search`），焦点在搜索框时上述两条都失效：可收起的搜索栏接 `stop-search` 收起搜索态，常驻过滤框用 `close_dialog_on_stop_search()` 还原「关闭弹窗」，弹层里的搜索框直接 `popdown()`。
 - **标题相对整个 HeaderBar（即窗口全宽）居中**，不随两侧按钮宽度浮动。官方 Adw.HeaderBar 内部是 GtkCenterBox，GtkCenterLayout 全宽居中、仅在标题会被某侧按钮压住时才往内推；两侧按钮宽度不等（Cancel 宽于 Close、Next 换 Create）是常态，标题钉在窗口正中不动——这是刻意设计，否则按钮一变宽标题就跳。不为凑居中去平衡两侧按钮宽度；确有严格真居中需求的特例用 `Adw.HeaderBar:centering-policy=STRICT`（size group 强制两侧等宽）。空间不够时标题先压缩省略（Adw 设 shrink-center-last=FALSE），按钮组保宽。
 
-### 6.3 分段控件（Adw.ToggleGroup）
+### 6.3 分段控件（Adw.InlineViewSwitcher / Adw.ToggleGroup）
 
-面板/模式切换统一用 `Adw.ToggleGroup` 分段控件（先例：预览工具栏 pdf/snippet/diff 三档、侧栏面板切换），不用互斥 `Gtk.ToggleButton` 组。
+面板/模式切换统一用 libadwaita 原生切换组件，不用互斥 `Gtk.ToggleButton` 组。
 
+- **绑定页面的档位优先用 `Adw.ViewStack` + `Adw.InlineViewSwitcher`**（1.7+）：`InlineViewSwitcher` 就是分段控件形态（支持 `.flat` / `.round`、`display-mode` 取 `ICONS` / `LABELS` / `BOTH`），与 `ViewStack` 自动双向同步；页面 `set_visible()` 会自动隐藏对应档位，`needs-attention` / `badge-number` 由原生圆点 / 数字徽标呈现，无障碍角色为 tab-list / tab。预览工具栏 PDF/TikZ/Diff、侧栏面板与子视图切换等新改动优先用这套组合，现有手写镜像实现随改动迁移。
+- **标题栏里的视图切换用 `Adw.ViewSwitcher`**（图标+文字，`policy` 控制横排 / 竖排），窄窗可用 `Adw.ViewSwitcherBar` + `Adw.Breakpoint` 降级；先例：协作讨论窗（`discuss_window.py`）。
+- 只有档位不绑定 `Adw.ViewStack` 页面（或需要非页面状态同步）时才单独用 `Adw.ToggleGroup` 手动绑定；此时仍按下方规则维护双向同步。先例：预览工具栏 pdf/snippet/diff 三档、侧栏面板切换。
 - **一档一个「当前文档的投影」**：预览工具栏的档位是同一份源码的三种呈现（PDF / TikZ 片段 / Diff），因此可以并列；与当前文档无关的资料（LaTeX 手册）不属于任何一档——帮助曾是第四档，2026-12 改为独立参考资料窗口（`setzer/workspace/help_window/help_window.py`），因为它与文档无关，且查手册会顶掉正在看的预览。
 - **胶囊（`.round`）只给「紧凑二元开关」，不给多档或满宽分段**：判据是档位数与布局形态，不是单纯的「两档」。两档、短标签或图标、不 `hexpand` 的紧凑开关用 libadwaita 内置 `add_css_class('round')`（底槽 `border-radius: 17px`、选中档 `14px`，不写自定义 CSS），与常规圆角矩形分段形成层次区分。先例：Git 页 Changes/Commits（`setzer/workspace/sidebar/git/git_page_viewgtk.py`）、AI 页 Annotations/Agent（`setzer/workspace/sidebar/ai_page/ai_page_viewgtk.py`）、协作讨论窗 Open/All（`setzer/collab/discuss_window.py`）。反例同样是两档但 `hexpand=True` 满宽等分的：AI 页 Current/History、Todos 的 This Document/All Documents、Diff 的 Pending/Accepted——胶囊端头拉满一行会变形，保持默认形态；三档及以上（预览 PDF/TikZ/Diff、侧栏面板切换）自然用默认圆角矩形。
-- 恒有一档激活。`get_active()` 是 guint 索引，未选中时返回 `G_MAXUINT` 而非负数，兜底判断必须写 `active >= group.get_n_toggles()`，不要写 `active < 0`（永不成立）。
-- 程序化 `set_active` 触发的回调，用 `_syncing_*` 标志位压掉，防止同步循环。
+- 单独使用 `Adw.ToggleGroup` 时：恒有一档激活。`get_active()` 是 guint 索引，未选中时返回 `G_MAXUINT` 而非负数，兜底判断必须写 `active >= group.get_n_toggles()`，不要写 `active < 0`（永不成立）。
+- 单独使用 `Adw.ToggleGroup` 时，程序化 `set_active` 触发的回调（以及与 `Gtk.Stack` 的镜像同步）用 `_syncing_*` 标志位压掉，防止同步循环；绑定页面的档位改用 `Adw.ViewStack` + `Adw.InlineViewSwitcher` 后不需要手写这层同步。
 
 ### 6.4 偏好项行组件
 
@@ -640,8 +662,13 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 | 单选 / 下拉 | `Adw.ComboRow` |
 | 数值 | `Adw.SpinRow` |
 | 文本输入 | `Adw.EntryRow` |
+| 整行动作（导出 / 导入 / 恢复 / 重置等） | `Adw.ButtonRow` |
+| 折叠的高级选项 | `Adw.ExpanderRow` |
 
 确认式对话框（Insert / Save / Apply）同样使用上表行组件；开关选型的理由见 4.4，不再援引「确认后生效必须用复选框」的旧说法。
+
+- `Adw.ActionRow` 用于需要副标题、后缀控件（开关 / 下拉 / 输入 / 按钮）或自定义内容的应用；整行动作优先 `Adw.ButtonRow`，不要把裸 `Gtk.Button` 直接加进 `Adw.PreferencesGroup`（会浮在卡片外）。
+- 整行动作行的 `Adw.ButtonRow` 本身就是点击热区，不需要再配后缀按钮或 `set_activatable_widget()`。
 
 ### 6.5 弹窗默认尺寸与可调性
 
