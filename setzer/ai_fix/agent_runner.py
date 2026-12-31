@@ -381,14 +381,46 @@ def render_template(template, prompt, filename, cwd):
     return out
 
 
-def _powershell_encoded_command(inner_args):
+def _escape_winps_native_arg(argument):
+    '''为 Windows PowerShell 5.1 调 native 子进程预先转义参数。
+
+    PS 5.1 给含空格/引号的参数套双引号时不转义内部引号（PS 7.3+ 才修复），
+    native 子进程（Agent CLI 本体，或 npm 安装的 *.ps1 垫片再调 node）按
+    CommandLineToArgvW 规则会把内部引号当成引号边界，含 " 的参数被拆成
+    多个 argv。这里按 CRT 规则预先把引号与尾随反斜杠转义，PS 5.1 原样套
+    引号后，native 侧还原出的仍是原文。不含空格/引号的参数不会被套引号，
+    原样返回。
+    '''
+    if not any(ch in argument for ch in ' \t"'):
+        return argument
+    out = []
+    backslashes = 0
+    for ch in argument:
+        if ch == '\\':
+            backslashes += 1
+        elif ch == '"':
+            out.append('\\' * (backslashes * 2 + 1) + '"')
+            backslashes = 0
+        else:
+            out.append('\\' * backslashes + ch)
+            backslashes = 0
+    out.append('\\' * (backslashes * 2))
+    return ''.join(out)
+
+
+def _powershell_encoded_command(inner_args, escape_native_quotes=False):
     '''把 Agent 命令编码成 PowerShell -EncodedCommand 需要的 base64 脚本。
 
     单引号字符串是 PowerShell 的字面量（$ 与反引号都不展开），内部单引号
     用两个单引号转义；整体以 & 调用，参数不会再被解析成命令文本。
+    escape_native_quotes=True 时额外做 Windows PowerShell 5.1 的 native 参数
+    转义（见 _escape_winps_native_arg）。
     '''
     def quote(argument):
-        return "'" + str(argument).replace("'", "''") + "'"
+        text = str(argument)
+        if escape_native_quotes:
+            text = _escape_winps_native_arg(text)
+        return "'" + text.replace("'", "''") + "'"
 
     script = '& ' + ' '.join(quote(argument) for argument in inner_args)
     return base64.b64encode(script.encode('utf-16-le')).decode('ascii')
@@ -438,8 +470,13 @@ def _build_terminal_command(terminal_path, spec, cwd, inner_args):
 
     if inner_args and spec.get('encoded_command'):
         # PowerShell 只接受一条已编码的脚本，避免把参数当命令文本解析。
+        # Windows PowerShell 5.1 需要预先转义 native 参数的引号；pwsh 7.3+
+        # 已正确处理，不能重复转义。
+        escape_native_quotes = os.path.basename(terminal_path).lower().startswith(
+            'powershell')
         final_cmd.append('-EncodedCommand')
-        final_cmd.append(_powershell_encoded_command(inner_args))
+        final_cmd.append(_powershell_encoded_command(
+            inner_args, escape_native_quotes))
     elif inner_args:
         final_cmd.append(sep)
         final_cmd.extend(inner_args)
