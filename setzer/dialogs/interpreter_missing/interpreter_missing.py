@@ -17,10 +17,12 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 import gi
+gi.require_version('Gtk', '4.0')
+gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw
+from gi.repository import Gtk, Gdk, Adw
 
-from setzer.helpers import install_guide, sandbox
+from setzer.helpers import install_guide, install_prompts, sandbox
 
 
 class InterpreterMissingDialog(object):
@@ -56,6 +58,13 @@ Or choose a different interpreter in Preferences.''').format(
             heading=_('LaTeX Interpreter Is Missing'),
             body=body)
         self.view.add_response('cancel', _('Cancel'))
+        # 与首选项「未找到解释器」行同款的按钮：复制给 AI Agent 的安装提示词、
+        # 打开官方下载页；Flatpak 里两者都不适用（要装 SDK 扩展），只留原有按钮。
+        self._download_uri = None
+        if not sandbox.is_flatpak():
+            self.view.add_response('copy', _('Copy Install Prompt'))
+            self._download_label, self._download_uri = install_guide.latex_download_link()
+            self.view.add_response('download', self._download_label)
         self.view.add_response('preferences', _('Go to Preferences'))
         self.view.set_response_appearance('preferences', Adw.ResponseAppearance.SUGGESTED)
         self.view.set_default_response('preferences')
@@ -63,5 +72,10 @@ Or choose a different interpreter in Preferences.''').format(
 
     def dialog_process_response(self, dialog, result):
         response_id = dialog.choose_finish(result)
-        if response_id == 'preferences':
+        if response_id == 'copy':
+            clipboard = Gdk.Display.get_default().get_clipboard()
+            clipboard.set_content(Gdk.ContentProvider.new_for_value(install_prompts.latex()))
+        elif response_id == 'download' and self._download_uri:
+            Gtk.show_uri(self.main_window, self._download_uri, Gdk.CURRENT_TIME)
+        elif response_id == 'preferences':
             self.preferences_dialog.run()
