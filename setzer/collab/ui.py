@@ -1113,6 +1113,12 @@ class CollabHeaderController(object):
             'texwerk_unavailable': _('TeXWerk is not ready.'),
             'epoch_changed': _('Project was reloaded on the server.'),
         }
+        if raw.startswith('texwerk_unavailable:'):
+            # 探测失败时调用方把具体原因（bwrap_missing / node_too_old …）
+            # 包在 texwerk_unavailable: 前缀里；直接取外层码只会得到笼统的
+            # "TeXWerk is not ready."，把真正原因吞掉。
+            inner_code = raw.split(':', 1)[1].split(':', 1)[0]
+            return reasons.get(inner_code, reasons['texwerk_unavailable'])
         if raw.startswith('spawn_failed:'):
             return reasons['spawn_failed']
         if raw.startswith('process_exited') or raw.startswith('timeout'):
