@@ -130,13 +130,31 @@ class HamburgerMenu(object):
         command_palette = Gio.MenuItem.new(_('Command Palette'), 'win.show-command-palette')
 
         section_commands.append_item(command_palette)
-        # 全屏类视图命令低频，且都带快捷键（F11 / Shift+Ctrl+F），
-        # 归入 View 子菜单，主菜单只保留一个入口。
+        # 视图类命令统一收进 View 子菜单：面板显隐、缩放、代码折叠、全屏。
+        # 这些动作都在命令面板里可搜到，且多数带快捷键（F9 / F4 / Ctrl+0 /
+        # F11 / Shift+Ctrl+F），菜单项右侧的快捷键提示由 GtkPopoverMenu 按
+        # application accel 自动渲染，改键后自动跟随。
         self.view_section = Gio.Menu()
-        self.view_section.append(_('Toggle Fullscreen'), 'win.toggle-fullscreen')
+        view_panels = Gio.Menu()
+        view_panels.append(_('Toggle Left Sidebar'), 'win.toggle-left-sidebar')
+        view_panels.append(_('Toggle PDF Preview'), 'win.toggle-preview')
+        view_panels.append(_('Build Log'), 'win.toggle-build-log')
+        self.view_section.append_section(None, view_panels)
+        view_zoom = Gio.Menu()
+        view_zoom.append(_('Zoom In'), 'win.zoom-in')
+        view_zoom.append(_('Zoom Out'), 'win.zoom-out')
+        view_zoom.append(_('Reset Zoom'), 'win.reset-zoom')
+        self.view_section.append_section(None, view_zoom)
+        view_fold = Gio.Menu()
+        view_fold.append(_('Fold All'), 'win.fold-all')
+        view_fold.append(_('Unfold All'), 'win.unfold-all')
+        self.view_section.append_section(None, view_fold)
+        view_window = Gio.Menu()
+        view_window.append(_('Toggle Fullscreen'), 'win.toggle-fullscreen')
         # 全窗口 PDF 预览：编辑器整列收起，只留 PDF。与系统全屏（F11）
         # 相互独立，可叠加。
-        self.view_section.append(_('Fullscreen PDF Preview'), 'win.toggle-preview-presentation')
+        view_window.append(_('Fullscreen PDF Preview'), 'win.toggle-preview-presentation')
+        self.view_section.append_section(None, view_window)
         section_commands.append_submenu(_('View'), self.view_section)
         self.menu_model.append_section(None, section_commands)
 
