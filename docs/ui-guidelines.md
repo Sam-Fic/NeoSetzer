@@ -482,9 +482,7 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 
 ### 5.4 文本密集区的轻量入口
 
-状态栏等文本密集区域的可点击入口用 flat `Gtk.Button` 包 `caption` + `dimmed` 的子 label（先例：状态栏磁盘变更提示），CSS 上收敛按钮内边距与相邻 label 的视觉密度一致（见 `.editor-statusbar > button`），不引入带边框的普通按钮。构建结果指示（`.build-status-pill`）不进状态栏行内，而是作为大胶囊悬浮在编辑器左下角（`DocumentView.overlay` 上的 `halign=START` / `valign=END`，`margin_start` 18px、基础 `margin_bottom` 12px 与预览页码指示器一致，`measure-overlay=False` 不参与状态栏或编辑区测宽）。
-
-**构建结果大胶囊规格**：46px 外高（与页码指示器胶囊一致）、999px 圆角，`16px` 图标 + `body` 正文计数；`padding` 为 `0 18px 0 15px`（左 `15px` 由 `(46 - 16) / 2` 推出，使图标圆心恰好落在左端圆角圆心 `(23, 23)`，图标不加额外 margin），内层盒 `min-height: 22px`（偶数高，避免奇数行高引起整数分配偏移 1px），图标文字间距 `6px`（`sm` 档）。配色用实色语义底对：仅警告 `@warning_bg_color` + `@warning_fg_color`，有错误 `@error_bg_color` + `@error_fg_color`，配 `0 1px 3px @setzer_shadow_deep` 投影；明暗主题均不透底，颜色之外始终带图标与文字，高对比度主题补 `inset 0 0 0 1px @borders` 内描边。底部构建日志摘要条（peek）/面板（expanded）出现时按 `BottomSheet` 的 `bottom-bar-height` / `sheet-height` 增加 `margin_bottom` 把胶囊顶到日志上方；无构建记录或干净构建（0 错 0 警）时隐藏，点击展开构建日志。
+状态栏等文本密集区域的可点击入口用 flat `Gtk.Button` 包 `caption` + `dimmed` 的子 label（先例：状态栏磁盘变更提示），CSS 上收敛按钮内边距与相邻 label 的视觉密度一致（见 `.editor-statusbar > button`），不引入带边框的普通按钮。例外：构建结果指示用彩色胶囊（`.build-status-pill`），仅警告为黄、有错误为红；颜色之外始终带图标与文字，且不增加状态栏高度。
 
 ### 5.5 侧栏
 
