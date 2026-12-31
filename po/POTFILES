@@ -1,4 +1,4 @@
-# generated on to. 31. des. 12:09:41 +0000 2026
+# generated on Thu Dec 31 08:18:40 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -144,6 +144,7 @@
 ./setzer/dialogs/preferences/pages/page_editor.py
 ./setzer/dialogs/preferences/pages/page_shortcuts.py
 ./setzer/dialogs/preferences/pages/page_snippets.py
+./setzer/dialogs/preferences/pages/page_widgets.py
 ./setzer/dialogs/preferences/pages/snippet_guide.py
 ./setzer/dialogs/preferences/preferences.py
 ./setzer/dialogs/preferences/preferences_viewgtk.py
@@ -312,6 +313,7 @@
 ./setzer/helpers/build_info.py
 ./setzer/helpers/build_status_text.py
 ./setzer/helpers/clamp.py
+./setzer/helpers/clipboard.py
 ./setzer/helpers/config_dir_migration.py
 ./setzer/helpers/debug_info.py
 ./setzer/helpers/decode_output.py
@@ -353,6 +355,7 @@
 ./setzer/helpers/update_check.py
 ./setzer/helpers/uri_launcher.py
 ./setzer/helpers/viewer_protocol.py
+./setzer/helpers/view_switcher.py
 ./setzer/helpers/window_size.py
 ./setzer/helpers/win_dpi.py
 ./setzer/helpers/zoom_css.py
@@ -373,7 +376,6 @@
 ./setzer/popovers/document_switcher/__init__.py
 ./setzer/popovers/hamburger_menu/hamburger_menu.py
 ./setzer/popovers/hamburger_menu/__init__.py
-./setzer/popovers/helpers/adw_popover_menu.py
 ./setzer/popovers/helpers/gio_menu_builder.py
 ./setzer/popovers/helpers/__init__.py
 ./setzer/popovers/__init__.py
