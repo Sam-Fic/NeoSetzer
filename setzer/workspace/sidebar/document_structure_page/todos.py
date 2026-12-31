@@ -158,4 +158,4 @@ class TodosSection(object):
         self.view.populate()
         if document is None:
             self.todos = list()
-            self.view._ctx_todo = None
+            self.view._ctx_item = None

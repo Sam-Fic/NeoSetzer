@@ -21,7 +21,6 @@ gi.require_version('Adw', '1')
 from gi.repository import Gio
 
 import setzer.workspace.sidebar.document_structure_page.sidebar_list_viewgtk as sidebar_list_view
-from setzer.app.service_locator import ServiceLocator
 
 
 class BookmarksSectionView(sidebar_list_view.SidebarListView):
@@ -33,8 +32,6 @@ class BookmarksSectionView(sidebar_list_view.SidebarListView):
             _('No Bookmarks'),
             _('Press Ctrl+F2 on a line to add a bookmark')
         )
-        # 右键菜单上下文：被右键的 bookmark，win.bookmark-ctx-* action 激活时读取。
-        self._ctx_bookmark = None
         self.sidebar.set_menu_model(self._build_menu_model())
         self._register_context_actions()
 
@@ -77,37 +74,14 @@ class BookmarksSectionView(sidebar_list_view.SidebarListView):
         menu.append_section(None, actions_section)
         return menu
 
-    def _register_context_actions(self):
-        main_window = ServiceLocator.get_main_window()
-        if main_window is None:
-            return
-        if main_window.lookup_action('bookmark-ctx-jump-to') is not None:
-            return
-
-        def add(name, callback):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect('activate', callback)
-            main_window.add_action(action)
-
-        add('bookmark-ctx-jump-to', self._on_action_jump_to)
-        add('bookmark-ctx-remove', self._on_action_remove)
-
-    def _on_setup_menu(self, sidebar, item):
-        self._register_context_actions()
-        self._ctx_bookmark = getattr(item, 'item_data', None) if item is not None else None
-        self._set_ctx_actions_enabled(self._ctx_bookmark is not None)
-
-    def _set_ctx_actions_enabled(self, enabled):
-        main_window = ServiceLocator.get_main_window()
-        if main_window is None:
-            return
-        for name in ('bookmark-ctx-jump-to', 'bookmark-ctx-remove'):
-            action = main_window.lookup_action(name)
-            if action is not None:
-                action.set_enabled(enabled)
+    def _context_action_specs(self):
+        return (
+            ('bookmark-ctx-jump-to', self._on_action_jump_to),
+            ('bookmark-ctx-remove', self._on_action_remove),
+        )
 
     def _on_action_jump_to(self, action, parameter):
-        self.model.jump_to_bookmark(self._ctx_bookmark)
+        self.model.jump_to_bookmark(self._ctx_item)
 
     def _on_action_remove(self, action, parameter):
-        self.model.remove_bookmark(self._ctx_bookmark)
+        self.model.remove_bookmark(self._ctx_item)

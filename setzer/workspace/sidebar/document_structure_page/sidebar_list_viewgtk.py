@@ -18,7 +18,9 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gio, Gtk
+
+from setzer.app.service_locator import ServiceLocator
 
 
 class SidebarListView(Gtk.Box):
@@ -88,6 +90,10 @@ class SidebarListView(Gtk.Box):
 
         self._sections = {}
         self._items = list()
+
+        # 右键菜单上下文：被右键条目的 item_data（无目标时为 None），
+        # win.*-ctx-* action 激活时读取。
+        self._ctx_item = None
 
         # 签名短路：与 StructureWidget.populate_if_changed 同机制。打字时
         # 数据未变 → 跳过重建；签名含 id(document) → 文档切换强制重建。
@@ -174,9 +180,49 @@ class SidebarListView(Gtk.Box):
         if item is not None and getattr(item, 'item_data', None) is not None:
             self.model.on_row_activated(item)
 
+    # ---------- 右键菜单 action ----------
+
+    def _context_action_specs(self):
+        '''子类覆写：返回 [(action_name, callback), ...]（按菜单顺序）。'''
+        return ()
+
+    def _register_context_actions(self):
+        '''在 main_window 上注册带 win. 前缀的上下文 action（幂等）。
+
+        把 action 注册到窗口而非 PopoverMenu，可避免 Gtk.PopoverMenu 基于
+        menu model 渲染的菜单项在点击时无法解析到 action group 的问题。
+        action 不带参数，操作对象由 setup-menu 记录的 self._ctx_item 提供。
+        '''
+        specs = self._context_action_specs()
+        if not specs:
+            return
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        if main_window.lookup_action(specs[0][0]) is not None:
+            return  # 已经注册过
+        for name, callback in specs:
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', callback)
+            main_window.add_action(action)
+
+    def _set_ctx_actions_enabled(self, enabled):
+        main_window = ServiceLocator.get_main_window()
+        if main_window is None:
+            return
+        for name, _callback in self._context_action_specs():
+            action = main_window.lookup_action(name)
+            if action is not None:
+                action.set_enabled(enabled)
+
     def _on_setup_menu(self, sidebar, item):
         '''右键菜单弹出前回调：item 为被右键的 AdwSidebarItem（点空白处
-        时为 None）。子类覆写以更新 _ctx_* 上下文；菜单模型为常驻静态模型
-        的子类（labels/todos）无需重建，条件化菜单的子类（files）在此重建。
+        时为 None）。记录上下文后按有无目标启停各 action。
         '''
-        pass
+        self._register_context_actions()
+        self._ctx_item = getattr(item, 'item_data', None) if item is not None else None
+        self._update_ctx_actions()
+
+    def _update_ctx_actions(self):
+        '''默认：有上下文时全部启用，空白处右键全部置灰。'''
+        self._set_ctx_actions_enabled(self._ctx_item is not None)

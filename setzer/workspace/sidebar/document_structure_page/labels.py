@@ -114,4 +114,4 @@ class LabelsSection(object):
             # populate 的签名含 id(None)，从旧文档切到空时一定会重建；
             # 再清空模型和右键上下文，避免继续持有旧 Document 条目。
             self.labels = list()
-            self.view._ctx_label = None
+            self.view._ctx_item = None

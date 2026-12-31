@@ -43,8 +43,6 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
             _('The main document is always shown. Add \\input{...} or \\include{...} to include other files.')
         )
 
-        # 右键菜单上下文：被右键的 (kind, entry)，win.file-ctx-* action 读取。
-        self._ctx_item = None
         # Adw.Sidebar 只有 :menu-model 非空时才响应右键：adw-sidebar.c 的
         # open_context_menu() 先取模型、为空直接 return，之后才发 setup-menu，
         # 且取到的模型在发信号前已快照。因此这里常驻挂一份静态模型，条目
@@ -174,32 +172,17 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
 
         return item
 
-    def _register_context_actions(self):
-        '''在 main_window 上注册带 win. 前缀的上下文 action。
-
-        把 action 注册到窗口而非 PopoverMenu，可避免 Gtk.PopoverMenu 基于
-        menu model 渲染的菜单项在点击时无法解析到 action group 的问题。
-        action 不带参数，操作对象由 setup-menu 记录在 self._ctx_item 里。
-        '''
-        main_window = ServiceLocator.get_main_window()
-        if main_window is None:
-            return
-        if main_window.lookup_action('file-ctx-open-folder') is not None:
-            return  # 已经注册过
-
-        def add(name, callback):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect('activate', callback)
-            main_window.add_action(action)
-
-        add('file-ctx-copy-path', self._on_file_ctx_copy_path)
-        add('file-ctx-copy-relative-path', self._on_file_ctx_copy_relative_path)
-        add('file-ctx-open-folder', self._on_file_ctx_open_folder)
-        add('file-ctx-open-terminal', self._on_file_ctx_open_terminal)
-        add('file-ctx-save-as', self._on_file_ctx_save_as)
-        add('file-ctx-set-root', self._on_file_ctx_set_root)
-        add('file-ctx-unset-root', self._on_file_ctx_unset_root)
-        add('file-ctx-close', self._on_file_ctx_close)
+    def _context_action_specs(self):
+        return (
+            ('file-ctx-copy-path', self._on_file_ctx_copy_path),
+            ('file-ctx-copy-relative-path', self._on_file_ctx_copy_relative_path),
+            ('file-ctx-open-folder', self._on_file_ctx_open_folder),
+            ('file-ctx-open-terminal', self._on_file_ctx_open_terminal),
+            ('file-ctx-save-as', self._on_file_ctx_save_as),
+            ('file-ctx-set-root', self._on_file_ctx_set_root),
+            ('file-ctx-unset-root', self._on_file_ctx_unset_root),
+            ('file-ctx-close', self._on_file_ctx_close),
+        )
 
     def _ctx_filename(self):
         if self._ctx_item is None:
@@ -269,15 +252,6 @@ class FilesSectionView(sidebar_list_view.SidebarListView):
         menu.append_section(None, close_section)
 
         return menu
-
-    def _on_setup_menu(self, sidebar, item):
-        # 惰性补注册：万一初始化顺序导致 __init__ 时 main_window 尚未就绪，
-        # 这里再尝试一次（_register_context_actions 内部幂等）。
-        self._register_context_actions()
-
-        # 记录被右键的条目（菜单关闭时 item 为 None），再按它启停 action。
-        self._ctx_item = getattr(item, 'item_data', None)
-        self._update_ctx_actions()
 
     def _update_ctx_actions(self):
         main_window = ServiceLocator.get_main_window()

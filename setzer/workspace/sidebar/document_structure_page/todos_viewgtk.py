@@ -22,7 +22,6 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk, Gio
 
 import setzer.workspace.sidebar.document_structure_page.sidebar_list_viewgtk as sidebar_list_view
-from setzer.app.service_locator import ServiceLocator
 
 
 class TodosSectionView(sidebar_list_view.SidebarListView):
@@ -34,8 +33,6 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
             _('No To-Dos'),
             _('Add \\todo{...} to keep track of tasks')
         )
-        # 右键菜单上下文：被右键的 todo，win.todo-ctx-* action 激活时读取。
-        self._ctx_todo = None
         # 菜单为静态三项（Jump to / Copy / Mark as Done），常驻挂到
         # sidebar.menu_model；被右键的 todo 由 setup-menu 信号更新，
         # 空白处右键（无上下文）时在 setup-menu 里禁用三项。
@@ -102,52 +99,18 @@ class TodosSectionView(sidebar_list_view.SidebarListView):
 
         return menu
 
-    def _register_context_actions(self):
-        '''在 main_window 上注册带 win. 前缀的上下文 action。
-
-        把 action 注册到窗口而非 PopoverMenu，可避免 Gtk.PopoverMenu 基于
-        menu model 渲染的菜单项在点击时无法解析到 action group 的问题
-        （与 files_viewgtk 的修复相同，见 commit 9c8e0c23）。
-        '''
-        main_window = ServiceLocator.get_main_window()
-        if main_window is None:
-            return
-        if main_window.lookup_action('todo-ctx-jump-to') is not None:
-            return  # 已经注册过
-
-        def add(name, callback):
-            action = Gio.SimpleAction.new(name, None)
-            action.connect('activate', callback)
-            main_window.add_action(action)
-
-        add('todo-ctx-jump-to', self._on_action_jump_to)
-        add('todo-ctx-copy', self._on_action_copy)
-        add('todo-ctx-delete', self._on_action_delete)
-
-    def _on_setup_menu(self, sidebar, item):
-        # 惰性补注册：万一初始化顺序导致 __init__ 时 main_window 尚未就绪，
-        # 这里再尝试一次（_register_context_actions 内部幂等）。
-        self._register_context_actions()
-        # 记录被右键的 todo（点空白处时 item 为 None）。
-        self._ctx_todo = getattr(item, 'item_data', None) if item is not None else None
-        # 空白处右键也走同一条 setup-menu 通路：三项一律置灰，避免显示
-        # 可点击、点了却毫无反应（presenter 侧对 None 直接 return）。
-        self._set_ctx_actions_enabled(self._ctx_todo is not None)
-
-    def _set_ctx_actions_enabled(self, enabled):
-        main_window = ServiceLocator.get_main_window()
-        if main_window is None:
-            return
-        for name in ('todo-ctx-jump-to', 'todo-ctx-copy', 'todo-ctx-delete'):
-            action = main_window.lookup_action(name)
-            if action is not None:
-                action.set_enabled(enabled)
+    def _context_action_specs(self):
+        return (
+            ('todo-ctx-jump-to', self._on_action_jump_to),
+            ('todo-ctx-copy', self._on_action_copy),
+            ('todo-ctx-delete', self._on_action_delete),
+        )
 
     def _on_action_jump_to(self, action, parameter):
-        self.model.jump_to_todo(self._ctx_todo)
+        self.model.jump_to_todo(self._ctx_item)
 
     def _on_action_copy(self, action, parameter):
-        self.model.copy_todo(self._ctx_todo)
+        self.model.copy_todo(self._ctx_item)
 
     def _on_action_delete(self, action, parameter):
-        self.model.delete_todo(self._ctx_todo)
+        self.model.delete_todo(self._ctx_item)
