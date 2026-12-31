@@ -65,7 +65,7 @@ NeoSetzer 保留 Setzer 熟悉的「编辑—构建—预览」工作流，同�
 
 ## 致谢
 
-NeoSetzer 是 [Setzer](https://github.com/cvfosammmm/Setzer) 的 fork，原作者为 Robert Griesel 及其贡献者。上游项目的代码贡献者与译者已在 [AUTHORS.md](AUTHORS.md) 和应用内“关于”对话框中标注。
+NeoSetzer 是 [Setzer](https://github.com/cvfosammmm/Setzer) 的 fork，原作者为 Robert Griesel 及其贡献者。上游项目与本 fork 的代码贡献者（含 PR 提交者）与译者已在 [AUTHORS.md](AUTHORS.md) 和应用内“关于”对话框中标注。
 
 NeoSetzer 从其他 LaTeX 编辑器中汲取了一些灵感。例如，侧边栏中的符号大多与 LaTeXila 中的相同、自动补全建议大多与 Texmaker 相同。语法高亮方案基于 GtkSourceView 中的 Tango 方案和 Gnome Builder 方案。
 

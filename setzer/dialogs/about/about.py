@@ -71,9 +71,12 @@ class AboutDialog(object):
         # Fork maintainer: shown as a separate credits section with a clickable
         # GitHub link. Adw.AboutDialog auto-detects URLs in credit entries.
         self.view.add_credit_section(_('Fork Maintainer'), ['Sam-Fic https://github.com/Sam-Fic'])
-        # Upstream contributors with code commits (translators are listed via
-        # translator-credits). Names follow their git author identity.
+        # Code contributors, including upstream commits and pull requests to
+        # this fork (translators are listed via translator-credits). Names
+        # follow their git author identity.
         self.view.add_credit_section(_('Contributors'), [
+            'Leo666 https://github.com/LEO666113',
+            'Cameron Penne https://github.com/CameronLP',
             'Stephan Lachnit <stephanlachnit@protonmail.com>',
             'Óscar Fernández Díaz https://github.com/oscfdezdz',
             'Evamvid Sharma <evamvid@gmail.com>',

@@ -17,6 +17,11 @@ Translation credit is also shown in the in-app About dialog through each
 
 - Robert Griesel — original author and maintainer of Setzer
 
+## Fork contributors
+
+- Leo666 (@LEO666113) — first pull request to NeoSetzer (not merged)
+- Cameron Penne (@CameronLP) — feature and bug-fix pull requests to NeoSetzer
+
 ## Code and documentation contributors
 
 - André Apitzsch
