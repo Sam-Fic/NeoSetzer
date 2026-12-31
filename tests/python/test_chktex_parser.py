@@ -386,7 +386,10 @@ class ChktexPreferenceStateTest(unittest.TestCase):
         ast.fix_missing_locations(module)
         exec(compile(module, str(self.source_path), 'exec'), namespace)
         page = namespace['PageEditor']()
-        page.view = types.SimpleNamespace(option_chktex=FakeChktexSwitch())
+        page.view = types.SimpleNamespace(
+            option_chktex=FakeChktexSwitch(),
+            install_chktex_row=types.SimpleNamespace(
+                set_visible=lambda value: None))
         page._chktex_switch_handler_id = None
         page.values = {'chktex_enabled': True}
         page.set_value = Mock(side_effect=self._set_setting(page))

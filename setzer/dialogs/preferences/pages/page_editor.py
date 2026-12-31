@@ -24,13 +24,14 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, Adw, GLib
+from gi.repository import Gtk, Gdk, Adw, GLib
 from gi.repository import GtkSource
 from gi.repository import Pango
 
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import install_prompts
 from setzer.helpers import toast as toast_helpers
 from setzer.helpers.clamp import scale_adw_clamps
 from setzer.app.font_manager import FontManager
@@ -203,6 +204,7 @@ class PageEditor(object):
                 'notify::selected', self.on_spellchecking_language_changed)
             self.view.spellchecking_words_row.connect(
                 'activated', self.on_manage_words_clicked)
+            self.view.install_spellchecking_row.set_visible(False)
         else:
             self.view.option_spellchecking.set_active(False)
             self.view.option_spellchecking.set_sensitive(False)
@@ -210,12 +212,17 @@ class PageEditor(object):
             self.view.spellchecking_words_row.set_sensitive(False)
             self.view.option_spellchecking.set_subtitle(_(
                 'Unavailable: install pyenchant and hunspell dictionaries to enable'))
+            self.view.install_spellchecking_row.set_visible(True)
+        self.view.copy_spellchecking_prompt_button.connect(
+            'clicked', self.on_spellchecking_prompt_clicked)
 
         # ---- chktex 实时检查（可选外部依赖，缺 chktex 时置灰）----
         # 首次初始化与对话框复用走同一流程，确保先连接 notify::active 再
         # 回填开关：若设置为开而控件此前为关，状态跳变必须广播给 linter。
         self._chktex_switch_handler_id = None
         self.refresh_external_state()
+        self.view.copy_chktex_prompt_button.connect(
+            'clicked', self.on_chktex_prompt_clicked)
 
         # 同步到预览 SourceView（初始状态）。
         self._apply_preview_space_drawer()
@@ -564,6 +571,7 @@ class PageEditor(object):
             self._connect_chktex_switch()
             self.view.option_chktex.set_active(
                 self.settings.get_value('preferences', 'chktex_enabled'))
+            self.view.install_chktex_row.set_visible(False)
         else:
             if self._chktex_switch_handler_id is not None:
                 self.view.option_chktex.disconnect(self._chktex_switch_handler_id)
@@ -572,6 +580,26 @@ class PageEditor(object):
             self.view.option_chktex.set_sensitive(False)
             self.view.option_chktex.set_subtitle(_(
                 'Unavailable: install chktex to enable'))
+            self.view.install_chktex_row.set_visible(True)
+
+    def on_chktex_prompt_clicked(self, button):
+        '''把安装 chktex 的说明复制进剪贴板，交给用户的 AI Agent 执行。'''
+        self._copy_agent_prompt(button, install_prompts.chktex())
+
+    def on_spellchecking_prompt_clicked(self, button):
+        '''把启用拼写检查（pyenchant + hunspell 词典）的说明复制给 AI Agent。'''
+        self._copy_agent_prompt(button, install_prompts.spellchecking())
+
+    def _copy_agent_prompt(self, button, text):
+        '''复制提示词并就地把按钮图标换成对勾，2 秒后还原（与构建页同款）。'''
+        clipboard = Gdk.Display.get_default().get_clipboard()
+        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
+        button.set_icon_name('object-select-symbolic')
+        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
+
+    def _reset_copy_button(self, button):
+        button.set_icon_name('edit-copy-symbolic')
+        return False
 
     def teardown(self):
         '''断开挂在长生命周期对象上的 handler，使重建时旧页面可被回收。'''
@@ -906,6 +934,41 @@ def _create_scaled_scheme_preview(scheme):
 
 class PageEditorView(Adw.PreferencesPage):
 
+    @staticmethod
+    def _create_install_button(label, uri):
+        '''与构建页同款的普通按钮；点击用系统默认方式打开链接。'''
+        button = Gtk.Button(label=label)
+        button.set_valign(Gtk.Align.CENTER)
+        button.connect('clicked', PageEditorView.on_install_button_clicked, uri)
+        return button
+
+    @staticmethod
+    def on_install_button_clicked(button, uri):
+        Gtk.show_uri(button.get_root(), uri, Gdk.CURRENT_TIME)
+
+    @classmethod
+    def _create_install_row(cls, title, uri, link_label):
+        '''「未安装」行：标题 + 复用副标题 + 复制提示词图标 + 打开项目页按钮。
+
+        默认隐藏，由控制器按依赖探测结果显隐；返回 (行, 复制提示词按钮)，
+        复制按钮由控制器连接 clicked。
+        '''
+        row = Adw.ActionRow()
+        row.set_title(title)
+        row.set_subtitle(_('Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself.'))
+        copy_button = Gtk.Button()
+        copy_button.set_icon_name('edit-copy-symbolic')
+        copy_button.set_valign(Gtk.Align.CENTER)
+        copy_button.set_tooltip_text(_('Copy the installation instructions to the clipboard'))
+        copy_button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [_('Copy the installation instructions to the clipboard')])
+        row.add_suffix(copy_button)
+        row.set_activatable_widget(copy_button)
+        row.add_suffix(cls._create_install_button(link_label, uri))
+        row.set_visible(False)
+        return row, copy_button
+
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
         scale_adw_clamps(self)
@@ -1153,6 +1216,13 @@ class PageEditorView(Adw.PreferencesPage):
             'Run chktex in the background and underline possible problems'))
         group_linting.add(self.option_chktex)
 
+        # 缺 chktex 时才出现（refresh_external_state 控制）：复制给 AI Agent 的
+        # 安装提示词 + 打开项目页，与构建页的安装行同款。
+        self.install_chktex_row, self.copy_chktex_prompt_button = self._create_install_row(
+            _('Install chktex'), 'https://www.nongnu.org/chktex/',
+            _('Get chktex'))
+        group_linting.add(self.install_chktex_row)
+
         group_spellchecking = Adw.PreferencesGroup()
         group_spellchecking.set_title(_('Spell Checking'))
         self.add(group_spellchecking)
@@ -1182,6 +1252,12 @@ class PageEditorView(Adw.PreferencesPage):
         arrow.add_css_class('dimmed')
         self.spellchecking_words_row.add_suffix(arrow)
         group_spellchecking.add(self.spellchecking_words_row)
+
+        # 缺 pyenchant 或缺词典时才出现（init 控制）：同款安装行。
+        self.install_spellchecking_row, self.copy_spellchecking_prompt_button = self._create_install_row(
+            _('Install Spell Checking Support'),
+            'https://pyenchant.github.io/pyenchant/', _('Get pyenchant'))
+        group_spellchecking.add(self.install_spellchecking_row)
 
         # 界面元素显隐：编辑器上方的快捷键栏与多文档标签栏（原先两个单项组
         # 合并为一组）。

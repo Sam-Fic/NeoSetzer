@@ -164,6 +164,18 @@ class TestAgentInstallPrompts(_GettextMixin):
                       'Do not modify NeoSetzer itself.'):
             self.assertIn(token, prompt)
 
+    def test_chktex_and_spellchecking_prompt_contract(self):
+        chktex_prompt = install_prompts.chktex()
+        for token in ('chktex', 'TeX distribution', 'system-wide or for the current user',
+                      'verify that it runs', 'give the user the exact command to run',
+                      'Do not modify NeoSetzer itself.'):
+            self.assertIn(token, chktex_prompt)
+        spell_prompt = install_prompts.spellchecking()
+        for token in ('pyenchant', 'hunspell', 'import enchant',
+                      'give the user the exact command to run',
+                      'Do not modify NeoSetzer itself.'):
+            self.assertIn(token, spell_prompt)
+
     def test_texwerk_prompt_allows_system_install_and_hands_off_commands(self):
         prompt = install_prompts.texwerk()
         self.assertIn(install_prompts.TEXWERK_URL, prompt)

@@ -40,6 +40,37 @@ def typst():
         'Typst', 'https://github.com/typst/typst', 'typst')
 
 
+def chktex():
+    '''chktex 安装提示词：通常是 TeX 发行版的一部分，也可单独安装。'''
+    return _(
+        'Install chktex for NeoSetzer. Detect the operating system, prefer an '
+        'official package or release, and install it where it fits (system-wide or '
+        'for the current user); it is usually included in a TeX distribution '
+        '(TeX Live, MiKTeX, MacTeX), or available as a standalone package. Make '
+        '`chktex` available on PATH, verify that it runs, and report the installed '
+        'version. If a step needs privileges you do not have or interactive '
+        'confirmation (for example sudo or an administrator prompt), give the user '
+        'the exact command to run. Restart NeoSetzer afterwards. Do not modify '
+        'NeoSetzer itself.'
+    )
+
+
+def spellchecking():
+    '''拼写检查依赖：pyenchant 库 + hunspell 词典。'''
+    return _(
+        'Enable spell checking for NeoSetzer by installing the pyenchant library and '
+        'hunspell dictionaries. Detect the operating system and the Python '
+        'environment NeoSetzer runs with, install pyenchant into that environment '
+        '(and the system hunspell libraries it needs), and make sure at least one '
+        'hunspell dictionary is available to enchant (for example en_US). Verify '
+        'that `import enchant` works and that enchant lists at least one language, '
+        'and report what you installed. If a step needs privileges you do not have '
+        'or interactive confirmation (for example sudo or an administrator prompt), '
+        'give the user the exact command to run. Restart NeoSetzer afterwards. Do '
+        'not modify NeoSetzer itself.'
+    )
+
+
 def latex():
     '''TeX 发行版安装提示词：Windows 用 MiKTeX、macOS 用 MacTeX、Linux 用 TeX Live。'''
     return _(
