@@ -154,11 +154,12 @@ jobs:
           # 许可证文本：meson 安装 COPYING/NOTICE；Homebrew 若提供
           # share/licenses，也一并收进 bundle（GTK/GLib 等运行库）。
           mkdir -p "$STAGE_ROOT/usr/share/doc/neosetzer"
-          if [ -d "$(brew --prefix)/share/licenses" ]; then
-            mkdir -p "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses"
-            cp -R "$(brew --prefix)/share/licenses/." \
-              "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses/" || true
-          fi
+          BREW_LICENSES="$(brew --prefix)/share/licenses"
+          test -d "$BREW_LICENSES"
+          mkdir -p "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses"
+          cp -R "$BREW_LICENSES/." \
+            "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses/"
+          test -n "$(find "$STAGE_ROOT/usr/share/doc/neosetzer/third-party-licenses" -type f -print -quit)"
 
           # GI 延迟加载的库：PyInstaller 只认 Mach-O 链接关系，看不到 typelib
           # 里记录的 dlopen 名字，必须显式 --add-binary；PyInstaller 会接着递归
@@ -200,6 +201,8 @@ jobs:
 
           test -d dist-pyinstaller/NeoSetzer.app
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING
+          test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/NOTICE
+          test -n "$(find dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/doc/neosetzer/third-party-licenses -type f -print -quit)"
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/index.theme
           test -f dist-pyinstaller/NeoSetzer.app/Contents/Resources/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg
           # 图标：bundle 里必须是自家 .icns，Info.plist 必须指向它（而不是
@@ -287,6 +290,9 @@ jobs:
           unzip -l "$PACKAGE_FILE" > package-contents.txt
           grep -q 'NeoSetzer.app/Contents/MacOS/NeoSetzer' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/doc/neosetzer/COPYING' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/doc/neosetzer/NOTICE' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/doc/neosetzer/third-party-licenses/' package-contents.txt
+          grep -q 'NeoSetzer.app/Contents/Resources/share/licenses/io.github.sam_fic.NeoSetzer/COPYING' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Resources/share/Setzer/resources' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Frameworks/libgtksourceview-5.0.dylib' package-contents.txt
           grep -q 'NeoSetzer.app/Contents/Frameworks/libpoppler-glib.8.dylib' package-contents.txt

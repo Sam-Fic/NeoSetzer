@@ -217,7 +217,7 @@ Flatpak bundle 会把 poppler、hunspell、词典、VTE、libportal 等第三方
 |---|---|
 | `boost` | `share/licenses/boost/LICENSE_1_0.txt` |
 | `poppler` | `share/licenses/poppler/COPYING` |
-| `popplerdata` | `share/licenses/poppler-data/COPYING{,.adobe,.gpl2,.gpl3}` |
+| `popplerdata` | `share/licenses/poppler-data/COPYING{,.adobe,.gpl2}` |
 | `numpy` | `share/licenses/numpy/`（从 wheel 的 `dist-info/licenses` 复制） |
 | `hunspell` | `share/licenses/hunspell/`（COPYING、COPYING.LESSER、COPYING.MPL、license.*） |
 | `enchant` | `share/licenses/enchant/COPYING.LIB` |

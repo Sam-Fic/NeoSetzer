@@ -55,26 +55,54 @@ notices inside the individual files take precedence over this summary.
   Copyright (C) 2025 Haydn Trowell (Typesetter)
   <https://codeberg.org/haydn/typesetter>
 
-* LaTeX2e unofficial reference manual (`data/resources/help/`)
+* LaTeX2e unofficial reference manual
+  (`data/resources/help/latex2e_*.html`, `data/resources/help/latex2e-figures/`)
   License: permissive verbatim-copying license; the full permission notice is
-  preserved in every HTML file
-  Copyright (C) 1988-2018 Karl Berry, Stephen Gilmore, Torsten Martinsen and
-  other contributors
+  preserved in each of those HTML files
+  Copyright 2007-2018 Karl Berry, 1988/1994/2007 Stephen Gilmore,
+  1994-1996 Torsten Martinsen and other contributors
   <https://www.gnu.org/software/latex2e-help-texinfo/>
+
+  `data/resources/help/typst_neosetzer.html` and the search index are written
+  for NeoSetzer and covered by this project's GPL-3.0-or-later license.
 
 * LaTeX command and package data (`data/resources/latexdb/`)
   Derived from the TeXstudio completion files
   License: GPL-2.0-or-later
   <https://texstudio.sourceforge.net/>
 
-* Default syntax color schemes (`data/resources/themes/`)
-  Based on the Tango scheme in GtkSourceView (LGPL-2.1-or-later) and the
-  GNOME Builder scheme (GPL-3.0-or-later); see the notices in those files.
+* Default syntax color schemes (`data/resources/themes/default.xml`,
+  `data/resources/themes/default-dark.xml`)
+  License: GPL-3.0-or-later (NeoSetzer files)
+  Based on the Tango scheme in GtkSourceView (LGPL-2.1-or-later;
+  Copyright (C) 2006-2007 GtkSourceView team, Michael Monreal) and the
+  GNOME Builder scheme (GPL-3.0-or-later; Copyright (C) 2014 Christian
+  Hergert); see the notices in those files.
 
-* Adwaita icon theme and GNOME Icon Library icons
-  License: LGPL-3.0-or-later, with some icons under CC-BY-SA-3.0
+* Theme selector UI (`setzer/popovers/theme_selector/theme_selector.py` and
+  the corresponding rules in `data/resources/style_gtk.css`)
+  Ported from GNOME Builder / GNOME Text Editor's themeselector.
+  License: GPL-3.0-or-later
+  Copyright the GNOME Builder and GNOME Text Editor authors
+  <https://gitlab.gnome.org/GNOME/builder>
+  <https://gitlab.gnome.org/GNOME/gnome-text-editor>
+
+* Symbol list (`data/resources/symbols/`)
+  The symbol selection follows LaTeXila's sidebar symbols
+  (<https://gitlab.gnome.org/GNOME/latexila>, GPL-3.0-or-later); the SVG
+  artwork was recolored and regenerated for Setzer/NeoSetzer.
+  License: GPL-3.0-or-later
+
+* Bundled symbolic icons (`data/resources/icons/`, `data/icons/`)
+  134 of the 194 SVG files in `data/resources/icons/hicolor/scalable/actions/`
+  are dedicated to the public domain under CC0-1.0 via per-file RDF metadata
+  (mostly by Jakub Steiner, plus Wartybix). Other files come from the Adwaita
+  icon theme, GNOME Icon Library and GNOME Builder (LGPL-3.0-or-later, with
+  some icons under CC-BY-SA-3.0) or were created for NeoSetzer; per-file
+  metadata takes precedence over this summary.
   <https://gitlab.gnome.org/GNOME/adwaita-icon-theme>
   <https://gitlab.gnome.org/World/design/icon-library>
+  <https://creativecommons.org/publicdomain/zero/1.0/>
 
 * TeXWerk (WebSocket provider logic in `setzer/collab/texwerk_sidecar.mjs`
   is modeled on TeXWerk's `src/shared/provider.ts`; TeXWerk itself is an
@@ -106,6 +134,12 @@ notices inside the individual files take precedence over this summary.
 
 * Translators
   See the translator-credits entries in `po/*.po` and AUTHORS.md.
+
+All other data bundled in this repository that carries no separate notice
+(`data/resources/document_wizard/`, `data/resources/bibliography_styles/`,
+`data/resources/example_project/`, `data/resources/style_gtk.css`,
+`data/icons/` and the non-CC0 SVG files in `data/resources/icons/`) is
+part of NeoSetzer and licensed under GPL-3.0-or-later.
 
 Bundled Flatpak, Windows and macOS builds additionally contain third-party
 libraries and data, including GTK, GLib, libadwaita, GtkSourceView, Poppler,

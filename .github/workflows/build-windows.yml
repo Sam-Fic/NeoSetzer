@@ -114,7 +114,8 @@ jobs:
           cp -r /ucrt64/share/locale "$PACKAGE_ROOT/share/" 2>/dev/null || true
           # 第三方许可证文本（GTK/GLib/Python 等）在 MSYS2 的 share/licenses，
           # 随 zip 一起分发，避免只给二进制不给许可证。
-          cp -r /ucrt64/share/licenses "$PACKAGE_ROOT/share/" 2>/dev/null || true
+          cp -r /ucrt64/share/licenses "$PACKAGE_ROOT/share/"
+          test -n "$(find "$PACKAGE_ROOT/share/licenses" -type f -print -quit)"
           find "$PACKAGE_ROOT" -type d -name __pycache__ -prune -exec rm -rf {} +
           find "$PACKAGE_ROOT" -type f -name '*.pyc' -delete
 
@@ -144,6 +145,8 @@ jobs:
           test -f "$PACKAGE_ROOT/bin/python.exe"
           test -d "$PACKAGE_ROOT/share/Setzer/resources"
           test -f "$PACKAGE_ROOT/share/doc/neosetzer/COPYING"
+          test -f "$PACKAGE_ROOT/share/doc/neosetzer/NOTICE"
+          test -n "$(find "$PACKAGE_ROOT/share/licenses" -type f -print -quit)"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/index.theme"
           test -f "$PACKAGE_ROOT/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg"
           # 应用自身图标：窗口 / 任务栏 / Alt-Tab 全靠图标主题按标准 id 找它。
@@ -158,6 +161,8 @@ jobs:
           grep -q 'ucrt64/bin/setzer.exe' package-contents.txt
           grep -q 'ucrt64/share/Setzer/resources' package-contents.txt
           grep -q 'ucrt64/share/doc/neosetzer/COPYING' package-contents.txt
+          grep -q 'ucrt64/share/doc/neosetzer/NOTICE' package-contents.txt
+          grep -q 'ucrt64/share/licenses/' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/index.theme' package-contents.txt
           grep -q 'ucrt64/share/icons/Adwaita/symbolic/actions/document-open-symbolic.svg' package-contents.txt
           grep -q 'ucrt64/share/icons/hicolor/32x32/apps/io.github.sam_fic.NeoSetzer.png' package-contents.txt

@@ -188,7 +188,14 @@ jobs:
             /app/share/licenses/enchant/COPYING.LIB \
             /app/share/licenses/pyenchant/LICENSE.txt \
             /app/share/licenses/hunspell-dictionaries/en.txt \
+            /app/share/licenses/hunspell-dictionaries/en-GB.txt \
             /app/share/licenses/hunspell-dictionaries/de.txt \
+            /app/share/licenses/hunspell-dictionaries/fr.txt \
+            /app/share/licenses/hunspell-dictionaries/es.txt \
+            /app/share/licenses/hunspell-dictionaries/it.txt \
+            /app/share/licenses/hunspell-dictionaries/pt-PT.txt \
+            /app/share/licenses/hunspell-dictionaries/nl.txt \
+            /app/share/licenses/hunspell-dictionaries/pl.txt \
             /app/share/licenses/hunspell-dictionaries/ru.txt \
             /app/share/licenses/vte/COPYING.LGPL3 \
             /app/share/licenses/vte/COPYING.GPL3 \

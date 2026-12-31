@@ -4,7 +4,9 @@ Upstream-Contact: Sam-Fic <samfic@foxmail.com>
 Source: https://github.com/Sam-Fic/NeoSetzer
 Comment: NeoSetzer is a fork of Setzer. Third-party components included in
  the source and in the binary packages are listed in the NOTICE file at the
- root of the source tree; each component keeps its own license.
+ root of the source tree; each component keeps its own license. Where files
+ carry per-file license metadata (such as the SVG icons), that metadata
+ takes precedence over the general stanzas below.
 
 Files: *
 Copyright: 2017-2026 Robert Griesel <r.griesel@gmail.com>
@@ -35,13 +37,28 @@ License: LGPL-2.1+
 Files: data/resources/language-specs/typst.lang
 Copyright: 2025 Haydn Trowell
 License: GPL-3+
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
 
-Files: data/resources/help/*
-Copyright: 1988-2018 Karl Berry, Stephen Gilmore, Torsten Martinsen and others
+Files: data/resources/help/latex2e_*.html data/resources/help/latex2e-figures/*
+Copyright: 2007-2018 Karl Berry, 1988/1994/2007 Stephen Gilmore,
+           1994-1996 Torsten Martinsen and other contributors
 License: other-permissive
- Permission is granted to make and distribute verbatim copies of this manual,
- provided that the copyright notice and this permission notice are preserved
- on all copies. The complete notice is preserved in every HTML file.
+ Permission is granted to make and distribute verbatim copies of
+ this manual provided the copyright notice and this permission notice
+ are preserved on all copies.
+ .
+ Permission is granted to copy and distribute modified versions of this
+ manual under the conditions for verbatim copying, provided that the entire
+ resulting derived work is distributed under the terms of a permission
+ notice identical to this one.
+ .
+ Permission is granted to copy and distribute translations of this manual
+ into another language, under the above conditions for modified versions.
+ .
+ The full notice is preserved in each of the latex2e_*.html files.
+ data/resources/help/typst_neosetzer.html and search_index.pickle are
+ NeoSetzer's own files and are covered by the GPL-3+ stanza above.
 
 Files: data/resources/latexdb/*
 Copyright: the TeXstudio authors
@@ -50,3 +67,174 @@ License: GPL-2+
  .
  On Debian systems, the complete text of the GNU General Public License
  version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: data/resources/themes/*
+Copyright: 2018 Robert Griesel
+           2006-2007 GtkSourceView team, Michael Monreal
+           2014 Christian Hergert
+License: GPL-3+
+ Based on the Tango scheme in GtkSourceView (LGPL-2.1-or-later;
+ Copyright (C) 2006-2007 GtkSourceView team, Michael Monreal) and the
+ GNOME Builder scheme (GPL-3.0-or-later; Copyright (C) 2014 Christian
+ Hergert). See the notices in those files.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3, and the
+ GNU Lesser General Public License version 2.1 in
+ /usr/share/common-licenses/LGPL-2.1.
+
+Files: data/resources/symbols/*
+Copyright: the Setzer and NeoSetzer contributors
+License: GPL-3+
+ The symbol selection follows LaTeXila's sidebar symbols
+ (https://gitlab.gnome.org/GNOME/latexila, GPL-3.0-or-later); the SVG
+ artwork was recolored and regenerated for Setzer/NeoSetzer.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+Files:
+ data/resources/icons/hicolor/scalable/actions/accessories-calculator-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/accessories-text-editor-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/action-unavailable-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/ai-slop-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/base-down-arrow-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/base-up-arrow-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/bookmark-new-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/bookmark-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/boolean-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/brush-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/catlog-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/chat-bubble-arrow-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/chat-bubble-x-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/chat-message-new-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/circle-check-cross-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/circle-check-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/circle-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/color-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/comment-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/comments-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/commit-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/connected-dots-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/content-loading-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/curved-arrow-left-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/dialog-error-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/dialog-information-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/dialog-warning-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-dirty-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-edit-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-open-recent-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-open-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-print-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-properties-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-revert-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-save-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/document-template-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-clear-all-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-clear-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-copy-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-delete-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-find-replace-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-find-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-select-all-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/edit-undo-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/emoji-symbols-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/export-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/eye-crossed-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/file-code-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/filter-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/folder-open-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/folder-publicshare-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/folder-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-justify-center-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-justify-fill-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-justify-left-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-justify-right-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-text-bold-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-text-italic-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-text-rich-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-text-strikethrough-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/format-text-underline-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-down-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-home-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-jump-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-next-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-previous-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/go-up-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/help-browser-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/image-missing-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/image-x-generic-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/import-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/info-outline-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/input-keyboard-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/insert-link-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/insert-object-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/insert-text-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/interlinked-rectangles-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/keyboard-enter-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/library-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/list-add-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/list-remove-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/loupe-minus-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/loupe-plus-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/mail-attachment-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/mail-reply-sender-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/mail-send-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/newline-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/note-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/object-select-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/open-menu-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/own-mention-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/own-quotes-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/own-wizard-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/package-x-generic-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/pan-down-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/pan-end-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/pan-up-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/paper-plane-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/preferences-system-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/presentation-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/process-stop-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/regex-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/sidebar-show-right-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/sidebar-show-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/star-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/starred-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/system-run-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/system-search-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/tag-add-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/tag-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/text-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/text-x-generic-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/uppercase-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/user-trash-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/utilities-terminal-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/value-decrease-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/value-increase-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-dual-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-fullscreen-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-grid-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-list-bullet-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-list-ordered-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-list-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-more-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-paged-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-pin-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-refresh-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-restore-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/view-sort-ascending-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/web-browser-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/window-close-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/window-new-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/x-office-calendar-symbolic.svg
+ data/resources/icons/hicolor/scalable/actions/x-office-presentation-symbolic.svg
+Copyright: 2006-2026 Jakub Steiner, Wartybix and the Adwaita icon theme authors
+License: CC0-1.0
+ These SVG files carry per-file RDF metadata dedicating them to the public
+ domain under Creative Commons CC0 1.0 Universal. The remaining icon files
+ in data/resources/icons/ and data/icons/ are covered by the GPL-3+ stanza
+ above or by the upstream Adwaita / GNOME Icon Library licenses documented
+ in NOTICE (LGPL-3.0-or-later, with some icons under CC-BY-SA-3.0).
+ .
+ On Debian systems, the complete text of CC0 1.0 can be found in
+ /usr/share/common-licenses/CC0-1.0.

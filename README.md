@@ -67,7 +67,7 @@ For the original upstream project, see [https://github.com/cvfosammmm/setzer](ht
 
 NeoSetzer is a fork of [Setzer](https://github.com/cvfosammmm/Setzer) by Robert Griesel and contributors. The original project, its code contributors and its translators are credited in [AUTHORS.md](AUTHORS.md) and in the in-app About dialog.
 
-NeoSetzer draws some inspiration from other LaTeX editors. For example the symbols are mostly the same as in LaTeXila, the autocomplete suggestions are mostly the same as in Texmaker. Syntax highlighting schemes are based on the Tango scheme in GtkSourceView and the Gnome Builder Scheme.
+NeoSetzer draws some inspiration from other LaTeX editors. For example the symbols are mostly the same as in LaTeXila, the autocomplete suggestions are inspired by Texmaker and largely derived from TeXstudio's completion files. Syntax highlighting schemes are based on the Tango scheme in GtkSourceView and the Gnome Builder Scheme.
 
 Third-party components included in the source tree or in the binary packages — GtkSourceView language specifications, the `typst.lang` file from Typesetter, the LaTeX2e unofficial reference manual, LaTeX command data derived from TeXstudio, the Adwaita icon theme and GNOME Icon Library, plus the bundled runtime libraries — are listed with their licenses in [NOTICE](NOTICE). The license notices inside those files take precedence.
 

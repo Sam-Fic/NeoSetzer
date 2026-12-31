@@ -144,6 +144,7 @@ jobs:
           grep -q 'usr/share/doc/neosetzer/copyright' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/changelog.Debian.gz' package-contents.txt
           grep -q 'usr/share/doc/neosetzer/COPYING' package-contents.txt
+          grep -q 'usr/share/doc/neosetzer/NOTICE' package-contents.txt
           grep -q 'usr/share/icons/hicolor/scalable/apps/io.github.sam_fic.NeoSetzer.svg' \
             package-contents.txt
 
