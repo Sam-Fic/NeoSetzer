@@ -202,7 +202,7 @@ NeoSetzer 通过 [TeXWerk](https://github.com/Sam-Fic/texwerk)（[vsitzmann/texw
 ### 前置依赖
 
 - **Node.js 22.18 及以上**与 npm（`node --version`）。NeoSetzer 会自动搜索 `PATH`、宿主 `PATH`（Flatpak 下）以及常见版本管理器（fnm、nvm、Volta）；若没有满足版本要求的 Node.js，可在「偏好设置 → 构建系统 → TeXWerk 实时协作」里手动指定 Node.js 可执行文件路径。
-- **Linux 上的 bubblewrap（`bwrap`）**——用于隔离共享的项目目录，必需。用包管理器安装，例如 `sudo apt install bubblewrap`（Debian/Ubuntu）、`sudo dnf install bubblewrap`（Fedora）、`sudo pacman -S bubblewrap`（Arch）。由于沙箱依赖 `bwrap`，实时协作目前**仅 Linux 可用**；Windows 与 macOS 构建会报 `bwrap missing`。
+- **Linux 上的 bubblewrap（`bwrap`）**——用于隔离共享的项目目录，必需。用包管理器安装，例如 `sudo apt install bubblewrap`（Debian/Ubuntu）、`sudo dnf install bubblewrap`（Fedora）、`sudo pacman -S bubblewrap`（Arch）。由于沙箱依赖 `bwrap`，实时协作目前**仅 Linux 可用**：Windows 与 macOS 构建会直接提示「实时协作仅支持 Linux」；Windows 用户可改用 **WSL2**——在 WSL2 的 Linux 发行版里安装并运行 Linux 版 NeoSetzer（以及 Node.js、bubblewrap 和上面构建好的 TeXWerk），再按本节的步骤开启共享。
 - **可选：** 想通过 Tailscale 组网分享而不是局域网时安装 [Tailscale](https://tailscale.com/)；宿主编译器推荐 [PhiTeX](https://phitex.org/)。
 
 ### 构建 TeXWerk 检出目录
@@ -240,5 +240,6 @@ npm run build
 | `TeXWerk web client is not built yet` | 在检出目录运行 `npm run build`（不是 `npm run serve`）。 |
 | `TeXWerk npm dependencies are not installed yet` | 在检出目录运行 `npm install`。 |
 | `bubblewrap (bwrap) is required` | 安装 `bubblewrap`；实时协作仅支持 Linux。 |
+| `Live collaboration is only available on Linux` | Windows / macOS 不支持实时协作；Windows 请在 WSL2 里运行 Linux 版 NeoSetzer。 |
 | `Node.js 22.18 or newer is required` / `Node.js >= 22.18 was not found` | 升级 Node.js，或在偏好设置里指定自定义 Node.js 路径。 |
 | 未显示「Fork ready for PhiTeX host compilation」 | 用的是上游 TeXWerk，缺少 `src/server/hostCompile.ts`；换成 NeoSetzer fork 才能启用宿主接管编译。 |

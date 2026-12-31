@@ -33,7 +33,8 @@ from setzer.collab.collab_capsule import (
     CollabPresenceCapsule, is_path_in_root, jump_to_peer)
 from setzer.collab.qr import QRCodeWidget
 from setzer.collab.server import (
-    TEXWERK_URL, check_texwerk_dir, default_user_name, probe_texwerk)
+    TEXWERK_URL, check_texwerk_dir, default_user_name, is_platform_supported,
+    probe_texwerk)
 from setzer.collab.session import (
     collect_shared_project_dirs, project_directory_for_document)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
@@ -90,6 +91,10 @@ class CollabShareDialog(DialogView):
 
         content_clamp = Adw.Clamp()
         content_clamp.set_child(self.content_box)
+        # follows_content_size 下弹窗宽度跟着内容的最小宽度走；可换行的标签
+        # 最小宽度会塌到一两个字符（中文逐字断行），整个弹窗被挤成一条竖缝。
+        # 给内容限宽块一个最小宽度，弹窗宽度才稳定在 600。
+        content_clamp.set_size_request(UIZoomManager.scale_px(600), -1)
 
         scrolled_window = Gtk.ScrolledWindow()
         scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -341,6 +346,10 @@ class CollabHeaderController(object):
         self._qr_hint_label = None
 
     def _structure_key(self):
+        if not is_platform_supported():
+            # 非 Linux 平台没有 bwrap，服务端起不来：直接给不支持说明与 WSL2
+            # 指引，不再展示「选 TeXWerk 目录」的表单。
+            return ('unsupported', 'idle')
         session = self._observed_session
         state = session.state if session is not None else 'idle'
         if state in ('starting', 'connecting', 'stopping'):
@@ -372,7 +381,9 @@ class CollabHeaderController(object):
         self._clear_content()
         mode, phase = key
 
-        if mode == 'setup':
+        if mode == 'unsupported':
+            self._build_unsupported_section()
+        elif mode == 'setup':
             self._build_setup_section()
         else:
             self._build_ready_form(disabled=(phase in ('starting', 'active')))
@@ -549,6 +560,21 @@ class CollabHeaderController(object):
                 self._content.append(notes_box)
 
         self._update_dynamic_labels()
+
+    def _build_unsupported_section(self):
+        '''当前平台（Windows / macOS）不支持实时协作时的说明与 WSL2 指引。'''
+        title = Gtk.Label(xalign=0)
+        title.set_wrap(True)
+        title.add_css_class('body')
+        title.set_label(_('Live collaboration is only available on Linux.'))
+        self._content.append(title)
+
+        hint = Gtk.Label(xalign=0)
+        hint.set_wrap(True)
+        hint.add_css_class('caption')
+        hint.add_css_class('dimmed')
+        hint.set_label(_('On Windows, run NeoSetzer inside WSL2 to use live collaboration.'))
+        self._content.append(hint)
 
     def _build_setup_section(self):
         desc = Gtk.Label(xalign=0)
@@ -1076,6 +1102,7 @@ class CollabHeaderController(object):
             'client_build': _('TeXWerk web client is not built (run npm run build).'),
             'dependencies': _('TeXWerk dependencies are missing (run npm ci).'),
             'bwrap_missing': _('bubblewrap (bwrap) is required for isolation.'),
+            'unsupported_platform': _('Live collaboration is only available on Linux.'),
             'node_missing': _('Node.js >= 22.18 was not found.'),
             'node_broken': _('Node.js failed to run.'),
             'node_too_old': _('Node.js 22.18 or newer is required.'),

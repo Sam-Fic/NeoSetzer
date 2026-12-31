@@ -865,6 +865,7 @@ class PageGeneral(object):
                 'client_build': _('TeXWerk web client is not built yet (run its build step, not npm run serve)'),
                 'dependencies': _('TeXWerk npm dependencies are not installed yet'),
                 'bwrap_missing': _('bubblewrap (bwrap) is required to isolate the shared project directory'),
+                'unsupported_platform': _('Live collaboration is only available on Linux.') + ' ' + _('On Windows, run NeoSetzer inside WSL2 to use live collaboration.'),
                 'node_missing': _('Node.js >= 22.18 was not found'),
                 'node_broken': _('The Node.js executable could not run'),
                 'node_too_old': _('Node.js 22.18 or newer is required'),

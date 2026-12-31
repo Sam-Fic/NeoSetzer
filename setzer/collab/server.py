@@ -43,6 +43,16 @@ STOP_TIMEOUT_SECONDS = 4.0
 TAILSCALE_NETWORK = ipaddress.IPv4Network('100.64.0.0/10')
 
 
+def is_platform_supported():
+    '''实时协作当前仅在 Linux 上可用。
+
+    服务端启动依赖 bubblewrap（bwrap）建立挂载与 PID 命名空间来隔离共享
+    项目目录，Windows / macOS 没有等价工具，也没有非 bwrap 的降级路径，
+    因此其它平台直接按「不支持」处理（Windows 用户可改用 WSL2）。
+    '''
+    return sys.platform.startswith('linux')
+
+
 class TexwerkError(Exception):
     '''启动或探测 TeXWerk 服务端失败。'''
 
@@ -206,6 +216,9 @@ def probe_texwerk(texwerk_dir, node_path='', check_node=True):
         'node_exe': None, 'node_version': '', 'bwrap_path': None,
         'external_compile': False,
     }
+    if not is_platform_supported():
+        info['reason'] = 'unsupported_platform'
+        return info
     ok, reason = check_texwerk_dir(texwerk_dir)
     if not ok:
         info['reason'] = reason

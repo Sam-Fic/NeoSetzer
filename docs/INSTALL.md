@@ -207,7 +207,7 @@ Use the **NeoSetzer fork** (`Sam-Fic/texwerk`), not upstream TeXWerk: the fork a
 ### Prerequisites
 
 - **Node.js 22.18 or newer** and npm (`node --version`). NeoSetzer automatically searches `PATH`, the host `PATH` (for Flatpak), and common version managers (fnm, nvm, Volta); if none satisfies the version requirement, set a custom Node.js executable path in Preferences → Build System → TeXWerk Live Collaboration.
-- **bubblewrap (`bwrap`) on Linux** — required to isolate the shared project directory. Install it with your package manager, e.g. `sudo apt install bubblewrap` (Debian/Ubuntu), `sudo dnf install bubblewrap` (Fedora), `sudo pacman -S bubblewrap` (Arch). Because the sandbox relies on `bwrap`, live collaboration is currently **Linux-only**; Windows and macOS builds report `bwrap missing`.
+- **bubblewrap (`bwrap`) on Linux** — required to isolate the shared project directory. Install it with your package manager, e.g. `sudo apt install bubblewrap` (Debian/Ubuntu), `sudo dnf install bubblewrap` (Fedora), `sudo pacman -S bubblewrap` (Arch). Because the sandbox relies on `bwrap`, live collaboration is currently **Linux-only**: Windows and macOS builds report "Live collaboration is only available on Linux". On Windows, use **WSL2** instead — install and run the Linux build of NeoSetzer (along with Node.js, bubblewrap and the TeXWerk checkout built above) inside a WSL2 distribution, then follow this section to start sharing.
 - **Optional:** [Tailscale](https://tailscale.com/) if you want to share over a Tailscale network instead of the LAN, and [PhiTeX](https://phitex.org/) as the host compiler.
 
 ### Build the TeXWerk checkout
@@ -245,5 +245,6 @@ npm run build
 | `TeXWerk web client is not built yet` | Run `npm run build` (not `npm run serve`) in the checkout. |
 | `TeXWerk npm dependencies are not installed yet` | Run `npm install` in the checkout. |
 | `bubblewrap (bwrap) is required` | Install `bubblewrap`; collaboration is Linux-only. |
+| `Live collaboration is only available on Linux` | Windows / macOS are not supported; on Windows, run the Linux build of NeoSetzer inside WSL2. |
 | `Node.js 22.18 or newer is required` / `Node.js >= 22.18 was not found` | Upgrade Node.js or configure a custom Node.js path in Preferences. |
 | `Fork ready for PhiTeX host compilation` not shown | You are using upstream TeXWerk without `src/server/hostCompile.ts`; switch to the NeoSetzer fork to get host-controlled compilation. |
