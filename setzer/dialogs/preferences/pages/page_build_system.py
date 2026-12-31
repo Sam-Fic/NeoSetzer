@@ -32,7 +32,8 @@ from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
-from setzer.helpers.clamp import scale_adw_clamps
+from setzer.helpers.clamp import (
+    create_scaled_preferences_page, scale_adw_clamps)
 from setzer.helpers.ellipsize import (
     ellipsize_row_title, cap_row_subtitle_width, set_combo_row_value_factory)
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
@@ -60,6 +61,23 @@ class PageBuildSystem(object):
         self.preferences = preferences
         self.settings = settings
         self.main_window = ServiceLocator.get_main_window()
+        # 项目目录注册表迁入二级页：主页只留一行带摘要的入口，
+        # 完整列表与 Clear All 由二级页承载（同 Trusted Projects）。
+        self.project_folders_group = ProjectFoldersListGroup()
+        self.project_folders_page = ProjectFoldersListPage(
+            self.project_folders_group)
+        # 与其余偏好页的按钮行同形态：Clear All 作为卡片内 ActionRow，
+        # 危险按钮仅作为行尾后缀保留 destructive 样式。
+        self.clear_project_folders_row = Adw.ActionRow()
+        self.clear_project_folders_row.set_title(_('Clear All'))
+        self.clear_project_folders_button = Gtk.Button(label=_('Clear'))
+        self.clear_project_folders_button.set_valign(Gtk.Align.CENTER)
+        self.clear_project_folders_button.add_css_class('destructive-action')
+        self.clear_project_folders_row.add_suffix(
+            self.clear_project_folders_button)
+        self.clear_project_folders_row.set_activatable_widget(
+            self.clear_project_folders_button)
+        self.project_folders_group.add(self.clear_project_folders_row)
         self.latex_interpreters = list()
         self.latexmk_available = False
         self.typst_probe_serials = {'typst': 0, 'tinymist': 0}
@@ -220,7 +238,9 @@ class PageBuildSystem(object):
         self.view.reset_button.connect('clicked', self.on_reset_clicked)
 
         self._project_folder_rows = []
-        self.view.clear_project_folders_button.connect(
+        self.view.project_folders_row.connect(
+            'activated', self.on_manage_project_folders_clicked)
+        self.clear_project_folders_button.connect(
             'clicked', self.on_clear_project_folders_clicked)
         self._rebuild_project_folders_list()
 
@@ -686,11 +706,17 @@ class PageBuildSystem(object):
             None if active
             else _('Output chain only applies when latexmk builds the document'))
 
+    def on_manage_project_folders_clicked(self, row):
+        # 目录可能在对话框打开期间被主菜单改动，进入前重建一次，
+        # 保证二级页列表与主页摘要一致。
+        self._rebuild_project_folders_list()
+        self.preferences.view.push_subpage(self.project_folders_page)
+
     def _rebuild_project_folders_list(self):
-        group = self.view.group_project_folders
+        group = self.project_folders_group
         for row in self._project_folder_rows:
             group.remove(row)
-        group.remove(self.view.clear_project_folders_row)
+        group.remove(self.clear_project_folders_row)
         self._project_folder_rows = []
 
         directories = list(ServiceLocator.get_workspace().project_directories)
@@ -722,8 +748,9 @@ class PageBuildSystem(object):
             group.add(empty)
             self._project_folder_rows.append(empty)
 
-        self.view.clear_project_folders_row.set_visible(bool(directories))
-        group.add(self.view.clear_project_folders_row)
+        self.clear_project_folders_row.set_visible(bool(directories))
+        group.add(self.clear_project_folders_row)
+        self.view.set_project_folders_summary(len(directories))
 
     def on_remove_project_folder_clicked(self, button, path):
         ServiceLocator.get_workspace().unregister_project_directory(path)
@@ -1638,24 +1665,19 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.add(group_typst)
 
         group_project_folders = Adw.PreferencesGroup()
-        group_project_folders.set_title(_('Project Folders'))
-        group_project_folders.set_description(_(
-            'Folders opened with Main Menu ▸ Open a Folder…. They mark where a '
-            'project and its build boundaries begin. Removing a folder does not '
-            'close its documents or delete files.'))
         self.add(group_project_folders)
         self.group_project_folders = group_project_folders
 
-        # 与其余偏好页的按钮行同形态：Clear All 作为卡片内 ActionRow，
-        # 危险按钮仅作为行尾后缀保留 destructive 样式。
-        self.clear_project_folders_row = Adw.ActionRow()
-        self.clear_project_folders_row.set_title(_('Clear All'))
-        self.clear_project_folders_button = Gtk.Button(label=_('Clear'))
-        self.clear_project_folders_button.set_valign(Gtk.Align.CENTER)
-        self.clear_project_folders_button.add_css_class('destructive-action')
-        self.clear_project_folders_row.add_suffix(self.clear_project_folders_button)
-        self.clear_project_folders_row.set_activatable_widget(self.clear_project_folders_button)
-        group_project_folders.add(self.clear_project_folders_row)
+        # 入口行：二级页承载完整列表与 Clear All，主页只展示条目数摘要。
+        self.project_folders_row = Adw.ActionRow()
+        self.project_folders_row.set_title(_('Project Folders'))
+        self.project_folders_row.set_subtitle(_('No project folders'))
+        self.project_folders_row.set_activatable(True)
+        folder_arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        folder_arrow.set_valign(Gtk.Align.CENTER)
+        folder_arrow.add_css_class('dimmed')
+        self.project_folders_row.add_suffix(folder_arrow)
+        group_project_folders.add(self.project_folders_row)
 
         # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button
         # 直接加进 PreferencesGroup 会浮在卡片外，与卡片下沿间距错位。
@@ -1669,3 +1691,43 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.reset_row.add_suffix(self.reset_button)
         self.reset_row.set_activatable_widget(self.reset_button)
         group_reset.add(self.reset_row)
+
+    def set_project_folders_summary(self, count):
+        if count <= 0:
+            subtitle = _('No project folders')
+        else:
+            subtitle = ngettext(
+                '{count} project folder', '{count} project folders',
+                count).format(count=count)
+        self.project_folders_row.set_subtitle(subtitle)
+
+
+class ProjectFoldersListGroup(Adw.PreferencesGroup):
+    '''Project folder registry, shown on its own navigation page.'''
+
+    def __init__(self):
+        Adw.PreferencesGroup.__init__(self)
+        self.set_title(_('Project Folders'))
+        self.set_description(_(
+            'Folders opened with Main Menu ▸ Open a Folder…. They mark where a '
+            'project and its build boundaries begin. Removing a folder does not '
+            'close its documents or delete files.'))
+
+
+class ProjectFoldersListPage(Adw.NavigationPage):
+    '''Secondary preferences page that owns the project folder list.'''
+
+    def __init__(self, group):
+        Adw.NavigationPage.__init__(self)
+        self.set_title(_('Project Folders'))
+
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_back_button(True)
+        header.set_title_widget(Adw.WindowTitle(title=_('Project Folders')))
+        toolbar.add_top_bar(header)
+
+        page = create_scaled_preferences_page()
+        page.add(group)
+        toolbar.set_content(page)
+        self.set_child(toolbar)
