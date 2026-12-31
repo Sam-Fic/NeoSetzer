@@ -33,7 +33,6 @@ from setzer.helpers import animation_prefs
 # Collaboration 是新面板名，在下方 build 时显式 _() 提取。
 PANEL_SWITCH_OPTIONS = (
     ('document_structure', 'view-list-symbolic', 'Document Structure'),
-    ('symbols', 'emoji-symbols-symbolic', 'Symbols'),
     ('git', 'xsi-git-symbolic', 'Git'),
     ('ai_agent', 'ai-slop-symbolic', 'AI Agent'),
     ('collaboration', 'connected-dots-symbolic', 'Collaboration'),

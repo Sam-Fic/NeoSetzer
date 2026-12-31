@@ -185,10 +185,10 @@ class HistoryFileListRenderingTest(unittest.TestCase):
 
 
 class FifthPanelContractTest(unittest.TestCase):
-    def test_panel_switch_options_include_fifth_collaboration_entry(self):
+    def test_panel_switch_options_include_collaboration_entry(self):
         from setzer.workspace.sidebar.sidebar_viewgtk import PANEL_SWITCH_OPTIONS
         names = [opt[0] for opt in PANEL_SWITCH_OPTIONS]
-        self.assertEqual(names, ['document_structure', 'symbols', 'git', 'ai_agent', 'collaboration'])
+        self.assertEqual(names, ['document_structure', 'git', 'ai_agent', 'collaboration'])
 
     def test_git_page_has_no_embedded_collab_source_toggle(self):
         src = Path(REPO, 'setzer/workspace/sidebar/git/git_page_viewgtk.py').read_text(encoding='utf-8')

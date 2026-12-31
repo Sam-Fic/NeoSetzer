@@ -38,7 +38,6 @@ from setzer.document.magic_comments import (
     resolve_root_filename,
 )
 from setzer.project.build_configuration import ProjectBuildConfiguration
-from setzer.workspace import document_capabilities
 import setzer.document.build_system.build_system as build_system
 import setzer.document.build_system.typst.typst_build_system as typst_build_system
 import setzer.document.build_widget.build_widget as build_widget
@@ -153,8 +152,12 @@ class Workspace(Observable):
         # 置 False，后续成功构建不再自动关闭它。
         self.build_log_auto_shown = False
         self.show_preview = self.settings.get_value('window_state', 'show_preview')
-        self.show_symbols = self.settings.get_value('window_state', 'show_symbols')
-        self.show_document_structure = self.settings.get_value('window_state', 'show_document_structure')
+        # The symbols used to be a sidebar page. Where a saved state still says
+        # so, the document structure takes its place.
+        self.show_symbols = False
+        self.show_document_structure = (
+            self.settings.get_value('window_state', 'show_document_structure')
+            or self.settings.get_value('window_state', 'show_symbols'))
         # AI Agent 总开关（Preferences → AI Settings）关闭时，入口在界面上
         # 全部消失：这里把持久化的面板状态一并压平，避免会话恢复把侧栏
         # 停在一个已不存在的面板上。
@@ -179,7 +182,7 @@ class Workspace(Observable):
         # 记忆上次侧栏面板（隐藏后再次显示时恢复）。与 show_*/show_document_structure
         # 解耦：后者在隐藏时被清成 False（仅用于驱动可见性），本属性持久化"上次选了哪个"。
         self.sidebar_page = self.settings.get_value('window_state', 'sidebar_page')
-        if self.sidebar_page not in ('symbols', 'document_structure', 'ai_agent', 'git', 'collaboration'):
+        if self.sidebar_page not in ('document_structure', 'ai_agent', 'git', 'collaboration'):
             # 值损坏 / 来自更早版本时的兜底，与 settings 默认保持一致。
             self.sidebar_page = 'document_structure'
         elif ((self.sidebar_page == 'ai_agent' and not is_ai_agent_enabled(self.settings))
@@ -926,10 +929,6 @@ class Workspace(Observable):
                 'one_document' if self.root_document is not None else 'no_root_document')
             self.set_build_log()
 
-        if self.show_symbols and not document_capabilities.can_show_symbols(
-                self.active_document):
-            self.set_show_symbols_or_document_structure(False, True)
-
         if self.active_document != None:
             self.active_document.set_last_activated(time.time())
             self._note_document_activated(document, _mru_cycle)
@@ -1541,8 +1540,9 @@ class Workspace(Observable):
             if not isinstance(window_state, dict):
                 window_state = {}
             if window_state:
-                self.show_symbols = window_state.get('show_symbols', self.show_symbols)
-                self.show_document_structure = window_state.get('show_document_structure', self.show_document_structure)
+                self.show_document_structure = (
+                    window_state.get('show_document_structure', self.show_document_structure)
+                    or window_state.get('show_symbols', False))
                 self.show_ai_agent = (window_state.get('show_ai_agent', self.show_ai_agent)
                                       and is_ai_agent_enabled(self.settings))
                 self.show_git = (window_state.get('show_git', self.show_git)
@@ -3694,14 +3694,12 @@ class Workspace(Observable):
             self.set_show_ai_agent(True)
         elif page == 'git':
             self.set_show_git(True)
-        elif page == 'symbols':
-            self.set_show_symbols_or_document_structure(True, False)
         elif page == 'document_structure':
             self.set_show_symbols_or_document_structure(False, True)
 
     def set_sidebar_page(self, page):
         '''记忆侧栏当前选中的面板，隐藏后再次显示时恢复。'''
-        if page not in ('symbols', 'document_structure', 'ai_agent', 'git', 'collaboration'):
+        if page not in ('document_structure', 'ai_agent', 'git', 'collaboration'):
             return
         if page != self.sidebar_page:
             self.sidebar_page = page
@@ -3723,12 +3721,8 @@ class Workspace(Observable):
                 # 之前未选中任何面板（隐藏过）：恢复上次记忆的面板。
                 # 用显式白名单而非 else 兜底：sidebar_page 已被上面校验为合法
                 # 值之一，这样将来新增面板时不会静默落到某一页。
-                if (self.sidebar_page == 'symbols'
-                        and document_capabilities.can_show_symbols(
-                            self.get_active_document())):
-                    self.set_show_symbols_or_document_structure(True, False)
-                elif (self.sidebar_page == 'ai_agent'
-                      and is_ai_agent_enabled(self.settings)):
+                if (self.sidebar_page == 'ai_agent'
+                        and is_ai_agent_enabled(self.settings)):
                     self.set_show_ai_agent(True)
                 elif (self.sidebar_page == 'git'
                       and self.settings.get_value('preferences', 'git_sidebar_panel')

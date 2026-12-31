@@ -276,14 +276,13 @@ class SymbolsPageInsertTest(unittest.TestCase):
 
     def test_focus_returns_to_editor_after_insert(self):
         # 模拟「点过侧栏按钮后焦点曾落在侧栏」的情形。
-        self.page.view.search_button.grab_focus()
+        self._first_main_child().get_child().grab_focus()
         _pump()
         self._activate_first_main_symbol()
         _pump()
         self.assertIs(self.window.get_focus(), self.source_view)
 
     def test_focus_is_left_alone_while_searching(self):
-        self.page.view.search_button.set_active(True)
         self.page.view.search_entry.grab_focus()
         _pump()
         self._activate_first_main_symbol()

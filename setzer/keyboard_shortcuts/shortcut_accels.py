@@ -365,25 +365,9 @@ class ShortcutAccels(object):
             self.workspace.set_show_symbols_or_document_structure(False, True)
 
     def show_symbols(self, action, parameter):
-        if not document_capabilities.can_show_symbols(
+        if document_capabilities.can_show_symbols(
                 self.workspace.get_active_document()):
-            return
-        split = self.main_window.sidebar_split
-        if split.get_collapsed():
-            if split.get_show_sidebar() and self.workspace.show_symbols:
-                self.workspace.set_show_sidebar(False)
-            else:
-                self.workspace.set_show_symbols_or_document_structure(True, False)
-                animation_prefs.set_show_sidebar(split, True)
-            return
-        toggle = self.main_window.headerbar.sidebar_toggle
-        if not toggle.get_active():
-            toggle.set_active(True)
-            self.workspace.set_show_symbols_or_document_structure(True, False)
-        elif self.workspace.show_symbols:
-            toggle.set_active(False)
-        else:
-            self.workspace.set_show_symbols_or_document_structure(True, False)
+            self.workspace.shortcutsbar.symbols_popover.toggle()
 
     def toggle_left_sidebar(self, action, parameter):
         '''F9：左侧栏整体开关（与 headerbar 左侧按钮同一路径）。'''
@@ -449,10 +433,7 @@ class SectionNavigationController(ShortcutController):
         sidebar = getattr(self.workspace, 'sidebar', None)
         if sidebar is None:
             return
-        if getattr(self.workspace, 'show_symbols', False):
-            page = sidebar.symbols_page
-        else:
-            page = sidebar.document_structure_page
+        page = sidebar.document_structure_page
         if direction < 0:
             page.scroll_prev_section()
         else:
