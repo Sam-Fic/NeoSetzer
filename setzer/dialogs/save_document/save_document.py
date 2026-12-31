@@ -25,7 +25,7 @@ from gi.repository import Gtk, Gio, GLib, Adw
 import os.path
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers.path import ensure_save_extension, make_default_save_name
+from setzer.helpers.path import ensure_save_extension, get_save_extension, make_default_save_name
 
 
 class SaveDocumentDialog(object):
@@ -225,6 +225,30 @@ class SaveDocumentDialog(object):
         self.view = Gtk.FileDialog()
         self.view.set_modal(True)
         self.view.set_title(_('Save Document'))
+
+        # Windows 原生保存框在未设置 filter 时「保存类型」下拉是空白的，
+        # 按当前文档类型补一个扩展名过滤（命名与打开对话框一致）。
+        document_type = self.document.get_document_type()
+        extension = get_save_extension(document_type)
+        filters_model = Gio.ListStore.new(Gtk.FileFilter)
+        document_filter = None
+        if extension:
+            filter_names = {
+                'latex': _('LaTeX Files'),
+                'bibtex': _('BibTeX Files'),
+                'typst': _('Typst Files'),
+            }
+            document_filter = Gtk.FileFilter()
+            document_filter.add_pattern('*' + extension)
+            document_filter.set_name(filter_names[document_type])
+            filters_model.append(document_filter)
+        all_filter = Gtk.FileFilter()
+        all_filter.add_pattern('*')
+        all_filter.set_name(_('All files'))
+        filters_model.append(all_filter)
+        self.view.set_filters(filters_model)
+        if document_filter is not None:
+            self.view.set_default_filter(document_filter)
 
         pathname = self.document.get_filename()
         if pathname != None:

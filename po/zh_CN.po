@@ -7228,6 +7228,10 @@ msgstr "当 typst 和 tinymist 位于 PATH 中时无需任何配置。将可执�
 msgid "Typst executable"
 msgstr "Typst 可执行文件"
 
+#: setzer/dialogs/save_document/save_document.py
+msgid "Typst Files"
+msgstr "Typst 文件"
+
 #: setzer/dialogs/preferences/pages/page_build_system.py:1345
 msgid "Leave empty to search PATH for typst"
 msgstr "留空以从 PATH 搜索 typst"
