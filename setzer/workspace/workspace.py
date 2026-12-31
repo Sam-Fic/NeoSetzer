@@ -218,6 +218,7 @@ class Workspace(Observable):
         self.agent_terminal_popped_out = False
         self.agent_terminal_window = None
         self._agent_sessions = None
+        self._external_agent_sessions = None
         self._annotation_sender = None
         # TeXWerk 实时协作会话（懒创建；None 时所有协作钩子零开销跳过）。
         self._collab_session = None
@@ -3099,13 +3100,20 @@ class Workspace(Observable):
             self._agent_sessions = AgentSessions(self)
         return self._agent_sessions
 
+    def get_external_agent_sessions(self):
+        '''workspace 级外部终端 PTY 会话池（跨 AI 批注 / Build Log / Git 提交 /
+        顶栏按钮 / 协作 Chat @agent 复用同一个外部 Agent CLI 会话）。'''
+        if self._external_agent_sessions is None:
+            from setzer.ai_fix.agent_sessions import ExternalAgentSessions
+            self._external_agent_sessions = ExternalAgentSessions(self)
+        return self._external_agent_sessions
+
     def get_agent_session(self, cwd=None):
         '''接收 cwd 目录发送的 Agent 会话；一个都没有时创建默认会话。
 
-        传 cwd（批注 / build_log AI fix / 顶栏按钮都传）走目录路由：同目录
-        接续、不同目录新开标签，避免跨项目把提示词注入错误的工作目录。
-        省略 cwd 时退回「当前激活会话」（兼容无目录语义的调用方）。
-        需要提交专用标签的入口（AI 提交）走 AgentSessions.session_for_commit。
+        统一复用策略：只要存在工具未切换的活会话就尽可能继续同一会话
+        （跨目录任务在提示词里注明目标工作目录），不再按目录无限新开标签。
+        省略 cwd 时退回「当前激活会话」。
         '''
         if cwd:
             return self.get_agent_sessions().session_for_cwd(cwd)
@@ -3438,6 +3446,8 @@ class Workspace(Observable):
         '''
         if self._agent_sessions is not None:
             self._agent_sessions.shutdown_all()
+        if self._external_agent_sessions is not None:
+            self._external_agent_sessions.shutdown_all()
         if self._collab_session is not None:
             try:
                 self._collab_session.shutdown_sync()

@@ -271,7 +271,7 @@ class TestChatContextBundle(unittest.TestCase):
         self.assertIn('Earlier context', md)
         self.assertIn('## People currently connected', md)
         self.assertIn('Sam', md)
-        self.assertIn('node .texwerk/tw say', md)
+        self.assertIn('node ' + os.path.join(self.root_b, '.texwerk', 'tw') + ' say', md)
         self.assertIn('--mention Sam', md)
         self.assertIn('--reply-to m-trig', md)
         self.assertIn('Data boundary', md)
@@ -335,7 +335,7 @@ class TestChatContextBundle(unittest.TestCase):
         prompt = cc.build_injection_prompt(
             msgs[:1], os.path.join(cdir, 'm-0.md'), self.root_a, 'projalpha')
         self.assertIn(os.path.join(cdir, 'm-0.md'), prompt)
-        self.assertIn('node .texwerk/tw say', prompt)
+        self.assertIn('node ' + os.path.join(self.root_a, '.texwerk', 'tw') + ' say', prompt)
         self.assertIn('--mention Sam', prompt)
         self.assertIn('AGENT.md', prompt)
 

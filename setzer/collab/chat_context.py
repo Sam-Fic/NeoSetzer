@@ -36,7 +36,16 @@ MAX_FILE_SNIPPET_LINES = 7
 
 
 def tw_script_command(project_root=None):
-    """Agent 在目标项目根目录内调用 ``tw`` 的命令前缀（无需绝对路径，跨环境更稳定）。"""
+    """Agent 调用 ``tw`` 的命令前缀。
+
+    传入 ``project_root`` 时返回 ``node <绝对路径/.texwerk/tw>``：会话可能被跨
+    项目复用（shell cwd 不是该项目根目录），而 ``tw`` 通过自身 ``__dirname``
+    定位 ``mirror.json``，绝对路径在任何工作目录下都能正确连回目标项目。
+    """
+    if project_root:
+        tw_path = os.path.join(
+            os.path.realpath(str(project_root)), '.texwerk', 'tw')
+        return 'node ' + shlex.quote(tw_path)
     return 'node .texwerk/tw'
 
 
@@ -337,7 +346,8 @@ def build_chat_context(project_id, root_dir, trigger_messages, threads=None,
             thread = by_id.get(cid)
             if thread is None:
                 lines.append('### Comment `{}`\n\n_Not found in the current snapshot. '
-                             'Run `node .texwerk/tw comments --all` to look it up._\n'.format(cid))
+                             'Run `{} comments --all` to look it up._\n'.format(
+                                 cid, tw_script_command(root_dir)))
             else:
                 for line in thread_markdown_lines(thread):
                     lines.append(line)
@@ -386,8 +396,9 @@ def build_chat_context(project_id, root_dir, trigger_messages, threads=None,
             suffix = ' [full thread above]' if str(t.get('id')) in cited_thread_ids else ''
             lines.append(_comment_digest_lines(t) + suffix)
         lines.append('')
-        lines.append('Full text of any thread: `node .texwerk/tw comments --id <id>` '
-                     '(all: `--all`; also in `.texwerk/comments.md`).')
+        lines.append('Full text of any thread: `{} comments --id <id>` '
+                     '(all: `--all`; also in `.texwerk/comments.md`).'.format(
+                         tw_script_command(root_dir)))
     else:
         lines.append('_No open comments in this project._')
     lines.append('Resolved threads: {}.'.format(resolved_count))
@@ -419,7 +430,9 @@ def build_chat_context(project_id, root_dir, trigger_messages, threads=None,
     else:
         lines.append('_No chat history yet._')
     lines.append('')
-    lines.append('More history: `.texwerk/chat.md` (newest 200) or `node .texwerk/tw chat`.')
+    lines.append('More history: `{}` (newest 200) or `{} chat`.'.format(
+        os.path.join(os.path.realpath(root_dir), '.texwerk', 'chat.md') if root_dir else '.texwerk/chat.md',
+        tw_script_command(root_dir)))
     lines.append('')
 
     names = []
@@ -536,8 +549,8 @@ def write_project_summaries(root_dir, threads, chat_messages, project_id, limit_
         resolved_list = [t for t in ordered if t.get('resolved')]
         c_lines = [
             '# Comments on {}'.format(project_id or 'project'), '',
-            '{} open, {} resolved. Ids work with `node .texwerk/tw reply|resolve <id>`.'.format(
-                len(open_list), len(resolved_list)), '',
+            '{} open, {} resolved. Ids work with `{} reply|resolve <id>`.'.format(
+                len(open_list), len(resolved_list), tw_script_command(root_dir)), '',
         ]
         for title, group in (('Open', open_list), ('Resolved', resolved_list)):
             if not group:
@@ -551,12 +564,14 @@ def write_project_summaries(root_dir, threads, chat_messages, project_id, limit_
         messages = [m for m in (chat_messages or []) if isinstance(m, dict)]
         shown = messages[-limit_chat:]
         h_lines = ['# Chat in {}'.format(project_id or 'project'), '']
+        tw = tw_script_command(root_dir)
         h_lines.append(
             '{} message(s){}, oldest first (times UTC). Answer with '
-            '`node .texwerk/tw say "text" --mention <name>`; wait for the next message to you '
-            'with `node .texwerk/tw chat --wait`. Full @agent context: `node .texwerk/tw context <id>`.'.format(
+            '`{} say "text" --mention <name>`; wait for the next message to you '
+            'with `{} chat --wait`. Full @agent context: `{} context <id>`.'.format(
                 len(messages),
-                ', the newest {} shown'.format(len(shown)) if len(messages) > len(shown) else ''))
+                ', the newest {} shown'.format(len(shown)) if len(messages) > len(shown) else '',
+                tw, tw, tw))
         h_lines.append('')
         for m in shown:
             ref = m.get('ref')

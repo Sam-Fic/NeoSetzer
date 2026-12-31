@@ -638,6 +638,13 @@ class BuildLogPanelController(object):
 
         filename = document.get_filename()
         terminal_cmd = settings.get_value('preferences', 'ai_fix_terminal_cmd') or None
+        from setzer.ai_fix.agent_sessions import send_external_prompt
+        workspace = self.build_log.workspace
+        if send_external_prompt(
+                workspace, tool_config, prompt, cwd, filename=filename,
+                settings=settings, terminal_cmd=terminal_cmd,
+                on_done=lambda success, msg, _s: self._toast(msg)):
+            return
         success, msg = agent_runner.run_headed(
             tool_config, prompt, cwd, filename, terminal_cmd=terminal_cmd)
         self._toast(msg)

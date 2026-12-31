@@ -45,6 +45,7 @@ foreach t : [
   ['test_a11y_api_signatures', 'test_a11y_api_signatures.py'],
   ['test_a11y_helpers', 'test_a11y_helpers.py'],
   ['test_agent_runner_bare', 'test_agent_runner_bare.py'],
+  ['test_agent_pty_reuse', 'test_agent_pty_reuse.py'],
   ['test_agent_sessions', 'test_agent_sessions.py'],
   ['test_agent_session', 'test_agent_session.py'],
   ['test_agent_bridge', 'test_agent_bridge.py'],

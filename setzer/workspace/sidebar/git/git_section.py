@@ -1127,12 +1127,11 @@ class GitSection(object):
                 prompt=prompt, tool_config=tool_config, cwd=cwd))
 
     def _execute_ai_commit(self, prompt, tool_config, cwd):
-        '''内嵌终端：按仓库复用「提交专用」会话标签；否则回退外部终端。
+        '''提交提示词交给统一复用的 Agent 会话；外部模式复用持久 PTY 会话。
 
-        同一仓库反复提交不新开标签（session_for_commit 复用 purpose=commit
-        的标签），避免标签与 Agent 进程无限堆积；提交标签也不参与批注等
-        普通发送的路由。确认后不弹窗、不跳转：只发一条带「Show」按钮的
-        toast，点击时把会话标签区弹出为独立窗口。
+        与批注 / Build Log / 顶栏 / Chat @agent 共享同一个 Agent CLI 会话（只要
+        工具未切换且进程仍活着）；确认后不弹窗、不跳转：只发一条带「Show」按钮
+        的 toast，点击时把会话标签区弹出为独立窗口。
         '''
         from setzer.ai_fix import agent_session as agent_session_module
         embedded = (agent_session_module.VTE_AVAILABLE
@@ -1141,11 +1140,21 @@ class GitSection(object):
         if embedded:
             agent_session_module._ = _
             sessions = self.workspace.get_agent_sessions()
+            raw_sessions = getattr(sessions, 'sessions', None)
+            known_sessions = (
+                list(raw_sessions) if isinstance(raw_sessions, (list, tuple)) else [])
             session = sessions.session_for_commit(cwd)
 
             def on_done(success, msg, session_used):
                 if not success:
-                    sessions.remove(session_used)
+                    # 只清理本次新建的失败会话；复用的既有会话保留，避免误杀。
+                    current_sessions = getattr(sessions, 'sessions', None)
+                    still_known = (
+                        session_used in current_sessions
+                        if isinstance(current_sessions, (list, tuple))
+                        else True)
+                    if session_used not in known_sessions and still_known:
+                        sessions.remove(session_used)
                     self._toast(msg)
                     return
                 show_toast(
@@ -1159,6 +1168,22 @@ class GitSection(object):
 
         terminal_cmd = self.settings.get_value(
             'preferences', 'ai_fix_terminal_cmd') or None
+        from setzer.ai_fix.agent_sessions import send_external_prompt
+
+        def on_external_done(success, msg, _session_used):
+            if success:
+                show_toast(_('AI is committing in the background…'))
+            else:
+                self._toast(msg)
+
+        if send_external_prompt(
+                self.workspace, tool_config, prompt, cwd, filename=None,
+                settings=self.settings, terminal_cmd=terminal_cmd,
+                on_done=on_external_done):
+            return
+
+        from setzer.ai_fix import agent_runner
+        agent_runner._ = _
         success, msg = agent_runner.run_headed(
             tool_config, prompt, cwd, None, terminal_cmd=terminal_cmd)
         if success:

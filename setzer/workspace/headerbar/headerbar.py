@@ -496,8 +496,14 @@ class HeaderBar(object):
             ensure_started_with_tool_confirmation(session, cwd, on_done=on_done)
             return
 
-        # 5. 回退：外部终端裸启动（终端 + executable，无参数，进入交互 TUI）
+        # 5. 外部终端：优先复用 workspace 持久 PTY Agent 会话；不可用时裸启动新窗口。
         terminal_cmd = settings.get_value('preferences', 'ai_fix_terminal_cmd') or None
+        from setzer.ai_fix.agent_sessions import open_external_terminal_bare
+        if open_external_terminal_bare(
+                self.workspace, tool_config, cwd, settings=settings,
+                terminal_cmd=terminal_cmd,
+                on_done=lambda success, msg, _s: self._toast(msg)):
+            return
         success, msg = agent_runner.run_headed_bare(tool_config, cwd, terminal_cmd=terminal_cmd)
         self._toast(msg)
 

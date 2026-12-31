@@ -510,6 +510,23 @@ class AnnotationSender(object):
             send_with_tool_confirmation(session, prompt, cwd, on_done=on_done)
             return
 
+        # 外部终端：优先复用 workspace 级持久 PTY Agent 会话（跨入口共用同一 CLI）。
+        terminal_cmd = self.settings.get_value('preferences', 'ai_fix_terminal_cmd') or None
+        from setzer.ai_fix.agent_sessions import send_external_prompt
+
+        def on_external_done(success, msg, _session_used):
+            if success:
+                self._mark_sent(sent_entries)
+                if on_complete is not None:
+                    on_complete()
+            self._toast(msg)
+
+        if send_external_prompt(
+                self.workspace, tool_config, prompt, cwd,
+                filename=document.get_filename(), settings=self.settings,
+                terminal_cmd=terminal_cmd, on_done=on_external_done):
+            return
+
         # 回退：外部终端（每次新窗）+ 剪贴板兜底（恒开，不依赖模板）。
         try:
             display = Gdk.Display.get_default()
@@ -518,7 +535,6 @@ class AnnotationSender(object):
         except Exception:
             pass
         agent_runner._ = _
-        terminal_cmd = self.settings.get_value('preferences', 'ai_fix_terminal_cmd') or None
         success, msg = agent_runner.run_headed(
             tool_config, prompt, cwd, document.get_filename(), terminal_cmd=terminal_cmd)
         if success:

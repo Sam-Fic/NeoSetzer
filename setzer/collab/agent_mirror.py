@@ -1045,58 +1045,101 @@ def launch_direct_collab_agent(session, workspace=None, tool_name=None,
         except Exception:
             terminal_cmd = None
     agent_runner._ = _
+    from setzer.ai_fix.agent_sessions import (
+        ensure_started_with_tool_confirmation, get_workspace_external_sessions,
+    )
     from setzer.collab.agent_pty import PtyAgentSession
 
-    pty_pool = getattr(session, '_agent_pty_sessions', None)
-    if pty_pool is None:
-        pty_pool = {}
-        session._agent_pty_sessions = pty_pool
-    existing_host = pty_pool.get(root_dir)
-    reuse = bool(
-        existing_host is not None
-        and existing_host.is_alive()
-        and existing_host.root_dir == os.path.realpath(root_dir)
-        and existing_host.tool_name == label)
+    shared_pool = get_workspace_external_sessions(workspace)
 
     def on_pty_error(err_text):
         _notify_agent_chat_error(
             session, _('Could not deliver message to {} terminal: {}').format(label, err_text))
 
-    if reuse:
-        pty_session = existing_host
-    else:
-        if existing_host is not None:
-            try:
-                existing_host.stop()
-            except Exception:
-                pass
-        resolved_exe = agent_runner._which_on_host(tool_config.get('executable') or '')
-        if not resolved_exe:
+    pty_pool = getattr(session, '_agent_pty_sessions', None)
+    if pty_pool is None:
+        pty_pool = {}
+        session._agent_pty_sessions = pty_pool
+
+    pty_session = None
+    created = False
+    owned_by_pool = shared_pool is not None
+    if shared_pool is not None:
+        pty_session, created = shared_pool.session_for(
+            tool_config, root_dir, settings=settings, terminal_cmd=terminal_cmd,
+            on_error=on_pty_error)
+        if pty_session is None:
             finish(False, _('{tool} is not available on this system.').format(tool=label))
             return
-        try:
-            pty_session = PtyAgentSession(
-                os.path.realpath(root_dir), label, resolved_exe,
-                terminal_cmd=terminal_cmd, on_error=on_pty_error)
-        except Exception as error:
-            finish(False, _('Failed to start {} session: {}').format(label, error))
-            return
-        pty_pool[root_dir] = pty_session
-    session._agent_pty_session = pty_session
+    else:
+        existing_host = pty_pool.get(root_dir)
+        reuse = bool(
+            existing_host is not None
+            and existing_host.is_alive()
+            and os.path.realpath(existing_host.root_dir) == os.path.realpath(root_dir)
+            and existing_host.tool_name == label)
+        if reuse:
+            pty_session = existing_host
+        else:
+            if existing_host is not None:
+                try:
+                    existing_host.stop()
+                except Exception:
+                    pass
+            resolved_exe = agent_runner._which_on_host(tool_config.get('executable') or '')
+            if not resolved_exe:
+                finish(False, _('{tool} is not available on this system.').format(tool=label))
+                return
+            try:
+                pty_session = PtyAgentSession(
+                    os.path.realpath(root_dir), label, resolved_exe,
+                    terminal_cmd=terminal_cmd, on_error=on_pty_error,
+                    executable_name=tool_config.get('executable'), settings=settings)
+            except Exception as error:
+                finish(False, _('Failed to start {} session: {}').format(label, error))
+                return
+            pty_pool[root_dir] = pty_session
+            created = True
 
-    success, msg = agent_runner.launch_argv_in_terminal(
-        pty_session.attach_argv, root_dir, terminal_cmd=terminal_cmd)
-    if not success:
-        if not reuse:
+    session._agent_pty_session = pty_session
+    pty_pool[root_dir] = pty_session
+
+    def bind_and_finish(target_pty):
+        set_agent_chat_target(session, target_pty, root_dir, project_id=project_id)
+        finish(True, _('Opened {} in terminal').format(label),
+               {'tool': label, 'terminal': 'external', 'chat_relay': True})
+
+    def on_ensure_done(ok, msg, session_used):
+        if not ok:
+            finish(False, msg or _('Failed to open a terminal window for the agent.'))
+            return
+        from setzer.ai_fix.agent_sessions import ensure_external_window_open
+        target = session_used or pty_session
+        session._agent_pty_session = target
+        pty_pool[root_dir] = target
+        w_ok, w_msg = ensure_external_window_open(
+            target, root_dir, force=(created and target is pty_session))
+        if not w_ok:
+            finish(False, w_msg or _('Failed to open a terminal window for the agent.'))
+            return
+        bind_and_finish(target)
+
+    # 工具切换冲突时走统一确认（重启当前会话或新建会话），不静默杀掉别人的对话。
+    if callable(getattr(pty_session, 'tool_switch_conflict', None)) and pty_session.tool_switch_conflict() is not None:
+        ensure_started_with_tool_confirmation(pty_session, root_dir, on_done=on_ensure_done)
+        return
+
+    from setzer.ai_fix.agent_sessions import ensure_external_window_open
+    w_ok, w_msg = ensure_external_window_open(pty_session, root_dir, force=False)
+    if not w_ok:
+        if not owned_by_pool and created:
             pty_session.stop()
             pty_pool.pop(root_dir, None)
             session._agent_pty_session = None
-        finish(False, msg or _('Failed to open a terminal window for the agent.'))
+        finish(False, w_msg or _('Failed to open a terminal window for the agent.'))
         return
 
-    set_agent_chat_target(session, pty_session, root_dir, project_id=project_id)
-    finish(True, _('Opened {} in terminal').format(label),
-           {'tool': label, 'terminal': 'external', 'chat_relay': True})
+    bind_and_finish(pty_session)
 
 
 class LocalMirrorManager(object):

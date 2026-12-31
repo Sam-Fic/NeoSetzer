@@ -413,6 +413,8 @@ class AgentSession(Observable):
                 return (False, error)
 
         if self.state in ('running', 'starting'):
+            from setzer.ai_fix.agent_sessions import format_prompt_for_cwd
+            prompt = format_prompt_for_cwd(prompt, cwd, self.session_cwd)
             self._pending.append(prompt)
             if self.state == 'running':
                 self._drain_prompt_queue()

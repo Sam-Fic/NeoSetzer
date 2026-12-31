@@ -20,6 +20,8 @@ NeoSetzer 侧用 ``PtyAgentSession`` 管理 serve 进程，并通过连接同一
 把 Chat 中的 ``@agent`` 消息以 bracketed paste + 回车的形式注入 Agent TUI。
 '''
 
+import builtins
+import collections
 import errno
 import fcntl
 import os
@@ -39,10 +41,37 @@ import tty
 
 FRAME_DATA = 1
 FRAME_RESIZE = 2
+FRAME_HELLO = 3
+FRAME_QUERY = 4
+FRAME_STATUS = 5
 HEADER = struct.Struct('!BI')
 SIZE_STRUCT = struct.Struct('!HH')
 WINSIZE_IOCTL_STRUCT = struct.Struct('HHHH')  # 内核 struct winsize：原生字节序 4 个 short
 MAX_FRAME = 16 * 1024 * 1024
+_BOOT_SETTLE_SEC = 1.2
+_INJECT_INTERVAL_SEC = 0.35
+
+
+def _(s):
+    '''本文件会被复制到 .texwerk 并由系统 python3 独立执行，仅用 builtins 取翻译。'''
+    fn = getattr(builtins, '_', None)
+    return s if fn is None else fn(s)
+
+
+def _same_real_dir(a, b):
+    if not a or not b:
+        return False
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
+def _format_prompt_for_cwd(prompt, cwd, session_cwd):
+    if not cwd or not session_cwd or _same_real_dir(cwd, session_cwd):
+        return str(prompt or '')
+    return (
+        '[Working directory for this task: {cwd} — this shared session was started in '
+        '{session_cwd}. Run shell commands for this task inside {cwd} (for example '
+        '`cd {cwd} && …`) and use paths under {cwd} for file edits.]\n\n'
+    ).format(cwd=cwd, session_cwd=session_cwd) + str(prompt or '')
 
 
 def pack_frame(frame_type, payload=b''):
@@ -105,7 +134,7 @@ def serve_forever(sock_path, cwd, child_argv):
     sel = selectors.DefaultSelector()
     sel.register(srv, selectors.EVENT_READ, 'listen')
     sel.register(master_fd, selectors.EVENT_READ, 'master')
-    clients = {}  # socket -> {'in': bytearray, 'out': bytearray, 'out_on': bool}
+    clients = {}  # socket -> {'in', 'out', 'out_on', 'attach'}
     history = bytearray()  # 首屏/重连回放：TUI 常在客户端连上前先输出初始画面
     stopping = {'flag': False}
 
@@ -149,6 +178,18 @@ def serve_forever(sock_path, cwd, child_argv):
                 except Exception:
                     drop_client(conn)
 
+    def send_to_client(conn, data):
+        if conn not in clients or not data:
+            return
+        info = clients[conn]
+        info['out'].extend(data)
+        if not info['out_on']:
+            info['out_on'] = True
+            try:
+                sel.modify(conn, selectors.EVENT_READ | selectors.EVENT_WRITE, 'client')
+            except Exception:
+                drop_client(conn)
+
     exit_status = 0
     try:
         while not stopping['flag']:
@@ -178,7 +219,10 @@ def serve_forever(sock_path, cwd, child_argv):
                         except OSError:
                             break
                         initial = pack_frame(FRAME_DATA, bytes(history)) if history else b''
-                        clients[conn] = {'in': bytearray(), 'out': bytearray(initial), 'out_on': False}
+                        clients[conn] = {
+                            'in': bytearray(), 'out': bytearray(initial),
+                            'out_on': False, 'attach': False,
+                        }
                         try:
                             if initial:
                                 clients[conn]['out_on'] = True
@@ -253,6 +297,12 @@ def serve_forever(sock_path, cwd, child_argv):
                             elif ftype == FRAME_RESIZE and len(payload) >= 4:
                                 rows, cols = SIZE_STRUCT.unpack(payload[:4])
                                 _set_winsize(master_fd, rows, cols)
+                            elif ftype == FRAME_HELLO:
+                                info['attach'] = payload.startswith(b'attach')
+                            elif ftype == FRAME_QUERY and payload.startswith(b'attach_count'):
+                                count = sum(1 for c in clients.values() if c.get('attach'))
+                                send_to_client(
+                                    conn, pack_frame(FRAME_STATUS, str(count).encode('ascii')))
     finally:
         exit_status = exit_status or 0
         for conn in list(clients):
@@ -349,6 +399,10 @@ def attach(sock_path):
 
     resized = {'flag': False}
     old_winch = signal.signal(signal.SIGWINCH, lambda *_: resized.__setitem__('flag', True))
+    try:
+        sock.sendall(pack_frame(FRAME_HELLO, b'attach'))
+    except OSError:
+        pass
     _send_resize(sock, fd_out if os.isatty(fd_out) else fd_in)
 
     rbuf = bytearray()
@@ -408,19 +462,106 @@ def _sanitize_for_terminal(text):
 
 
 class PtyAgentSession(object):
-    '''宿主侧管理一个 ``--serve`` 会话，实现与 AgentSession 相同的注入接口。'''
+    '''宿主侧管理一个 ``--serve`` 会话，实现与 AgentSession 相同的注入接口。
+
+    支持跨功能复用同一外部 Agent CLI 进程：FIFO 队列串行注入，工具切换冲突
+    检测，end_session/ensure_started 原地重启，以及查询当前 attach 终端窗口
+    数量（供复用时避免重复开窗口或在窗口关闭后补开窗口）。
+    '''
+
+    is_external_pty = True
 
     def __init__(self, root_dir, tool_name, executable_path, terminal_cmd=None,
-                 on_error=None):
-        self.root_dir = root_dir
+                 on_error=None, executable_name=None, settings=None,
+                 workspace=None, tool_config_provider=None):
+        self.root_dir = os.path.realpath(root_dir)
+        self.session_cwd = self.root_dir
         self.tool_name = tool_name or 'agent'
         self.executable_path = executable_path
+        self.executable_name = executable_name or os.path.basename(executable_path)
+        self.tool_binding = {
+            'name': self.tool_name, 'executable': self.executable_name,
+            'argv': [executable_path],
+        }
+        self.terminal_cmd = terminal_cmd
         self.on_error = on_error
+        self.settings = settings
+        self.workspace = workspace
+        self.manager = None
+        self.purpose = None
+        self._tool_config_provider = tool_config_provider
         self._send_lock = threading.Lock()
+        self._queue_cond = threading.Condition()
+        self._pending = collections.deque()
+        self._worker = None
+        self.proc = None
+        self._tmpdir = None
+        self._closed = False
+        self._start_server(self.root_dir)
+
+    def _current_tool_config(self):
+        provider = self._tool_config_provider
+        if callable(provider):
+            try:
+                return provider()
+            except Exception:
+                return None
+        settings = self.settings
+        getter = getattr(settings, 'get_value', None)
+        if not callable(getter):
+            return None
+        try:
+            tools = getter('preferences', 'ai_fix_tools')
+            active = getter('preferences', 'ai_fix_active_tool')
+            if not tools:
+                return None
+            from setzer.ai_fix import agent_runner
+            return agent_runner.resolve_tool_config(tools, active)
+        except Exception:
+            return None
+
+    def tool_switch_conflict(self):
+        '''与 AgentSession 一致：活进程绑定的 (name, executable) 与当前选择不同。'''
+        if not self.is_alive() or not self.tool_binding:
+            return None
+        current = self._current_tool_config()
+        if not isinstance(current, dict):
+            return None
+        bound_sig = (self.tool_binding.get('name'), self.tool_binding.get('executable'))
+        cur_sig = (current.get('name'), current.get('executable'))
+        if cur_sig[0] is None or bound_sig == cur_sig:
+            return None
+        return (bound_sig[0] or 'agent', cur_sig[0] or 'agent')
+
+    def _tool_switch_error(self):
+        conflict = self.tool_switch_conflict()
+        if conflict is None:
+            return None
+        bound, active = conflict
+        return _('This session is running {bound}, but {active} is selected now. '
+                 'Restart this session or start a new one.').format(bound=bound, active=active)
+
+    def _start_server(self, root_dir=None):
+        target_cwd = os.path.realpath(root_dir or self.root_dir)
+        proc = self.proc
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    pass
+        if self._tmpdir:
+            shutil.rmtree(self._tmpdir, ignore_errors=True)
+
+        executable_path = self.executable_path
         self._closed = False
         self._tmpdir = tempfile.mkdtemp(prefix='ns-agent-')
         self.sock_path = os.path.join(self._tmpdir, 'a.sock')
-        script_path = self._install_script(root_dir)
+        script_path = self._install_script(target_cwd)
 
         env = dict(os.environ)
         exe_dir = os.path.dirname(os.path.abspath(executable_path))
@@ -430,21 +571,19 @@ class PtyAgentSession(object):
         self.child_env = env
 
         python_bin = '/usr/bin/python3' if sandbox_is_flatpak() else sys.executable
-        script_for_host = script_path
-        serve_cmd = [python_bin, script_for_host, '--serve', self.sock_path, root_dir,
+        serve_cmd = [python_bin, script_path, '--serve', self.sock_path, target_cwd,
                      '--', executable_path]
-        attach_cmd = [python_bin, script_for_host, '--attach', self.sock_path]
+        attach_cmd = [python_bin, script_path, '--attach', self.sock_path]
         if sandbox_is_flatpak():
             from setzer.helpers import sandbox
             spawn = sandbox.flatpak_spawn() or 'flatpak-spawn'
             serve_cmd = [spawn, '--host'] + serve_cmd
-            # 外部终端直接在宿主机跑 attach，不经过沙盒 Popen。
-            self._attach_argv = [python_bin, script_for_host, '--attach', self.sock_path]
+            self._attach_argv = attach_cmd
         else:
             self._attach_argv = attach_cmd
 
         self.proc = subprocess.Popen(
-            serve_cmd, cwd=root_dir, stdin=subprocess.DEVNULL,
+            serve_cmd, cwd=target_cwd, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env=env, start_new_session=True)
         deadline = time.monotonic() + 6.0
@@ -467,7 +606,9 @@ class PtyAgentSession(object):
             self.stop()
             raise RuntimeError('Could not start the PTY session for {}'.format(self.tool_name))
 
-        self.terminal_cmd = terminal_cmd
+        self.root_dir = target_cwd
+        self.session_cwd = target_cwd
+        self._spawn_ts = time.monotonic()
 
     @staticmethod
     def _install_script(root_dir):
@@ -501,17 +642,83 @@ class PtyAgentSession(object):
         return list(self._attach_argv)
 
     def is_alive(self):
-        return not self._closed and self.proc.poll() is None
+        return (not self._closed and self.proc is not None
+                and self.proc.poll() is None)
 
-    def tool_switch_conflict(self):
-        return None
+    def ensure_started(self, cwd=None):
+        if self.is_alive():
+            error = self._tool_switch_error()
+            if error is not None:
+                return (False, error)
+            return (True, None)
+        current = self._current_tool_config()
+        if isinstance(current, dict) and current.get('executable'):
+            resolved = self._resolve_host_executable(current['executable'])
+            if resolved:
+                self.executable_path = resolved
+                self.executable_name = current['executable']
+                self.tool_name = current.get('name') or self.tool_name
+        self.tool_binding = {
+            'name': self.tool_name, 'executable': self.executable_name,
+            'argv': [self.executable_path],
+        }
+        try:
+            self._start_server(cwd or self.root_dir)
+        except Exception as error:
+            self.tool_binding = None
+            return (False, str(error))
+        return (True, None)
+
+    @staticmethod
+    def _resolve_host_executable(executable):
+        try:
+            from setzer.ai_fix import agent_runner
+            resolved = agent_runner._which_on_host(executable)
+            if resolved:
+                return resolved
+        except Exception:
+            pass
+        return shutil.which(executable)
+
+    def end_session(self):
+        self.stop()
+        self.tool_binding = None
 
     def send(self, prompt, cwd=None):
-        if not self.is_alive():
-            return (False, '{} terminal session is not running.'.format(self.tool_name))
-        thread = threading.Thread(target=self._inject, args=(prompt,), daemon=True)
-        thread.start()
-        return (True, None)
+        '''把 prompt 放入 FIFO 队列异步注入；会话未运行或已结束后原地重启续发。'''
+        if not prompt:
+            return (False, _('Nothing to send'))
+        if self.is_alive():
+            error = self._tool_switch_error()
+            if error is not None:
+                return (False, error)
+        else:
+            ok, message = self.ensure_started(cwd or self.root_dir)
+            if not ok:
+                return (False, message)
+
+        text = _format_prompt_for_cwd(prompt, cwd or self.root_dir, self.session_cwd)
+        with self._queue_cond:
+            self._pending.append(text)
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._drain_queue, daemon=True)
+                self._worker.start()
+            self._queue_cond.notify_all()
+        return (True, _('Prompt delivered to {tool}; waiting for the agent').format(
+            tool=self.tool_name))
+
+    def _drain_queue(self):
+        while True:
+            with self._queue_cond:
+                if self._closed or not self._pending:
+                    self._worker = None
+                    return
+                text = self._pending.popleft()
+            elapsed = time.monotonic() - getattr(self, '_spawn_ts', 0.0)
+            if elapsed < _BOOT_SETTLE_SEC:
+                time.sleep(_BOOT_SETTLE_SEC - elapsed)
+            self._inject(text)
+            time.sleep(_INJECT_INTERVAL_SEC)
 
     def _inject(self, prompt):
         text = _sanitize_for_terminal(prompt)
@@ -534,9 +741,51 @@ class PtyAgentSession(object):
                 except Exception:
                     pass
 
+    def attached_client_count(self, timeout=0.8):
+        '''查询当前有多少个 ``--attach`` 终端窗口连在本会话上（0 = 无窗口）。
+
+        查询失败/超时时返回 -1（调用方按「需要补开窗口」处理，安全侧）。
+        '''
+        if not self.is_alive():
+            return 0
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
+            sock.connect(self.sock_path)
+            sock.sendall(pack_frame(FRAME_QUERY, b'attach_count'))
+            buf = bytearray()
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    return -1
+                buf.extend(chunk)
+                if len(buf) < HEADER.size:
+                    continue
+                ftype, length = HEADER.unpack(bytes(buf[:HEADER.size]))
+                if length > MAX_FRAME:
+                    return -1
+                if len(buf) >= HEADER.size + length:
+                    if ftype != FRAME_STATUS:
+                        continue
+                    return int(bytes(buf[HEADER.size:HEADER.size + length]).decode('ascii'))
+            return -1
+        except Exception:
+            return -1
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
     def stop(self):
         self._closed = True
-        if self.proc.poll() is None:
+        with self._queue_cond:
+            self._pending.clear()
+            self._queue_cond.notify_all()
+        if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=3)
@@ -546,7 +795,8 @@ class PtyAgentSession(object):
                     self.proc.wait(timeout=2)
                 except Exception:
                     pass
-        shutil.rmtree(self._tmpdir, ignore_errors=True)
+        if self._tmpdir:
+            shutil.rmtree(self._tmpdir, ignore_errors=True)
 
 
 def sandbox_is_flatpak():

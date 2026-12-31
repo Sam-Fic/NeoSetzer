@@ -1,4 +1,4 @@
-# generated on Wed Dec 30 10:26:43 AM UTC 2026
+# generated on Wed Dec 30 11:50:10 PM UTC 2026
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -136,6 +136,7 @@
 ./setzer/dialogs/open_session/open_session.py
 ./setzer/dialogs/preamble_assistant.py
 ./setzer/dialogs/preferences/__init__.py
+./setzer/dialogs/preferences/pages/import_preview_dialog.py
 ./setzer/dialogs/preferences/pages/__init__.py
 ./setzer/dialogs/preferences/pages/page_appearance.py
 ./setzer/dialogs/preferences/pages/page_autocomplete.py
@@ -143,6 +144,7 @@
 ./setzer/dialogs/preferences/pages/page_editor.py
 ./setzer/dialogs/preferences/pages/page_shortcuts.py
 ./setzer/dialogs/preferences/pages/page_snippets.py
+./setzer/dialogs/preferences/pages/snippet_guide.py
 ./setzer/dialogs/preferences/preferences.py
 ./setzer/dialogs/preferences/preferences_viewgtk.py
 ./setzer/dialogs/project_build_configuration.py
@@ -404,8 +406,10 @@
 ./setzer/snippets/importers.py
 ./setzer/snippets/__init__.py
 ./setzer/snippets/placeholders.py
+./setzer/snippets/preview.py
 ./setzer/snippets/snippet_expansion.py
 ./setzer/snippets/snippet_search.py
+./setzer/snippets/starter_pack.py
 ./setzer/snippets/user_snippets.py
 ./setzer/typst/__init__.py
 ./setzer/typst/lsp/client.py
