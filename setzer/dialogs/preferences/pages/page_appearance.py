@@ -2045,12 +2045,16 @@ class AnnotationPresetsListPage(Adw.NavigationPage):
 
         page = create_scaled_preferences_page()
         page.add(group)
-        # 恢复内置预设与其他偏好页的重置按钮同位置：页末右下。
+        # 与其余偏好页的重置/恢复入口同形态：卡片内 ActionRow + 按钮后缀，
+        # 避免裸 Gtk.Button 浮在组卡片下方造成错位间距。
         self.restore_group = Adw.PreferencesGroup()
-        self.restore_button = Gtk.Button(
-            label=_('Restore Missing Built-ins'))
-        self.restore_button.set_halign(Gtk.Align.END)
-        self.restore_group.add(self.restore_button)
+        self.restore_row = Adw.ActionRow()
+        self.restore_row.set_title(_('Restore Missing Built-ins'))
+        self.restore_button = Gtk.Button(label=_('Restore'))
+        self.restore_button.set_valign(Gtk.Align.CENTER)
+        self.restore_row.add_suffix(self.restore_button)
+        self.restore_row.set_activatable_widget(self.restore_button)
+        self.restore_group.add(self.restore_row)
         page.add(self.restore_group)
         toolbar.set_content(page)
         self.set_child(toolbar)

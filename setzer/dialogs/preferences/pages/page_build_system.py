@@ -690,7 +690,7 @@ class PageBuildSystem(object):
         group = self.view.group_project_folders
         for row in self._project_folder_rows:
             group.remove(row)
-        group.remove(self.view.clear_project_folders_button)
+        group.remove(self.view.clear_project_folders_row)
         self._project_folder_rows = []
 
         directories = list(ServiceLocator.get_workspace().project_directories)
@@ -722,8 +722,8 @@ class PageBuildSystem(object):
             group.add(empty)
             self._project_folder_rows.append(empty)
 
-        self.view.clear_project_folders_button.set_visible(bool(directories))
-        group.add(self.view.clear_project_folders_button)
+        self.view.clear_project_folders_row.set_visible(bool(directories))
+        group.add(self.view.clear_project_folders_row)
 
     def on_remove_project_folder_clicked(self, button, path):
         ServiceLocator.get_workspace().unregister_project_directory(path)
@@ -1292,7 +1292,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         group_phitex.set_title(_('PhiTeX'))
         group_phitex.set_visible(False)
         self.group_phitex = group_phitex
-        # 位置在常用组之后：add 调用推迟到 Build Log 组创建处，版本/升级
+        # 位置在常用组之后：add 调用推迟到 Build UI 组创建后，版本/升级
         # 与行为开关不是日常项，不该把 Options/Auto Build 顶下去。
 
         self.phitex_version_row = Adw.ActionRow()
@@ -1646,10 +1646,16 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.add(group_project_folders)
         self.group_project_folders = group_project_folders
 
-        self.clear_project_folders_button = Gtk.Button(label=_('Clear All'))
-        self.clear_project_folders_button.set_halign(Gtk.Align.END)
+        # 与其余偏好页的按钮行同形态：Clear All 作为卡片内 ActionRow，
+        # 危险按钮仅作为行尾后缀保留 destructive 样式。
+        self.clear_project_folders_row = Adw.ActionRow()
+        self.clear_project_folders_row.set_title(_('Clear All'))
+        self.clear_project_folders_button = Gtk.Button(label=_('Clear'))
+        self.clear_project_folders_button.set_valign(Gtk.Align.CENTER)
         self.clear_project_folders_button.add_css_class('destructive-action')
-        group_project_folders.add(self.clear_project_folders_button)
+        self.clear_project_folders_row.add_suffix(self.clear_project_folders_button)
+        self.clear_project_folders_row.set_activatable_widget(self.clear_project_folders_button)
+        group_project_folders.add(self.clear_project_folders_row)
 
         # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button
         # 直接加进 PreferencesGroup 会浮在卡片外，与卡片下沿间距错位。
