@@ -31,7 +31,7 @@ from setzer.ai_fix import agent_runner
 from setzer.collab import server as texwerk_server
 from setzer.ai_fix.presets import (
     annotation_preset_is_read_only, default_tools, builtin_names)
-from setzer.helpers import a11y, install_guide, install_prompts, sandbox
+from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
 from setzer.helpers import path as path_helpers
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.helpers import system_language
@@ -843,6 +843,11 @@ class PageGeneral(object):
 
     def _apply_texwerk_probe(self, serial, info):
         if serial != self._texwerk_probe_serial:
+            return False
+        # 本页是首开落地页：探测结果会改可见行显隐/副标题，落在对话框滑入
+        # 动画中会让页面重排重绘掉帧；推迟到动画结束后回填，结果不变。
+        if animation_prefs.run_after_dialog_animation(
+                self._apply_texwerk_probe, serial, info):
             return False
         ok = bool(info.get('ok'))
         self.view.texwerk_status_icon.set_from_icon_name(

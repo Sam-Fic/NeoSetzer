@@ -19,7 +19,9 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
+from gi.repository import GLib
 
+from setzer.helpers import animation_prefs
 import setzer.dialogs.preferences.preferences_viewgtk as view
 import setzer.dialogs.preferences.pages.page_build_system as page_build_system
 import setzer.dialogs.preferences.pages.page_editor as page_editor
@@ -49,6 +51,7 @@ class PreferencesDialog(object):
         self.view = None
         self._is_open = False
         self._needs_rebuild = False
+        self._editor_prewarm_timeout_id = None
 
     def run(self, page_name=None):
         '''打开设置对话框；page_name 可选，用于从别处直接跳到某一页。'''
@@ -65,13 +68,22 @@ class PreferencesDialog(object):
             self.page_editor.refresh_external_state()
             # Typst 工具可能在两次打开之间被安装/删除，重新探测。
             self.page_build_system.refresh_typst_from_settings()
+        opening = not self._is_open
         # 关闭时若停留在某个二级页，重新打开应回到主页面。pop 不带动画，
         # 因为对话框此刻尚未 present。已打开时再次 run 不打断当前二级页。
-        if not self._is_open:
+        if opening:
             while self.view.pop_subpage():
                 pass
+            # 记录对话框滑入动画时间窗：期间异步探测结果（TeXWerk、解释器、
+            # Typst）先不回填，避免在动画中改可见页布局导致掉帧。
+            if animation_prefs.animations_enabled():
+                animation_prefs.note_dialog_animation()
         self.view.present(self.main_window)
         self._is_open = True
+        if opening:
+            # 打开动画结束后在低优先级空闲期预构建 Editor 页内容，避免用户
+            # 首次切到该页时在页面切换过渡中同步构建造成卡顿。
+            self._schedule_editor_prewarm()
         if page_name is not None:
             self.reveal_page(page_name)
 
@@ -107,6 +119,7 @@ class PreferencesDialog(object):
 
         仅丢弃控件引用不够：信号连接会强引用 bound method，页面不释放。
         '''
+        self._cancel_editor_prewarm()
         self.page_appearance.teardown()
         self.page_editor.teardown()
         self.page_shortcuts.teardown()
@@ -119,6 +132,40 @@ class PreferencesDialog(object):
 
     def _on_closed(self, dialog):
         self._is_open = False
+        self._cancel_editor_prewarm()
+
+    def _schedule_editor_prewarm(self):
+        self._cancel_editor_prewarm()
+        self._editor_prewarm_timeout_id = GLib.timeout_add(
+            animation_prefs.DIALOG_ANIMATION_GRACE_MS + 20,
+            self._on_editor_prewarm_timeout)
+
+    def _on_editor_prewarm_timeout(self):
+        self._editor_prewarm_timeout_id = None
+        if self._is_open:
+            GLib.idle_add(
+                self._prewarm_editor_content, priority=GLib.PRIORITY_LOW)
+        return False
+
+    def _prewarm_editor_content(self):
+        if not self._is_open or animation_prefs.is_dialog_animating():
+            return False
+        editor = getattr(self, 'page_editor', None)
+        if editor is not None:
+            try:
+                editor.prewarm_content()
+            except Exception:
+                pass
+        return False
+
+    def _cancel_editor_prewarm(self):
+        timeout_id = self._editor_prewarm_timeout_id
+        self._editor_prewarm_timeout_id = None
+        if timeout_id is not None:
+            try:
+                GLib.source_remove(timeout_id)
+            except Exception:
+                pass
 
     def setup(self):
         self.view = view.Preferences()

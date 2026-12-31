@@ -31,7 +31,7 @@ from gi.repository import Gio
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import a11y, install_guide, install_prompts, sandbox
+from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
 from setzer.helpers.clamp import scale_adw_clamps
 from setzer.helpers.ellipsize import ellipsize_row_title, cap_row_subtitle_width
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
@@ -336,6 +336,9 @@ class PageBuildSystem(object):
 
     def _on_typst_probe_finished(self, tool, serial, result):
         if serial != self.typst_probe_serials[tool]:
+            return False
+        if animation_prefs.run_after_dialog_animation(
+                self._on_typst_probe_finished, tool, serial, result):
             return False
         self._set_typst_status(tool, result)
         return False
@@ -875,6 +878,10 @@ class PageBuildSystem(object):
 
     def _apply_interpreter_results(self, latex_interpreters, latexmk_available):
         '''主线程 idle 回调：用检测结果更新 UI。'''
+        if animation_prefs.run_after_dialog_animation(
+                self._apply_interpreter_results,
+                latex_interpreters, latexmk_available):
+            return False
         self.latex_interpreters = latex_interpreters
         self.latexmk_available = latexmk_available
         # 必须在动任何控件之前读：set_model 会把下拉重置到第 0 项并发出
@@ -896,7 +903,10 @@ class PageBuildSystem(object):
             else:
                 self.view.option_use_latexmk.set_visible(False)
                 self.view.option_output_chain.set_visible(False)
-                self.settings.set_value('preferences', 'use_latexmk', False)
+                # 值未变时不写回：set_value 会同步广播 settings_changed，
+                # 在打开动画窗口内触发全应用观察者徒增主线程开销。
+                if self.settings.get_value('preferences', 'use_latexmk'):
+                    self.settings.set_value('preferences', 'use_latexmk', False)
             self.view.option_use_latexmk.set_active(self.settings.get_value('preferences', 'use_latexmk'))
             self.view.option_use_latexmk.connect('notify::active', self.on_switch_toggled, 'use_latexmk')
             # 输出链置灰跟随 latexmk 开关（顺序：先同步一次初值，再挂回调）

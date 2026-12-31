@@ -512,6 +512,14 @@ class PageEditor(object):
     def _on_view_mapped(self, widget):
         self._ensure_content_built()
 
+    def prewarm_content(self):
+        '''对话框打开动画结束后的空闲期预构建内容（幂等）。
+
+        首次打开仍推迟到动画之后（不拖慢打开与滑入动画）；预先建好后，
+        用户首次切到 Editor 页时不再在页面切换过渡中同步构建导致卡顿。
+        '''
+        self._ensure_content_built()
+
     def _ensure_content_built(self):
         '''惰性构建预览 buffer 与配色网格（首次 map 或首次重置前调用）。
 

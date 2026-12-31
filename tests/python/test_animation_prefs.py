@@ -18,6 +18,7 @@
 import ast
 import gc
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -501,6 +502,64 @@ class TestSystemReducedMotion(AnimationPrefsTestCase):
             pass
         self.assertTrue(ap.is_reduced())
         self.assertFalse(ap._system_reduced)
+
+
+class TestDialogAnimationWindow(AnimationPrefsTestCase):
+    '''对话框滑入动画窗口：期间把可见页回填推迟到动画结束后。'''
+
+    def test_window_expires_and_reset_clears(self):
+        ap.note_dialog_animation(40)
+        self.assertTrue(ap.is_dialog_animating())
+        self.assertGreater(ap.dialog_animation_remaining_ms(), 0)
+        time.sleep(0.06)
+        self.assertFalse(ap.is_dialog_animating())
+        self.assertEqual(ap.dialog_animation_remaining_ms(), 0)
+        ap.note_dialog_animation(1000)
+        ap.reset()
+        self.assertFalse(ap.is_dialog_animating())
+
+    def test_not_deferred_outside_window(self):
+        '''动画窗口外返回 False，由调用方立即继续执行自身逻辑。'''
+        calls = []
+        self.assertFalse(ap.run_after_dialog_animation(calls.append, 'now'))
+        self.assertEqual(calls, [])
+
+    def test_defers_callback_inside_window(self):
+        scheduled = []
+        glib = SimpleNamespace(
+            timeout_add=lambda delay, callback, *args: scheduled.append(
+                (delay, callback, args)) or 17)
+        with mock.patch.object(ap, 'GLib', glib):
+            ap.note_dialog_animation(1000)
+            calls = []
+            self.assertTrue(ap.run_after_dialog_animation(calls.append, 'later'))
+            self.assertEqual(calls, [])
+            self.assertEqual(len(scheduled), 1)
+            delay, callback, args = scheduled[0]
+            self.assertGreaterEqual(delay, 20)
+            self.assertFalse(callback(*args))
+            self.assertEqual(calls, ['later'])
+
+    def test_animations_enabled_ignores_app_preference(self):
+        '''应用自己的 reduce_animations 不关对话框动画，只看系统开关。'''
+        self.install(True)
+        ap._system_reduced = False
+        self.assertTrue(ap.animations_enabled())
+        ap._system_reduced = True
+        self.assertFalse(ap.animations_enabled())
+
+
+class TestPreferencesDialogAnimation(unittest.TestCase):
+    '''偏好对话框打开时记录动画窗口，并在动画后空闲期预构建 Editor 页。'''
+
+    def test_open_notes_window_and_prewarms_editor(self):
+        source = (ROOT / 'setzer/dialogs/preferences/preferences.py'
+                  ).read_text(encoding='utf-8')
+        self.assertIn('animation_prefs.note_dialog_animation()', source)
+        self.assertIn('_schedule_editor_prewarm', source)
+        editor = (ROOT / 'setzer/dialogs/preferences/pages/page_editor.py'
+                  ).read_text(encoding='utf-8')
+        self.assertIn('def prewarm_content', editor)
 
 
 class FakeFadeAnimation:

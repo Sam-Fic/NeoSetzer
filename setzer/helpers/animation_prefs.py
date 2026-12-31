@@ -88,6 +88,13 @@ _suppress_system_notify = False
 _sidebar_animation_until = 0.0
 _SIDEBAR_ANIMATION_GRACE_S = 0.32
 
+# 对话框打开/关闭动画的保守时间窗（毫秒）。Adw.Dialog 的滑入滑出约
+# 250–300ms；取 500ms 覆盖整段过渡。期间异步探测结果若回填到可见页
+# （改行显隐/副标题会触发页面重排重绘），会让正在滑入的对话框掉帧，
+# 故推迟到动画结束后再回填——只改执行时机，最终画面完全一致。
+DIALOG_ANIMATION_GRACE_MS = 500
+_dialog_animation_until = 0.0
+
 # Gtk.StackTransitionType.NONE 与 Gtk.RevealerTransitionType.NONE 同为 0，
 # 且 PyGObject 接受把 int 赋给枚举属性。减弱动画时只有 Stack 用这个值，
 # Revealer 必须保留自己的滑动类型（见 _apply_widget）。
@@ -324,6 +331,61 @@ def is_sidebar_animating():
     return time.monotonic() < _sidebar_animation_until
 
 
+def animations_enabled():
+    '''工具包级动画是否开启（系统「减少动画」开启时为 False）。
+
+    应用自己的 reduce_animations 偏好按约定不关对话框动画，故判断对话框
+    是否真的有过渡时用这里，而不是 is_reduced()。
+    '''
+    _ensure_installed()
+    return not _system_reduced
+
+
+def note_dialog_animation(duration_ms=None):
+    '''记录从此刻起的一段对话框动画时间窗（保守估计）。'''
+    global _dialog_animation_until
+    if duration_ms is None:
+        duration_ms = DIALOG_ANIMATION_GRACE_MS
+    try:
+        duration = max(0.0, float(duration_ms)) / 1000.0
+    except (TypeError, ValueError):
+        duration = DIALOG_ANIMATION_GRACE_MS / 1000.0
+    until = time.monotonic() + duration
+    if until > _dialog_animation_until:
+        _dialog_animation_until = until
+
+
+def is_dialog_animating():
+    '''对话框打开/关闭动画是否（大约）仍在进行。'''
+    return time.monotonic() < _dialog_animation_until
+
+
+def dialog_animation_remaining_ms():
+    '''对话框动画时间窗剩余毫秒数（已结束为 0）。'''
+    remaining = _dialog_animation_until - time.monotonic()
+    if remaining <= 0:
+        return 0
+    return int(remaining * 1000.0 + 0.999)
+
+
+def run_after_dialog_animation(callback, *args):
+    '''对话框动画期间调用则推迟到动画结束后再执行；返回 True 表示已推迟。
+
+    用于异步探测结果回填：回填会改可见页控件的显隐/副标题，若落在对话框
+    滑入动画中会触发页面重排重绘造成掉帧。只推迟执行时机，结果不变。
+    '''
+    if GLib is None or not is_dialog_animating():
+        return False
+    delay = max(20, dialog_animation_remaining_ms() + 20)
+    GLib.timeout_add(delay, _run_deferred_dialog_callback, callback, args)
+    return True
+
+
+def _run_deferred_dialog_callback(callback, args):
+    callback(*args)
+    return False
+
+
 def set_show_sidebar(split_view, show):
     '''Adw.OverlaySplitView.set_show_sidebar 的减弱动画感知版本。
 
@@ -504,6 +566,8 @@ def reset():
     '''仅供单测：清空模块状态与登记表。'''
     global _settings, _reduced, _observing, _system_reduced
     global _gtk_settings, _gtk_settings_handler, _suppress_system_notify
+    global _dialog_animation_until
+    _dialog_animation_until = 0.0
     if _gtk_settings is not None and _gtk_settings_handler is not None:
         disconnect = getattr(_gtk_settings, 'disconnect', None)
         if disconnect is not None:

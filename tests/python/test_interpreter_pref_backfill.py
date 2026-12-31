@@ -11,6 +11,7 @@
 import ast
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +75,12 @@ class FakeCombo:
 
 
 def apply_results(stored, detected=DETECTED):
-    namespace = {'Gtk': mock.Mock(INVALID_LIST_POSITION=-1), '_': lambda text: text}
+    namespace = {
+        'Gtk': mock.Mock(INVALID_LIST_POSITION=-1),
+        '_': lambda text: text,
+        'animation_prefs': SimpleNamespace(
+            run_after_dialog_animation=lambda *args: False),
+    }
     Page = type('Page', (), {
         'on_interpreter_selected': load_method(
             PAGE, 'PageBuildSystem', 'on_interpreter_selected', namespace),
