@@ -18,14 +18,14 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib, Gdk
+from gi.repository import Gtk, Adw, GLib
 
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers.clamp import scale_dialog_clamps_on_map
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.example_project.opener import ExampleProjectOpener
-from setzer.helpers import a11y, install_prompts, sandbox, uri_launcher
+from setzer.helpers import a11y, clipboard, install_prompts, sandbox, uri_launcher
 from setzer.dialogs.first_run_tutorial.tutorial_content import (
     DEFAULT_SHORTCUTS,
     get_configured_shortcut,
@@ -408,15 +408,7 @@ class FirstRunTutorialDialog(object):
         return button
 
     def on_copy_command_clicked(self, button, text):
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
-
-    @staticmethod
-    def _reset_copy_button(button):
-        button.set_icon_name('edit-copy-symbolic')
-        return False
+        clipboard.copy_with_icon_feedback(button, text)
 
     def on_open_link_clicked(self, button, uri):
         uri_launcher.open_uri(uri, self.main_window)

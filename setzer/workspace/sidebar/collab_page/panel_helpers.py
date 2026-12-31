@@ -22,7 +22,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.collab.discuss_merge import accepts_keyword
 from setzer.collab.server import api_request
-from setzer.helpers import a11y, toast
+from setzer.helpers import a11y, clipboard, toast
 
 logger = logging.getLogger(__name__)
 
@@ -537,9 +537,7 @@ def copy_text(widget, text):
     if not text:
         return
     display = widget.get_display() if widget is not None else None
-    if display is None:
-        return
-    display.get_clipboard().set(text)
+    clipboard.copy_text(text, display=display)
 
 
 def show_toast(widget, message, timeout=None):
@@ -694,11 +692,6 @@ def make_square_icon_toggle(icon_name, tooltip):
     btn = Gtk.ToggleButton(icon_name=icon_name)
     _style_square_icon_widget(btn, tooltip)
     return btn
-
-
-def ellipsize_middle(label):
-    from setzer.helpers.ellipsize import ellipsize_middle as _ell
-    _ell(label)
 
 
 def clear_box(box):

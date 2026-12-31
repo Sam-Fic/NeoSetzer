@@ -18,7 +18,7 @@ import os
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from setzer.ai_fix import agent_runner
 from setzer.app.ui_zoom import UIZoomManager
@@ -26,6 +26,7 @@ from setzer.collab.agent_mirror import (
     build_remote_command, default_mirror_folder, get_mirror_manager,
     launch_direct_collab_agent, session_url_for_mirror)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
+from setzer.helpers import clipboard as clipboard_helper, uri_launcher
 
 def _(s):
     import builtins
@@ -426,8 +427,8 @@ class AgentMirrorDialog(DialogView):
 
     def _open_path(self, path):
         if path and os.path.isdir(path):
-            Gtk.show_uri(self.main_window, GLib.filename_to_uri(path, None),
-                         Gdk.CURRENT_TIME)
+            uri_launcher.open_uri(GLib.filename_to_uri(path, None),
+                                  self.main_window)
 
     def _toast(self, message):
         try:
@@ -496,8 +497,8 @@ class AgentMirrorDialog(DialogView):
             pass
 
     def _on_copy_command_clicked(self, button):
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(self.command))
+        if not clipboard_helper.copy_text(self.command):
+            return
         button.set_label(_('Copied'))
         GLib.timeout_add_seconds(2, self._reset_copy_label, button)
 

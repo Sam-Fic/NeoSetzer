@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
@@ -38,7 +38,8 @@ from setzer.collab.server import (
 from setzer.collab.session import (
     collect_shared_project_dirs, project_directory_for_document)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
-from setzer.helpers import install_prompts, toast
+from setzer.helpers import clipboard as clipboard_helper
+from setzer.helpers import install_prompts, toast, uri_launcher
 
 
 def _label_spin_steppers(widget):
@@ -432,8 +433,9 @@ class CollabHeaderController(object):
 
             elif phase == 'starting':
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-                spinner = Gtk.Spinner()
-                spinner.start()
+                # Adw.Spinner 无 start()/stop()，可见即旋转。
+                spinner = Adw.Spinner()
+                spinner.set_valign(Gtk.Align.CENTER)
                 row.append(spinner)
                 label = Gtk.Label(label=_('Starting TeXWerk and syncing open files…'), xalign=0)
                 label.set_wrap(True)
@@ -1183,27 +1185,14 @@ class CollabHeaderController(object):
         self._update_combo_tooltips()
 
     def _on_copy_prompt_clicked(self, button):
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(install_prompts.texwerk()))
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_icon, button)
-
-    def _reset_copy_icon(self, button):
-        try:
-            button.set_icon_name('edit-copy-symbolic')
-        except Exception:
-            pass
-        return False
+        clipboard_helper.copy_with_icon_feedback(button, install_prompts.texwerk())
 
     def _on_copy_link_clicked(self, button, copy_btn):
         session = self._observed_session
         url = (session.share_url if session is not None else '') or ''
         if not url:
             return
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(url))
-        copy_btn.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_icon, copy_btn)
+        clipboard_helper.copy_with_icon_feedback(copy_btn, url)
 
     def _on_open_browser_clicked(self, button):
         session = self._observed_session
@@ -1228,10 +1217,10 @@ class CollabHeaderController(object):
         if not url:
             url = getattr(session, 'browser_url', None) or session.share_url
         if url:
-            Gtk.show_uri(self.button.get_root(), url, Gdk.CURRENT_TIME)
+            uri_launcher.open_uri(url, self.button.get_root())
 
     def _on_open_repo_clicked(self, button):
-        Gtk.show_uri(self.button.get_root(), TEXWERK_URL, Gdk.CURRENT_TIME)
+        uri_launcher.open_uri(TEXWERK_URL, self.button.get_root())
 
     def _on_open_agent_mirror_clicked(self, _button):
         session = self._observed_session

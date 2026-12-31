@@ -1199,14 +1199,14 @@ class ReviewFixRegressionTest(_SessionFixture):
             workspace=s.workspace,
             button=SimpleNamespace(get_root=lambda: None),
         )
-        with mock.patch.object(ui_mod.Gtk, 'show_uri', side_effect=lambda _root, url, _t: opened.append(url)):
+        with mock.patch.object(ui_mod.uri_launcher, 'open_uri', side_effect=lambda url, _parent: opened.append(url)):
             ui_mod.CollabHeaderController._on_open_browser_clicked(dummy, None)
         self.assertEqual(len(opened), 1)
         self.assertEqual(parse_qs(urlparse(opened[0]).query).get('project'), ['p2'])
 
         # 切回主项目文档则打开主项目 URL
         s.workspace.get_active_document = lambda: self.doc1
-        with mock.patch.object(ui_mod.Gtk, 'show_uri', side_effect=lambda _root, url, _t: opened.append(url)):
+        with mock.patch.object(ui_mod.uri_launcher, 'open_uri', side_effect=lambda url, _parent: opened.append(url)):
             ui_mod.CollabHeaderController._on_open_browser_clicked(dummy, None)
         self.assertEqual(parse_qs(urlparse(opened[1]).query).get('project'), ['p1'])
 
