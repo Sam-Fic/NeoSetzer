@@ -660,6 +660,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.starter_button = Gtk.Button(label=_('Add'))
         self.starter_button.set_valign(Gtk.Align.CENTER)
         self.starter_row.add_suffix(self.starter_button)
+        self.starter_row.set_activatable_widget(self.starter_button)
         self.tools_group.add(self.starter_row)
 
     @staticmethod

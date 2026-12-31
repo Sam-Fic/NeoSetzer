@@ -171,6 +171,8 @@ class FirstRunTutorialDialog(object):
         row.add_prefix(image)
         for action in actions:
             row.add_suffix(action)
+        if len(actions) == 1:
+            row.set_activatable_widget(actions[0])
         return row
 
     @staticmethod

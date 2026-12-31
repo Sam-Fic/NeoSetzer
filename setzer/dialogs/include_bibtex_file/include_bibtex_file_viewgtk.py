@@ -119,6 +119,7 @@ class IncludeBibTeXFileView(DialogView):
 
         # 将按钮作为 suffix 嵌入 ActionRow
         self.action_row.add_suffix(self.file_chooser_button)
+        self.action_row.set_activatable_widget(self.file_chooser_button)
 
         # 关键：修改 suffix box 的对齐方式，使按钮高度自适应
         self._adjust_suffix_alignment()

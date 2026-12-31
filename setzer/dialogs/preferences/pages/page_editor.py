@@ -1027,6 +1027,7 @@ class PageEditorView(Adw.PreferencesPage):
         self.font_chooser_row = Adw.ActionRow()
         self.font_chooser_row.set_title(_('Set Editor Font'))
         self.font_chooser_row.add_suffix(self.font_chooser_button)
+        self.font_chooser_row.set_activatable_widget(self.font_chooser_button)
         group_font.add(self.font_chooser_row)
 
         self.line_spacing_spin = Adw.SpinRow()

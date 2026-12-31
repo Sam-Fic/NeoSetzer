@@ -114,6 +114,7 @@ class AgentMirrorDialog(DialogView):
             [Gtk.AccessibleProperty.LABEL], [_('Open Folder')])
         self.open_folder_icon_button.connect('clicked', lambda _b: self._open_path(self.root_dir))
         self.mirror_info_row.add_suffix(self.open_folder_icon_button)
+        self.mirror_info_row.set_activatable_widget(self.open_folder_icon_button)
         agent_list.append(self.mirror_info_row)
 
         action_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)

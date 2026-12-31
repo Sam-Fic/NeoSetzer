@@ -68,6 +68,7 @@ class AddRemovePackagesDialog(object):
         a11y.label_widget(action_button, tooltip)
         action_button.connect('clicked', self.package_action_clicked, row)
         row.add_suffix(action_button)
+        row.set_activatable_widget(action_button)
 
         row.package_name = name
         row.package_installed = installed

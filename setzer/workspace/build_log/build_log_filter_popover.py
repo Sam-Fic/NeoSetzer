@@ -73,6 +73,7 @@ def _add_type_row(group, title):
     check.set_valign(Gtk.Align.CENTER)
     a11y.label_widget(check, title)
     row.add_prefix(check)
+    row.set_activatable_widget(check)
     group.add(row)
     return check
 

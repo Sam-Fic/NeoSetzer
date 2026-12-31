@@ -1004,6 +1004,7 @@ class CollabHistoryView(Gtk.Box):
         set_menu_action_handler(self._key_menu_actions, 'copy-instructions', self._on_copy_key_instructions)
         set_menu_action_handler(self._key_menu_actions, 'test-remote', self._on_test_git_remote)
         self.deploy_key_row.add_suffix(self.key_menu_btn)
+        self.deploy_key_row.set_activatable_widget(self.key_menu_btn)
         key_group.add(self.deploy_key_row)
         self.copy_key_row = self.deploy_key_row
         self.key_agent_row = self.deploy_key_row
@@ -1024,6 +1025,7 @@ class CollabHistoryView(Gtk.Box):
         set_menu_action_handler(self._download_menu_actions, 'pdf', self._on_download_pdf)
         set_menu_action_handler(self._download_menu_actions, 'pdf-comments', self._on_download_annotated_pdf)
         download_row.add_suffix(download_btn)
+        download_row.set_activatable_widget(download_btn)
         download_group.add(download_row)
         box.append(download_group)
 

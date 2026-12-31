@@ -116,6 +116,7 @@ class InsertImageView(DialogView):
         self.choose_button = Gtk.Button.new_with_mnemonic(_('C_hoose…'))
         self.choose_button.set_valign(Gtk.Align.CENTER)
         self.choose_row.add_suffix(self.choose_button)
+        self.choose_row.set_activatable_widget(self.choose_button)
         src_group.add(self.choose_row)
 
         # 预览（仅在有图片时显示）
