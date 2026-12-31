@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: setzer\n"
 "Report-Msgid-Bugs-To: https://github.com/Sam-Fic/NeoSetzer/issues\n"
-"POT-Creation-Date: 2026-12-31 07:50+0800\n"
+"POT-Creation-Date: 2026-12-31 13:09+0100\n"
 "PO-Revision-Date: 2023-06-28 14:11+0000\n"
 "Last-Translator: Óscar Fernández Díaz <oscfdezdz@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/setzer/application/de/>\n"
@@ -637,7 +637,7 @@ msgstr "Die ausgewählte Aufgabe ist nicht mehr verfügbar. Wählen Sie eine and
 #: setzer/workspace/build_log/build_log_controller.py:188
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:559
 #: setzer/workspace/sidebar/ai_page/ai_page.py:639
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:607
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:642
 msgid "Copied to clipboard"
 msgstr "In Zwischenablage kopiert"
 
@@ -2073,7 +2073,7 @@ msgstr "Speichern und PDF erstellen"
 #: setzer/command_palette/catalog.py:126
 #: setzer/dialogs/building_failed/building_failed.py:60
 #: setzer/document/build_system/build_system.py:704
-#: setzer/document/statusbar/statusbar_viewgtk.py:202
+#: setzer/document/statusbar/statusbar_viewgtk.py:195
 msgid "Show Build Log"
 msgstr "Erstellungsprotokoll anzeigen"
 
@@ -2087,7 +2087,7 @@ msgstr "Erstellungsprotokoll anzeigen"
 #: setzer/workspace/build_log/build_log_presenter.py:541
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:134
 #: setzer/workspace/headerbar/headerbar_viewgtk.py:136
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:674
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:735
 msgid "Build Log"
 msgstr "Erstellungsprotokoll"
 
@@ -2180,7 +2180,7 @@ msgstr "Suchen"
 #: setzer/dialogs/keyboard_shortcuts/keyboard_shortcuts.py:114
 #: setzer/dialogs/preferences/pages/page_editor.py:1084
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:373
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:639
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:700
 msgid "Find and Replace"
 msgstr "Suchen und Ersetzen"
 
@@ -2240,7 +2240,7 @@ msgstr "Ausrückung verringern"
 #: setzer/command_palette/catalog.py:150
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:401
 #: setzer/popovers/context_menu/context_menu_viewgtk.py:334
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:515
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:557
 msgid "Toggle Comment"
 msgstr "Aus- / Entkommentieren"
 
@@ -2317,12 +2317,14 @@ msgstr "LaTeX-Dokument einbinden"
 
 #: setzer/command_palette/catalog.py:163
 #: setzer/dialogs/insert_image/insert_image_viewgtk.py:58
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:588
 msgid "Insert Image"
 msgstr "Bild einfügen"
 
 #: setzer/command_palette/catalog.py:164
 #: setzer/dialogs/insert_table/insert_table_viewgtk.py:88
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:426
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:593
 msgid "Insert Table"
 msgstr "Tabelle einfügen"
 
@@ -2397,12 +2399,13 @@ msgstr "Linke Seitenleiste umschalten"
 
 #: setzer/command_palette/catalog.py:176
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:380
-#: setzer/workspace/sidebar/sidebar.py:165
+#: setzer/workspace/sidebar/sidebar.py:160
 msgid "Document Structure"
 msgstr "Dokumentenstruktur"
 
 #: setzer/command_palette/catalog.py:177
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:381
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:599
 msgid "Symbols"
 msgstr "Verschiedene Symbole"
 
@@ -2413,7 +2416,7 @@ msgstr "Git"
 #: setzer/command_palette/catalog.py:179
 #: setzer/workspace/sidebar/collab_page/collab_page.py:203
 #: setzer/workspace/sidebar/collab_page/collab_page.py:278
-#: setzer/workspace/sidebar/sidebar_viewgtk.py:45
+#: setzer/workspace/sidebar/sidebar_viewgtk.py:44
 msgid "Collaboration"
 msgstr "Zusammenarbeit"
 
@@ -2553,7 +2556,7 @@ msgstr "Typst in NeoSetzer"
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:367
 #: setzer/document/preview/preview_presenter.py:1685
 #: setzer/popovers/hamburger_menu/hamburger_menu.py:155
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:629
 msgid "Document"
 msgstr "Dokument"
 
@@ -2845,7 +2848,7 @@ msgstr "Nach Jahr sortieren"
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:199
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:981
 #: setzer/dialogs/include_bibtex_file/include_bibtex_file_viewgtk.py:97
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:535
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:583
 msgid "Bibliography"
 msgstr "Bibliographie"
 
@@ -2958,8 +2961,8 @@ msgstr "Zurück"
 
 #: setzer/dialogs/bibliography_manager/bibliography_manager.py:561
 #: setzer/workspace/sidebar/symbols_page/symbol_preview.py:226
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:465
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:263
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:489
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:228
 msgid "Insert"
 msgstr "Einfügen"
 
@@ -3046,7 +3049,7 @@ msgstr "Bibliographie konnte nicht geladen werden"
 #: setzer/dialogs/save_document/save_document.py:444
 #: setzer/document/document_viewgtk.py:193
 #: setzer/workspace/preview_panel/snippet_preview_view.py:104
-#: setzer/workspace/workspace.py:396 setzer/workspace/workspace.py:399
+#: setzer/workspace/workspace.py:399 setzer/workspace/workspace.py:402
 msgid "Retry"
 msgstr "Erneut versuchen"
 
@@ -3937,7 +3940,7 @@ msgid "Letter"
 msgstr "Brief"
 
 #: setzer/dialogs/document_wizard/pages/page_document_class.py:133
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:575
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:635
 msgid "Beamer"
 msgstr "Beamer"
 
@@ -4141,7 +4144,7 @@ msgid "AMS math packages"
 msgstr "AMS Pakete"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:285
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:578
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:639
 msgid "Math"
 msgstr "Mathematik"
 
@@ -4150,7 +4153,7 @@ msgid "Graphics"
 msgstr "Grafiken"
 
 #: setzer/dialogs/document_wizard/pages/page_general_settings.py:295
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:577
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:638
 msgid "Text"
 msgstr "Text"
 
@@ -4436,7 +4439,7 @@ msgid "Step 2: Standard Document Settings"
 msgstr "Schritt 2: Standard-Dokumenteinstellungen"
 
 #: setzer/dialogs/document_wizard/pages/page_standard_settings.py:144
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:521
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:564
 msgid "Sectioning"
 msgstr "Abschnitte"
 
@@ -8114,32 +8117,32 @@ msgid "Context Menu"
 msgstr "Kontextmenü"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:407
-#: setzer/popovers/shortcutsbar/text_menu.py:87
+#: setzer/popovers/shortcutsbar/text_menu.py:86
 msgid "New Line"
 msgstr "Neue Zeile"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:408
 #: setzer/popovers/shortcutsbar/math_menu.py:76
-#: setzer/popovers/shortcutsbar/text_menu.py:50
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:486
+#: setzer/popovers/shortcutsbar/text_menu.py:49
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:528
 msgid "Bold"
 msgstr "fett"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:409
 #: setzer/popovers/shortcutsbar/math_menu.py:77
-#: setzer/popovers/shortcutsbar/text_menu.py:51
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:492
+#: setzer/popovers/shortcutsbar/text_menu.py:50
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:534
 msgid "Italic"
 msgstr "kursiv"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:410
-#: setzer/popovers/shortcutsbar/text_menu.py:52
+#: setzer/popovers/shortcutsbar/text_menu.py:51
 msgid "Underline"
 msgstr "unterstrichen"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:411
 #: setzer/popovers/shortcutsbar/math_menu.py:80
-#: setzer/popovers/shortcutsbar/text_menu.py:54
+#: setzer/popovers/shortcutsbar/text_menu.py:53
 msgid "Typewriter"
 msgstr "Schreibmaschine"
 
@@ -8152,7 +8155,7 @@ msgid "Quotation Marks"
 msgstr "Anführungszeichen"
 
 #: setzer/dialogs/preferences/pages/page_shortcuts.py:414
-#: setzer/popovers/shortcutsbar/text_menu.py:108
+#: setzer/popovers/shortcutsbar/list_menu.py:37
 msgid "List Item"
 msgstr "Listeneintrag"
 
@@ -10404,8 +10407,8 @@ msgstr "Ganzes Wort suchen"
 #: setzer/workspace/build_log/build_log_panel_viewgtk.py:163
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:495
 #: setzer/workspace/preview_panel/preview_panel_viewgtk.py:496
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:660
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:661
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:721
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:722
 #: setzer/workspace/welcome_screen/welcome_screen_viewgtk.py:387
 msgid "More Options"
 msgstr "Weitere Optionen"
@@ -10470,56 +10473,56 @@ msgstr "Diese Abbildung ist zu groß für die Live-Vorschau."
 msgid "Compilation failed"
 msgstr "Kompilierung fehlgeschlagen."
 
-#: setzer/document/statusbar/statusbar.py:182
+#: setzer/document/statusbar/statusbar.py:120
 #, python-brace-format
 msgid "Ln {line}, Col {col}"
 msgstr "Zeile {line}, Spalte {col}"
 
-#: setzer/document/statusbar/statusbar.py:197
+#: setzer/document/statusbar/statusbar.py:135
 #, python-brace-format
 msgid "{n} line selected"
 msgid_plural "{n} lines selected"
 msgstr[0] "{n} Zeile ausgewählt"
 msgstr[1] "{n} Zeilen ausgewählt"
 
-#: setzer/document/statusbar/statusbar.py:230
+#: setzer/document/statusbar/statusbar.py:168
 #, python-brace-format
 msgid "Tab Stop {index}/{total}"
 msgstr "Tabstopp {index}/{total}"
 
-#: setzer/document/statusbar/statusbar.py:235
+#: setzer/document/statusbar/statusbar.py:173
 msgid "Tab: next stop · Shift+Tab: previous stop · Esc: leave"
 msgstr "Tab: nächster Stopp · Umschalt+Tab: vorheriger Stopp · Esc: verlassen"
 
-#: setzer/document/statusbar/statusbar.py:243
+#: setzer/document/statusbar/statusbar.py:181
 #, python-brace-format
 msgid "Spaces: {n}"
 msgstr "Leerzeichen: {n}"
 
-#: setzer/document/statusbar/statusbar.py:245
+#: setzer/document/statusbar/statusbar.py:183
 #, python-brace-format
 msgid "Tabs: {n}"
 msgstr "Tabulatoren: {n}"
 
-#: setzer/document/statusbar/statusbar.py:263
+#: setzer/document/statusbar/statusbar.py:201
 #, python-brace-format
 msgid "Zoom: {zoom}"
 msgstr "Zoom: {zoom}"
 
-#: setzer/document/statusbar/statusbar.py:318
+#: setzer/document/statusbar/statusbar.py:256
 msgid "Deleted from Disk"
 msgstr "Von der Festplatte gelöscht"
 
-#: setzer/document/statusbar/statusbar.py:320
+#: setzer/document/statusbar/statusbar.py:258
 msgid "Changed on Disk"
 msgstr "Auf der Festplatte geändert"
 
-#: setzer/document/statusbar/statusbar.py:385
+#: setzer/document/statusbar/statusbar.py:319
 #, python-brace-format
 msgid "Labels: {n}"
 msgstr "Beschriftungen: {n}"
 
-#: setzer/document/statusbar/statusbar.py:386
+#: setzer/document/statusbar/statusbar.py:320
 #, python-brace-format
 msgid "To-Dos: {n}"
 msgstr "To-Dos: {n}"
@@ -11146,12 +11149,24 @@ msgstr "Globale Vorgabe folgen ({engine})"
 msgid "Date Today"
 msgstr "Datum heute"
 
+#: setzer/popovers/shortcutsbar/list_menu.py:33
+msgid "Bulleted List"
+msgstr "Liste mit Aufzählungszeichen"
+
+#: setzer/popovers/shortcutsbar/list_menu.py:34
+msgid "Numbered List"
+msgstr "Nummerierte Liste"
+
+#: setzer/popovers/shortcutsbar/list_menu.py:35
+msgid "List With Bold Labels"
+msgstr "Liste mit Labels"
+
 #: setzer/popovers/shortcutsbar/math_menu.py:35
 msgid "Include AMS Packages"
 msgstr "AMS Pakete einbinden"
 
 #: setzer/popovers/shortcutsbar/math_menu.py:37
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:505
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:547
 msgid "Inline Math Section"
 msgstr "Math. Umgebung (inline)"
 
@@ -11198,7 +11213,7 @@ msgid "Roman"
 msgstr "Roman"
 
 #: setzer/popovers/shortcutsbar/math_menu.py:79
-#: setzer/popovers/shortcutsbar/text_menu.py:53
+#: setzer/popovers/shortcutsbar/text_menu.py:52
 msgid "Sans Serif"
 msgstr "Serifenlos"
 
@@ -11215,47 +11230,39 @@ msgid "Fraktur"
 msgstr "Fraktur"
 
 #: setzer/popovers/shortcutsbar/object_menu.py:31
-msgid "Figure (Image Inside Freestanding Block)"
-msgstr "Figure (Bild in einem freistehenden Block)"
-
-#: setzer/popovers/shortcutsbar/object_menu.py:32
-msgid "Table"
-msgstr "Tabelle"
-
-#: setzer/popovers/shortcutsbar/object_menu.py:33
 msgid "Matrix"
 msgstr "Matrix"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:34
+#: setzer/popovers/shortcutsbar/object_menu.py:32
 msgid "Snippet"
 msgstr "Snippet"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:35
+#: setzer/popovers/shortcutsbar/object_menu.py:33
 msgid "Inline Image"
 msgstr "Bilddatei einbinden"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:36
-#: setzer/popovers/shortcutsbar/object_menu.py:42
+#: setzer/popovers/shortcutsbar/object_menu.py:34
+#: setzer/popovers/shortcutsbar/object_menu.py:40
 msgid "Code Listing"
 msgstr "Programmcode"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:38
+#: setzer/popovers/shortcutsbar/object_menu.py:36
 msgid "Url (\\url)"
 msgstr "Url (\\url)"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:39
+#: setzer/popovers/shortcutsbar/object_menu.py:37
 msgid "Hyperlink (\\href)"
 msgstr "Hyperlink (\\href)"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:43
+#: setzer/popovers/shortcutsbar/object_menu.py:41
 msgid "Include 'listings' Package"
 msgstr "'listings'-Paket einbinden"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:54
+#: setzer/popovers/shortcutsbar/object_menu.py:52
 msgid "Other Language"
 msgstr "Andere Sprache"
 
-#: setzer/popovers/shortcutsbar/object_menu.py:55
+#: setzer/popovers/shortcutsbar/object_menu.py:53
 msgid "Plain Text"
 msgstr "Einfacher Text"
 
@@ -11327,27 +11334,27 @@ msgid "Subparagraph"
 msgstr "Unterabsatz"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:34
-#: setzer/popovers/shortcutsbar/text_menu.py:49
+#: setzer/popovers/shortcutsbar/text_menu.py:48
 msgid "Font Styles"
 msgstr "Schriftstil"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:35
-#: setzer/popovers/shortcutsbar/text_menu.py:60
+#: setzer/popovers/shortcutsbar/text_menu.py:59
 msgid "Font Sizes"
 msgstr "Schriftgrößen"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:36
-#: setzer/popovers/shortcutsbar/text_menu.py:73
+#: setzer/popovers/shortcutsbar/text_menu.py:72
 msgid "Alignment"
 msgstr "Textausrichtung"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:37
-#: setzer/popovers/shortcutsbar/text_menu.py:79
+#: setzer/popovers/shortcutsbar/text_menu.py:78
 msgid "Vertical Spacing"
 msgstr "Vertikale Abstände"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:38
-#: setzer/popovers/shortcutsbar/text_menu.py:90
+#: setzer/popovers/shortcutsbar/text_menu.py:89
 msgid "International Accents"
 msgstr "Internationale Akzentzeichen"
 
@@ -11356,60 +11363,43 @@ msgid "Verbatim Environment"
 msgstr "Verbatim Umgebung"
 
 #: setzer/popovers/shortcutsbar/text_menu.py:42
-#: setzer/popovers/shortcutsbar/text_menu.py:103
-msgid "List Environments"
-msgstr "Listen-Umgebungen"
-
-#: setzer/popovers/shortcutsbar/text_menu.py:43
-#: setzer/popovers/shortcutsbar/text_menu.py:111
+#: setzer/popovers/shortcutsbar/text_menu.py:102
 msgid "Quotations"
 msgstr "Zitat-Umgebungen"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:55
+#: setzer/popovers/shortcutsbar/text_menu.py:54
 msgid "Small Caps"
 msgstr "Kapitälchen"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:56
+#: setzer/popovers/shortcutsbar/text_menu.py:55
 msgid "Slanted"
 msgstr "Geneigt"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:57
+#: setzer/popovers/shortcutsbar/text_menu.py:56
 msgid "Emphasis"
 msgstr "Hervorgehoben"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:74
+#: setzer/popovers/shortcutsbar/text_menu.py:73
 msgid "Centered"
 msgstr "Zentriert"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:75
+#: setzer/popovers/shortcutsbar/text_menu.py:74
 msgid "Left-Aligned"
 msgstr "Links"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:76
+#: setzer/popovers/shortcutsbar/text_menu.py:75
 msgid "Right-Aligned"
 msgstr "Rechts"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:104
-msgid "Bulleted List"
-msgstr "Liste mit Aufzählungszeichen"
-
-#: setzer/popovers/shortcutsbar/text_menu.py:105
-msgid "Numbered List"
-msgstr "Nummerierte Liste"
-
-#: setzer/popovers/shortcutsbar/text_menu.py:106
-msgid "List With Bold Labels"
-msgstr "Liste mit Labels"
-
-#: setzer/popovers/shortcutsbar/text_menu.py:112
+#: setzer/popovers/shortcutsbar/text_menu.py:103
 msgid "Short Quotation"
 msgstr "Kurzes Zitat"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:113
+#: setzer/popovers/shortcutsbar/text_menu.py:104
 msgid "Longer Quotation"
 msgstr "Langes Zitat"
 
-#: setzer/popovers/shortcutsbar/text_menu.py:114
+#: setzer/popovers/shortcutsbar/text_menu.py:105
 msgid "Poetry Quotation"
 msgstr "Gedicht zitieren"
 
@@ -12406,15 +12396,19 @@ msgid_plural "{} changes"
 msgstr[0] "{} Änderung"
 msgstr[1] "{} Änderungen"
 
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:529
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:569
+msgid "List Environments"
+msgstr "Listen-Umgebungen"
+
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:577
 msgid "Cross References"
 msgstr "Querverweise"
 
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:540
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:637
 msgid "Objects"
 msgstr "Objekte"
 
-#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:579
+#: setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py:640
 msgid "Quotes"
 msgstr "Anführungszeichen"
 
@@ -13173,7 +13167,7 @@ msgstr "Öffnen Sie ein Dokument, um dessen Struktur zu sehen."
 
 #: setzer/workspace/sidebar/document_structure_page/document_structure_page.py:173
 #: setzer/workspace/sidebar/document_structure_page/sidebar_list_viewgtk.py:147
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:125
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:86
 msgid "No Results"
 msgstr "Keine Ergebnisse"
 
@@ -13624,29 +13618,29 @@ msgstr "Änderungen verwerfen…"
 msgid "(no commit message)"
 msgstr "(keine Commit-Nachricht)"
 
-#: setzer/workspace/sidebar/sidebar.py:162
+#: setzer/workspace/sidebar/sidebar.py:157
 msgid "Files"
 msgstr "Dateien"
 
-#: setzer/workspace/sidebar/sidebar.py:168
+#: setzer/workspace/sidebar/sidebar.py:163
 msgid "Bookmarks"
 msgstr "Lesezeichen"
 
-#: setzer/workspace/sidebar/sidebar.py:171
+#: setzer/workspace/sidebar/sidebar.py:166
 msgid "Labels"
 msgstr "Beschriftungen"
 
-#: setzer/workspace/sidebar/sidebar.py:174
+#: setzer/workspace/sidebar/sidebar.py:169
 msgid "To-Dos"
 msgstr "To-Dos"
 
-#: setzer/workspace/sidebar/sidebar.py:180
+#: setzer/workspace/sidebar/sidebar.py:175
 msgid "Document Stats"
 msgstr "Dokumentenstatistik"
 
 #: setzer/workspace/sidebar/symbols_page/symbol_preview.py:125
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:454
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:247
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:478
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:212
 msgid "Package"
 msgstr "Paket"
 
@@ -13662,42 +13656,42 @@ msgstr "☆ Zu Favoriten hinzufügen"
 msgid "Copy LaTeX Command"
 msgstr "LaTeX-Befehl kopieren"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page.py:664
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:150
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:180
+#: setzer/workspace/sidebar/symbols_page/symbols_page.py:699
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:111
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:141
 msgid "Recent"
 msgstr "Zuletzt verwendet"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:59
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:61
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:67
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:69
 msgid "Search Symbols"
 msgstr "Symbole durchsuchen"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:159
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:120
 msgid "Favorites"
 msgstr "Favoriten"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:167
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:128
 msgid "Greek Letters"
 msgstr "Griechische Buchstaben"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:168
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:129
 msgid "Arrows"
 msgstr "Pfeile"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:169
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:130
 msgid "Relations"
 msgstr "Relationen"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:170
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:131
 msgid "Operators"
 msgstr "Operatoren"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:171
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:132
 msgid "Misc. Math"
 msgstr "Verschiedene math. Symbole"
 
-#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:172
+#: setzer/workspace/sidebar/symbols_page/symbols_page_viewgtk.py:133
 msgid "Misc. Symbols"
 msgstr "Verschiedene Symbole"
 
@@ -13746,24 +13740,24 @@ msgstr "Prüfen…"
 msgid "Documents you open will appear here for quick access"
 msgstr "Dokumente, die Sie öffnen, erscheinen hier für den schnellen Zugriff."
 
-#: setzer/workspace/workspace.py:343
+#: setzer/workspace/workspace.py:346
 #, python-brace-format
 msgid "{name} is already open"
 msgstr "{name} ist bereits geöffnet"
 
-#: setzer/workspace/workspace.py:582
+#: setzer/workspace/workspace.py:585
 #, python-brace-format
 msgid "Untitled Document {number}"
 msgstr "Unbenanntes Dokument {number}"
 
-#: setzer/workspace/workspace.py:1499
+#: setzer/workspace/workspace.py:1498
 #, python-brace-format
 msgid "Workspace was not opened: {count} document could not be found."
 msgid_plural "Workspace was not opened: {count} documents could not be found."
 msgstr[0] "Workspace wurde nicht geöffnet: {count} Dokument wurde nicht gefunden."
 msgstr[1] "Workspace wurde nicht geöffnet: {count} Dokumente wurden nicht gefunden."
 
-#: setzer/workspace/workspace.py:1507
+#: setzer/workspace/workspace.py:1506
 #, python-brace-format
 msgid "Workspace was not opened: none of its documents could be loaded (files may have been moved or deleted): {name}"
 msgstr "Arbeitsbereich wurde nicht geöffnet: Keines seiner Dokumente konnte geladen werden (Dateien wurden möglicherweise verschoben oder gelöscht): {name}"

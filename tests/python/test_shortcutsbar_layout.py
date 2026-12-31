@@ -93,15 +93,26 @@ class ShortcutsBarLayoutTest(unittest.TestCase):
     def _restore_tooltip_settings(self):
         self._shortcut_tooltips._settings = self._orig_settings
 
-    def test_primary_bar_has_exactly_the_eight_writing_actions(self):
-        '''主栏顺序：粗体 / 斜体 / 行内公式 / 注释 / 章节 / 引用 / 文献 / 对象。'''
-        self.assertEqual(len(self.bar.left_buttons), 8)
-        self.assertEqual(
-            self.bar.left_buttons,
-            [self.bar.bold_button, self.bar.italic_button,
-             self.bar.math_inline_button, self.bar.comment_button,
-             self.bar.sectioning_button, self.bar.crossref_button,
-             self.bar.bibliography_button, self.bar.object_button])
+    def test_primary_bar_order_and_groups(self):
+        bar = self.bar
+        groups = [
+            [bar.bold_button, bar.italic_button, bar.comment_button],
+            [bar.math_inline_button, bar.symbols_button],
+            [bar.sectioning_button, bar.list_button],
+            [bar.crossref_button, bar.bibliography_button,
+             bar.image_button, bar.table_button]]
+        self.assertEqual(bar.left_buttons, sum(groups, []))
+        starts = [group[0] for group in groups[1:]]
+        self.assertEqual(list(bar.group_separators), starts)
+        for button, separator in bar.group_separators.items():
+            self.assertIs(button.get_prev_sibling(), separator)
+
+    def test_image_and_table_open_their_dialogs(self):
+        self.assertEqual(self.bar.image_button.get_action_name(),
+                         'win.insert-image-dialog')
+        self.assertEqual(self.bar.table_button.get_action_name(),
+                         'win.insert-table-dialog')
+        self.assertEqual(count_menu_items(self.bar.list_button.get_menu_model()), 4)
 
     def test_low_frequency_buttons_are_not_inline_anymore(self):
         '''向导 / 文档 / Beamer / 文本 / 数学 / 引号 六个按钮不得回到主栏。'''
@@ -128,7 +139,7 @@ class ShortcutsBarLayoutTest(unittest.TestCase):
         self.assertEqual(
             count_menu_items(self.bar.crossref_button.get_menu_model()), 5)
         for button in (self.bar.sectioning_button, self.bar.crossref_button,
-                       self.bar.bibliography_button, self.bar.object_button):
+                       self.bar.bibliography_button, self.bar.list_button):
             model = button.get_menu_model()
             self.assertIsNotNone(model)
             self.assertGreater(count_menu_items(model), 0)
@@ -158,12 +169,12 @@ class ShortcutsBarLayoutTest(unittest.TestCase):
                          [self.bar.button_search, self.bar.button_build_log])
 
     def test_more_button_holds_overflow_and_low_frequency_submenus(self):
-        '''「更多」= 动态收起段 + 低频子菜单段；后者恒有 5 个子菜单。'''
+        '''「更多」= 动态收起段 + 低频子菜单段；后者恒有 6 个子菜单。'''
         more_model = self.bar.button_more.get_menu_model()
         self.assertIsNotNone(more_model)
         self.assertEqual(self.bar._overflow_model.get_n_items(), 0,
                          '宽窗口下不应有被收起的按钮')
-        self.assertEqual(self.bar._static_model.get_n_items(), 5)
+        self.assertEqual(self.bar._static_model.get_n_items(), 6)
         # 按钮上的模型 = 两段（GMenu 把每个 section 记成一项，故这里数的是
         # section 数而不是条目数）。
         self.assertEqual(more_model.get_n_items(), 2)
@@ -183,7 +194,7 @@ class ShortcutsBarLayoutTest(unittest.TestCase):
             self.assertGreater(submenu.get_n_items(), 0)
         self.assertEqual(
             labels,
-            ['Document', 'Beamer', 'Text', 'Math', 'Quotes'])
+            ['Document', 'Beamer', 'Objects', 'Text', 'Math', 'Quotes'])
 
 
 if __name__ == '__main__':

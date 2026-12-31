@@ -39,7 +39,6 @@ class TextMenu(GioMenuBuilder):
         self.add_separator()
         self.add_before_after_item('main', _('Environment'), ['\\begin{•}\n\t', '\n\\end{•}'], shortcut=key('environment'))
         self.add_before_after_item('main', _('Verbatim Environment'), ['\\begin{verbatim}\n\t', '\n\\end{verbatim}'])
-        self.add_menu_button(_('List Environments'), 'list_environments')
         self.add_menu_button(_('Quotations'), 'quotations')
         # Sectioning / Cross References / Footnote 已从本菜单提升为快捷栏的
         # 一级下拉（sectioning_menu.py / cross_reference_menu.py）：它们没有
@@ -98,14 +97,6 @@ class TextMenu(GioMenuBuilder):
         self.add_before_after_item('international_accents', '\\v{}', ['\\v{', '}'], icon='menu-accents-8-symbolic')
         self.add_before_after_item('international_accents', '\\u{}', ['\\u{', '}'], icon='menu-accents-9-symbolic')
         self.add_before_after_item('international_accents', '\\H{}', ['\\H{', '}'], icon='menu-accents-10-symbolic')
-
-        # list environments submenu
-        self.add_page('list_environments', _('List Environments'))
-        self.add_before_after_item('list_environments', _('Bulleted List') + ' (itemize)', ['\\begin{itemize}\n\t', '\n\\end{itemize}'])
-        self.add_before_after_item('list_environments', _('Numbered List') + ' (enumerate)', ['\\begin{enumerate}\n\t', '\n\\end{enumerate}'])
-        self.add_before_after_item('list_environments', _('List With Bold Labels') + ' (description)', ['\\begin{description}\n\t', '\n\\end{description}'])
-        self.add_separator('list_environments')
-        self.add_insert_symbol_item('list_environments', _('List Item'), ['\\item •'], shortcut=key('list_item'))
 
         # quotations submenu
         self.add_page('quotations', _('Quotations'))

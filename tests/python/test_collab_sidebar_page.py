@@ -268,14 +268,14 @@ class TestCollabSidebarPage(unittest.TestCase):
 
         view = SidebarView()
         groups = []
-        for name in ('document_structure', 'symbols', 'git', 'ai_agent', 'collaboration'):
+        for name in ('document_structure', 'git', 'ai_agent', 'collaboration'):
             group = __import__('setzer.workspace.sidebar.sidebar_viewgtk', fromlist=['build_panel_switch_group']).build_panel_switch_group()
             label = Gtk.Box()
             label.switch_group = group
             view.add_named(label, name)
             view.register_switch_group(name, group)
             groups.append(group)
-        self.assertEqual(sum(1 for _ in view.stack), 5)
+        self.assertEqual(sum(1 for _ in view.stack), 4)
         view.set_visible_child_name('collaboration')
         for group in groups:
             self.assertEqual(group.get_active_name(), 'collaboration')

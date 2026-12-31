@@ -30,7 +30,6 @@ from setzer.helpers import animation_prefs
 from setzer.helpers.clamp import create_scaled_preferences_page
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.app.service_locator import ServiceLocator
-from setzer.workspace.sidebar.sidebar_viewgtk import build_panel_switch_group
 
 
 # Recent 档位的 name。Recent 没有独立符号目录（数据来自当前文档的
@@ -44,31 +43,6 @@ class SymbolsPageView(Gtk.Box):
     def __init__(self):
         Gtk.Box.__init__(self)
         self.set_orientation(Gtk.Orientation.VERTICAL)
-
-        # 顶部内嵌工具栏：左侧行首查找切换按钮，右侧顶层面板切换器。
-        # 外观由 .sidebar-toolbar 与 Document Structure 页统一。
-        self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        self.toolbar.add_css_class('sidebar-toolbar')
-        self.toolbar.set_valign(Gtk.Align.START)
-        self.toolbar.set_halign(Gtk.Align.FILL)
-
-        self.search_button = Gtk.ToggleButton()
-        self.search_button.set_icon_name('edit-find-symbolic')
-        self.search_button.set_can_focus(True)
-        self.search_button.add_css_class('flat')
-        self.search_button.set_tooltip_text(_('Search Symbols'))
-        self.search_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], [_('Search Symbols')])
-        self.toolbar.append(self.search_button)
-
-        # 弹性隔断：把顶层面板切换器推到右侧（与 Document Structure 页同构）。
-        spacer = Gtk.Box()
-        spacer.set_hexpand(True)
-        self.toolbar.append(spacer)
-
-        # 与 Document Structure 页同款的面板切换器（互为镜像，见 sidebar_viewgtk）。
-        self.switch_group = build_panel_switch_group()
-        self.toolbar.append(self.switch_group)
 
         # 第二行：Recent + 六个符号分类的图标档（Adw.ToggleGroup，当前档随
         # 滚动高亮，点击滚动到对应分类）。档位静态（ToggleGroup 不支持动态
@@ -85,31 +59,18 @@ class SymbolsPageView(Gtk.Box):
         self.category_switch_group.set_hexpand(True)
         self.category_toolbar.append(self.category_switch_group)
 
-        self.search_revealer = Gtk.Revealer()
-        # Gtk.Revealer 的默认过渡就是 SLIDE_DOWN/250ms；显式登记一次，让它
-        # 跟随「减弱动画」偏好（不登记则无从改回 NONE）。
-        animation_prefs.set_transition(
-            self.search_revealer, Gtk.RevealerTransitionType.SLIDE_DOWN, 250)
         self.search_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.search_box.add_css_class('sidebar-search-bar')
 
         self.search_entry = SearchEntry()
         self.search_entry.set_hexpand(True)
+        self.search_entry.set_placeholder_text(_('Search Symbols'))
+        self.search_entry.update_property(
+            [Gtk.AccessibleProperty.LABEL], [_('Search Symbols')])
         self.search_box.append(self.search_entry)
 
-        self.search_revealer.set_child(self.search_box)
-
-        # 工具栏包进 Gtk.WindowHandle：侧栏顶部不是窗口标题栏，否则整条
-        # 工具栏不可拖动窗口（issue #15）。WindowHandle 提供与标题栏一致的
-        # 空白处拖动 / 双击最大化行为，按钮等子控件仍照常接收点击。
-        self.toolbar_handle = Gtk.WindowHandle()
-        self.toolbar_handle.set_child(self.toolbar)
-        self.category_toolbar_handle = Gtk.WindowHandle()
-        self.category_toolbar_handle.set_child(self.category_toolbar)
-
-        self.append(self.toolbar_handle)
-        self.append(self.category_toolbar_handle)
-        self.append(self.search_revealer)
+        self.append(self.search_box)
+        self.append(self.category_toolbar)
 
         # Adw.PreferencesPage 提供原生分组标题与滚动；其内部第一个子控件是
         # Gtk.ScrolledWindow，逻辑层通过 self.scrolled_window 访问其 vadjustment。
@@ -234,10 +195,14 @@ class SidebarSymbolsList(Gtk.FlowBox):
                 import sys
                 print(f'Warning: Could not load symbols XML {xml_file}: {e}', file=sys.stderr)
 
-        self.init_symbols_list()
+        # Symbols that have no button yet, see SymbolsPage.build_symbols.
+        self.unbuilt = list(self.symbols)
 
-    def init_symbols_list(self):
-        for symbol in self.symbols:
+    def build_symbols(self, count):
+        '''Make the next ``count`` buttons and return their children.'''
+        symbols = self.unbuilt[:count]
+        del self.unbuilt[:count]
+        for symbol in symbols:
             size = max(symbol[3], symbol[4])
 
             image = Gtk.Image(icon_name='sidebar-' + symbol[0] + '-symbolic')
@@ -261,7 +226,7 @@ class SidebarSymbolsList(Gtk.FlowBox):
             # 抛 TypeError 并被 except 吞掉，整列符号按钮一直没有名字。
             a11y.update_property(
                 button, label_prop, _('Insert') + ' ' + symbol[1])
-            # 主列表符号的点击入口与 hover 预览（含右键菜单）由 SymbolsPage.wire_main_list_widgets
+            # 主列表符号的点击入口与 hover 预览（含右键菜单）由 SymbolsPage._build_symbols_of
             # 在页面初始化完成后统一挂载：此时才能拿到 favorites 回调。
             child = Gtk.FlowBoxChild()
             child.set_child(button)
@@ -271,3 +236,4 @@ class SidebarSymbolsList(Gtk.FlowBox):
             symbol.append(child)
             self.visible_symbols.append(symbol)
             self.insert(child, -1)
+        return [symbol[5] for symbol in symbols]

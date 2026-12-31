@@ -187,7 +187,7 @@ class TestNarrowDrawerExits(unittest.TestCase):
 
         # 页面快捷键在窄窗下不再借 toggle 状态推断，直接操作抽屉。
         accels = SHORTCUT_ACCELS.read_text(encoding='utf-8')
-        self.assertGreaterEqual(accels.count('split.get_collapsed():'), 2)
+        self.assertGreaterEqual(accels.count('split.get_collapsed():'), 1)
 
         # Help 不再借分栏状态推断：F1 / 菜单项直接开独立资料窗口，与
         # 抽屉是否展开无关，也不该再走「预览还是帮助」的二选一入口。

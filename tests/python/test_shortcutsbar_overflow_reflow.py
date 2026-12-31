@@ -129,7 +129,7 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
         self._set_width(760)
         self.assertEqual(self.bar._overflow_count, 0, '宽窗口应全部内联显示')
 
-        # 主栏固定 8 项，430 宽下被收起的**具体数量**随字体/DPI 变化，
+        # 主栏固定 11 项，430 宽下被收起的**具体数量**随字体/DPI 变化，
         # 这里只钉「确实收起了超过一个」这一契约。
         self._set_width(430)
         self.assertGreaterEqual(
@@ -137,11 +137,20 @@ class ShortcutsBarOverflowReflowTest(unittest.TestCase):
             '窗口收窄后必须收进「更多」（历史回归：do_size_allocate 被 '
             'layout manager 路径跳过，缩放期间 ovf 恒为 0）')
         self.assertFalse(
-            self.bar.object_button.get_visible(),
+            self.bar.table_button.get_visible(),
             '最右侧主栏按钮应已被收进「更多」')
 
         self._set_width(760)
         self.assertEqual(self.bar._overflow_count, 0, '窗口放宽后应恢复全部内联')
+
+    def test_no_group_line_is_left_without_its_group(self):
+        for width in range(760, 100, -20):
+            self._set_width(width)
+            for button, separator in self.bar.group_separators.items():
+                self.assertEqual(
+                    separator.get_visible(), button.get_visible(), width)
+            end = self.bar.left_box.get_width() + self.bar.button_more.get_width()
+            self.assertLessEqual(end, width)
 
     def test_overflow_menu_mirrors_hidden_buttons(self):
         '''收进菜单的按钮数与 Gio.Menu 条目数一致（延迟重建 pump 后生效）。'''

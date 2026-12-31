@@ -363,8 +363,8 @@ class TableGeneratorTest(unittest.TestCase):
             os.path.join(REPO, 'setzer/dialogs/dialog_locator.py')).read_text(encoding='utf-8')
         self.assertIn("dialogs['insert_table'] = InsertTableController(main_window)", locator_source)
         menu_source = Path(
-            os.path.join(REPO, 'setzer/popovers/shortcutsbar/object_menu.py')).read_text(encoding='utf-8')
-        self.assertIn("self.add_action_button('main', _('Table'), 'win.insert-table-dialog')", menu_source)
+            os.path.join(REPO, 'setzer/workspace/shortcutsbar/shortcutsbar_viewgtk.py')).read_text(encoding='utf-8')
+        self.assertIn("'view-grid-symbolic', _('Insert Table'), 'win.insert-table-dialog'", menu_source)
         shortcut_source = Path(
             os.path.join(REPO, 'setzer/keyboard_shortcuts/shortcut_accels.py')).read_text(encoding='utf-8')
         self.assertIn("'insert_table_dialog': 'win.insert-table-dialog'", shortcut_source)

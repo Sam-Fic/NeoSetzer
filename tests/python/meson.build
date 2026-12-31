@@ -327,6 +327,7 @@ foreach t : [
   ['test_symbol_categories', 'test_symbol_categories.py'],
   ['test_symbols_page_category_toggle', 'test_symbols_page_category_toggle.py'],
   ['test_symbols_page_insert', 'test_symbols_page_insert.py'],
+  ['test_symbols_popover', 'test_symbols_popover.py'],
   ['test_system_language', 'test_system_language.py'],
   ['test_synctex_edit_parse', 'test_synctex_edit_parse.py'],
   ['test_tab_context_menu_file_actions', 'test_tab_context_menu_file_actions.py'],

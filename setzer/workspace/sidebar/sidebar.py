@@ -17,7 +17,6 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>
 
 import setzer.workspace.sidebar.document_structure_page.document_structure_page as document_structure_page
-import setzer.workspace.sidebar.symbols_page.symbols_page as symbols_page
 import setzer.workspace.sidebar.ai_page.ai_page as ai_page
 import setzer.workspace.sidebar.document_structure_page.data_provider as data_provider
 import setzer.workspace.sidebar.document_structure_page.files as files_section
@@ -41,13 +40,11 @@ class Sidebar(object):
         self.data_provider = data_provider.DataProvider(self, workspace)
 
         self.create_document_structure_page()
-        self.create_symbols_page()
         self.create_ai_page()
         self.create_git_page()
         self.create_collab_page()
 
         self.view.add_named(self.document_structure_page, 'document_structure')
-        self.view.add_named(self.symbols_page.view, 'symbols')
         self.view.add_named(self.git_page, 'git')
         self.view.add_named(self.ai_page.view, 'ai_agent')
         self.view.add_named(self.collab_page, 'collaboration')
@@ -55,12 +52,10 @@ class Sidebar(object):
         # 各页工具栏各有一个面板切换器（图标档 + 当前档高亮），登记到 view
         # 由它统一同步；点击后把选中面板写回 workspace（供隐藏侧栏后恢复）。
         self.view.register_switch_group('document_structure', self.document_structure_page.switch_group)
-        self.view.register_switch_group('symbols', self.symbols_page.view.switch_group)
         self.view.register_switch_group('git', self.git_page.switch_group)
         self.view.register_switch_group('ai_agent', self.ai_page.view.switch_group)
         self.view.register_switch_group('collaboration', self.collab_page.switch_group)
         for group in (self.document_structure_page.switch_group,
-                      self.symbols_page.view.switch_group,
                       self.git_page.switch_group,
                       self.ai_page.view.switch_group,
                       self.collab_page.switch_group):
@@ -178,9 +173,6 @@ class Sidebar(object):
         self.document_stats_section = document_stats_section.DocumentStats(self.workspace)
         self.document_stats_section.set_group(
             self.document_structure_page.add_section('stats', _('Document Stats'), self.document_stats_section.view))
-
-    def create_symbols_page(self):
-        self.symbols_page = symbols_page.SymbolsPage(self.workspace)
 
     def create_ai_page(self):
         self.ai_page = ai_page.AiPage(self.workspace)
