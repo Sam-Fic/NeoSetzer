@@ -121,6 +121,17 @@ class TestMissingLatexNote(_GettextMixin):
         note = install_guide.missing_latex_note('linux')
         self.assertIn('en.wikibooks.org/wiki/LaTeX/Installation', note)
 
+    def test_download_link_matches_note(self):
+        cases = [
+            ('win32', 'Download MiKTeX', 'https://miktex.org/download'),
+            ('darwin', 'Download MacTeX', 'https://tug.org/mactex/'),
+            ('linux', 'Get LaTeX', 'https://www.latex-project.org/get/'),
+        ]
+        for platform_name, label, url in cases:
+            got_label, got_uri = install_guide.latex_download_link(platform_name)
+            self.assertEqual(got_label, label)
+            self.assertEqual(got_uri, url)
+
 
 class TestAgentInstallPrompts(_GettextMixin):
 
@@ -144,6 +155,14 @@ class TestAgentInstallPrompts(_GettextMixin):
             self.assertNotIn('no sudo', prompt)
         self.assertIn('Do not compile PhiTeX into NeoSetzer', install_prompts.phitex())
         self.assertNotIn('Do not compile PhiTeX', install_prompts.typst())
+
+    def test_latex_prompt_contract(self):
+        prompt = install_prompts.latex()
+        for token in ('MiKTeX', 'MacTeX', 'TeX Live', 'pdflatex', 'xelatex',
+                      'lualatex', 'latexmk', 'system-wide or for the current user',
+                      'verify that each runs', 'give the user the exact command to run',
+                      'Do not modify NeoSetzer itself.'):
+            self.assertIn(token, prompt)
 
     def test_texwerk_prompt_allows_system_install_and_hands_off_commands(self):
         prompt = install_prompts.texwerk()

@@ -138,6 +138,19 @@ def missing_latex_note(platform_name=None):
     return _('No LaTeX interpreter found. For instructions on installing LaTeX see <a href="https://en.wikibooks.org/wiki/LaTeX/Installation">https://en.wikibooks.org/wiki/LaTeX/Installation</a>')
 
 
+def latex_download_link(platform_name=None):
+    '''偏好页「未找到解释器」行的手动安装入口：(按钮文案, 官方下载页)。
+
+    与 missing_latex_note 里的下载地址保持一致；Flatpak 分支由调用方保留。
+    '''
+    system = host_system(platform_name)
+    if system == WINDOWS:
+        return _('Download MiKTeX'), 'https://miktex.org/download'
+    if system == MACOS:
+        return _('Download MacTeX'), 'https://tug.org/mactex/'
+    return _('Get LaTeX'), 'https://www.latex-project.org/get/'
+
+
 def missing_webkit_message(platform_name=None):
     '''Typst 预览缺 WebKit 时的说明；gir 包名只在 Linux 发行版里有意义。'''
     if host_system(platform_name) == LINUX:

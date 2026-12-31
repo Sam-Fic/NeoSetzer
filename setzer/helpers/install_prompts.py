@@ -40,6 +40,22 @@ def typst():
         'Typst', 'https://github.com/typst/typst', 'typst')
 
 
+def latex():
+    '''TeX 发行版安装提示词：Windows 用 MiKTeX、macOS 用 MacTeX、Linux 用 TeX Live。'''
+    return _(
+        'Install a LaTeX distribution for NeoSetzer: MiKTeX on Windows, MacTeX on '
+        'macOS, or TeX Live from the system package manager on Linux. Detect the '
+        'operating system, prefer an official package or release, and install it '
+        'where it fits (system-wide or for the current user), including the common '
+        'engines (pdflatex, xelatex, lualatex) and latexmk. Make `pdflatex`, '
+        '`xelatex`, `lualatex` and `latexmk` available on PATH, verify that each '
+        'runs, and report the installed versions. If a step needs privileges you do '
+        'not have or interactive confirmation (for example sudo or an administrator '
+        'prompt), give the user the exact command to run. Restart NeoSetzer '
+        'afterwards. Do not modify NeoSetzer itself.'
+    )
+
+
 def tinymist():
     return _install_prompt(
         'Tinymist', 'https://github.com/Myriad-Dreamin/tinymist', 'tinymist')

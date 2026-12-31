@@ -4604,6 +4604,18 @@ msgstr "复制安装说明到剪贴板"
 msgid "Get PhiTeX"
 msgstr "获取 PhiTeX"
 
+#: setzer/helpers/install_guide.py:149
+msgid "Download MiKTeX"
+msgstr "下载 MiKTeX"
+
+#: setzer/helpers/install_guide.py:151
+msgid "Download MacTeX"
+msgstr "下载 MacTeX"
+
+#: setzer/helpers/install_guide.py:152
+msgid "Get LaTeX"
+msgstr "获取 LaTeX"
+
 #: setzer/dialogs/first_run_tutorial/first_run_tutorial.py:237
 msgid "TeX Packages"
 msgstr "TeX 宏包"
@@ -7118,6 +7130,10 @@ msgstr "解释器"
 #: setzer/dialogs/preferences/pages/page_build_system.py:1222
 msgid "Install PhiTeX"
 msgstr "安装 PhiTeX"
+
+#: setzer/dialogs/preferences/pages/page_build_system.py:1231
+msgid "Install a LaTeX Distribution"
+msgstr "安装 LaTeX 发行版"
 
 #: setzer/dialogs/preferences/pages/page_build_system.py:1223
 msgid "Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself."
@@ -10748,6 +10764,10 @@ msgstr "为 NeoSetzer 安装 {tool}（来自 {url}）。请识别操作系统，
 #: setzer/helpers/install_prompts.py:35
 msgid "Do not compile PhiTeX into NeoSetzer or bundle it in a NeoSetzer package."
 msgstr "不要把 PhiTeX 编译进 NeoSetzer，也不要将其打包到 NeoSetzer 安装包中。"
+
+#: setzer/helpers/install_prompts.py:44
+msgid "Install a LaTeX distribution for NeoSetzer: MiKTeX on Windows, MacTeX on macOS, or TeX Live from the system package manager on Linux. Detect the operating system, prefer an official package or release, and install it where it fits (system-wide or for the current user), including the common engines (pdflatex, xelatex, lualatex) and latexmk. Make `pdflatex`, `xelatex`, `lualatex` and `latexmk` available on PATH, verify that each runs, and report the installed versions. If a step needs privileges you do not have or interactive confirmation (for example sudo or an administrator prompt), give the user the exact command to run. Restart NeoSetzer afterwards. Do not modify NeoSetzer itself."
+msgstr "为 NeoSetzer 安装 LaTeX 发行版：Windows 用 MiKTeX、macOS 用 MacTeX、Linux 用系统包管理器里的 TeX Live。请识别操作系统，优先使用官方软件包或发行版，并将其安装到合适的位置（系统级或当前用户），包含常用引擎（pdflatex、xelatex、lualatex）与 latexmk。让 `pdflatex`、`xelatex`、`lualatex` 与 `latexmk` 在 PATH 中可用，验证它们都能运行，并报告安装的版本。如果某一步需要你没有的权限或交互式确认（例如 sudo 或管理员提示），请把需要用户执行的准确命令告诉用户。安装完成后重启 NeoSetzer。不要修改 NeoSetzer 本身。"
 
 #: setzer/helpers/install_prompts.py:58
 #, python-brace-format

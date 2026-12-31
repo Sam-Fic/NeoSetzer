@@ -205,6 +205,8 @@ class PageBuildSystem(object):
 
         self.view.copy_phitex_prompt_button.connect(
             'clicked', self.on_copy_install_prompt_clicked)
+        self.view.copy_latex_prompt_button.connect(
+            'clicked', self.on_latex_prompt_clicked)
         self.view.typst_prompt_button.connect(
             'clicked', self.on_typst_prompt_clicked, 'typst')
         self.view.tinymist_prompt_button.connect(
@@ -891,7 +893,10 @@ class PageBuildSystem(object):
         if len(self.latex_interpreters) == 0:
             self.view.set_interpreter_note(self.view.no_interpreter_note)
             self.view.option_latex_interpreter.set_visible(False)
+            # Flatpak 里装 TeX 发行版要走 SDK 扩展，AI 提示词与官方下载页都不适用。
+            self.view.install_latex_row.set_visible(not sandbox.is_flatpak())
         else:
+            self.view.install_latex_row.set_visible(False)
             self.view.option_latex_interpreter.set_visible(True)
             if stored not in self.latex_interpreters:
                 stored = self.latex_interpreters[0]
@@ -1000,6 +1005,10 @@ class PageBuildSystem(object):
     def on_copy_install_prompt_clicked(self, button):
         '''把安装 PhiTeX 的说明复制进剪贴板，交给用户的 AI Agent 执行。'''
         self._copy_agent_prompt(button, install_prompts.phitex())
+
+    def on_latex_prompt_clicked(self, button):
+        '''把安装 TeX 发行版的说明复制进剪贴板，交给用户的 AI Agent 执行。'''
+        self._copy_agent_prompt(button, install_prompts.latex())
 
     def on_typst_prompt_clicked(self, button, tool):
         '''把安装 typst/tinymist 的说明复制给用户的 AI Agent。'''
@@ -1224,6 +1233,28 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_latex_interpreter = Adw.ComboRow()
         self.option_latex_interpreter.set_title(_('Interpreter'))
         self.group_interpreter.add(self.option_latex_interpreter)
+
+        # 一个解释器都没检测到时出现（由 _apply_interpreter_results 控制）：
+        # 与 PhiTeX 的安装行同款，提供「复制给 AI Agent 的安装提示词」和
+        # 「打开官方下载页」两个按钮，而不是只留一段文字指引。
+        self.install_latex_row = Adw.ActionRow()
+        self.install_latex_row.set_title(_('Install a LaTeX Distribution'))
+        self.install_latex_row.set_subtitle(_('Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself.'))
+        self.copy_latex_prompt_button = Gtk.Button()
+        self.copy_latex_prompt_button.set_icon_name('edit-copy-symbolic')
+        self.copy_latex_prompt_button.set_valign(Gtk.Align.CENTER)
+        self.copy_latex_prompt_button.set_tooltip_text(_('Copy the installation instructions to the clipboard'))
+        self.copy_latex_prompt_button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [_('Copy the installation instructions to the clipboard')])
+        self.install_latex_row.add_suffix(self.copy_latex_prompt_button)
+        self.install_latex_row.set_activatable_widget(self.copy_latex_prompt_button)
+        self.latex_download_label, self.latex_download_uri = install_guide.latex_download_link()
+        self.latex_website_button = self._create_install_button(
+            self.latex_download_label, self.latex_download_uri)
+        self.install_latex_row.add_suffix(self.latex_website_button)
+        self.install_latex_row.set_visible(False)
+        self.group_interpreter.add(self.install_latex_row)
 
         # 未检测到 phitex 时才出现（由 update_engine_specific_visibility 控制）：
         # 提供一段可复制给 AI Agent 的安装提示词，而不是让 NeoSetzer 自己去
