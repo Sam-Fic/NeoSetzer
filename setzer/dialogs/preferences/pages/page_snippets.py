@@ -41,6 +41,7 @@ from setzer.dialogs.preferences.pages.import_preview_dialog import (
 from setzer.dialogs.preferences.pages.snippet_guide import SnippetGuideDialog
 from setzer.snippets.user_snippets import (
     UserSnippet, UserSnippetStore, SnippetStoreError)
+from setzer.widgets.inline_warning import InlineWarning
 from setzer.widgets.search_highlight import (
     escape_markup, highlight_words, query_terms)
 
@@ -880,13 +881,12 @@ class SnippetEditorDialog(Adw.Dialog):
         hint.set_wrap(True)
         content.append(hint)
 
-        self.body_warning_label = Gtk.Label()
-        self.body_warning_label.set_halign(Gtk.Align.START)
-        self.body_warning_label.set_wrap(True)
-        self.body_warning_label.add_css_class('warning')
-        self.body_warning_label.add_css_class('caption')
-        self.body_warning_label.set_visible(False)
-        content.append(self.body_warning_label)
+        # 行内警告统一组件（§8.3.5）：警告图标 + 警告色文字，默认字号；显隐/改字
+        # 由 _update_body_warning 控制，不用无图标纯文字样式。
+        self.body_warning = InlineWarning()
+        self.body_warning_label = self.body_warning.label
+        self.body_warning.set_visible(False)
+        content.append(self.body_warning)
         self.body_buffer.connect('changed', self._update_body_warning)
 
         preview_label = Gtk.Label(label=_('Insertion preview'))
@@ -1009,7 +1009,7 @@ class SnippetEditorDialog(Adw.Dialog):
             warnings.append(_(
                 'Inserted literally without evaluation: {items}'
             ).format(items=', '.join(literal)))
-        self.body_warning_label.set_visible(bool(warnings))
+        self.body_warning.set_visible(bool(warnings))
         if warnings:
             self.body_warning_label.set_text('\n'.join(warnings))
         self._update_preview()

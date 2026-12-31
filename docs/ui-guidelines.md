@@ -754,6 +754,18 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - 写「发生了什么 + 下一步能做什么」，不写裸 `Failed`，也不把异常堆栈或内部术语当主要说明。
 - 缺少依赖的提示可包含包名（如 `gir1.2-webkit-6.0`），但安装命令交给帮助与文档，不塞进弹窗正文。
 
+#### 8.3.5 警告与提示语
+
+依据 [GNOME HIG · Writing Style](https://developer.gnome.org/hig/guidelines/writing-style.html)、[Banners](https://developer.gnome.org/hig/patterns/feedback/banners.html)、[Dialogs](https://developer.gnome.org/hig/patterns/feedback/dialogs.html)、[Toasts](https://developer.gnome.org/hig/patterns/feedback/toasts.html)。HIG 没有单独的「警告文案」条目：严重度由组件、`dialog-warning-symbolic` 与语义色承担，文字只遵守通用写作规范。
+
+- **选组件**（沿用 §7 打扰阶梯）：解释性说明用 dimmed 正文或 `Adw.PreferencesGroup` 的 description；风险警告用行内警告；持续状态用所属视图内的 `Adw.Banner`；破坏性后果需用户决定用 `Adw.AlertDialog` 确认框；一次性非关键反馈用 `Adw.Toast`。
+- **行内警告统一组件**：[inline_warning.py](../setzer/widgets/inline_warning.py) 的 `InlineWarning`（`dialog-warning-symbolic` + `.warning` 色 + 可换行 label，默认字号，不加 `caption`）。不要只染警告色而不带图标，也不要写无图标的纯文字警告。设置项相关的警告放在被警示控件之前；输入区实时校验的警告放在输入区下方。
+- **不加严重度前缀**：图标和警告色已经表达严重度，正文不再写 `Warning:` / `注意：` / `Please note:`。直接写「后果 + 触发条件 + 可采取的动作」。
+- **口吻**：中性，避免 `you` / 「你」；不用 `Please`，用命令式（`Save the document first`，不是 `Please save the document first`）。
+- **标点**：单句文案结尾不加句号；只有包含两句及以上时，句间和句末保留句号。`…` 只表示还需用户输入/确认（§8.3.3）。
+- **Banner**：标题用 informal heading style（单句不加句号），尽量短；确需补充原因时最多再跟一句，长解释放行内说明或组描述。成功反馈走 Toast，不要与错误/警告共用同一个无区分的 Banner。
+- **中文译文**：避免「它可以在…时导致」这类直译腔；按中文语序重写，不保留英文的代词与句式。
+
 ### 8.4 界面缩放
 
 应用支持整体 UI 缩放（Ctrl+加减/0），机制见 [ui_zoom.py](../setzer/app/ui_zoom.py)，新增界面时遵守：

@@ -36,6 +36,7 @@ from setzer.helpers.clamp import scale_adw_clamps
 from setzer.helpers.ellipsize import ellipsize_row_title, cap_row_subtitle_width
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
+from setzer.widgets.inline_warning import InlineWarning
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -1585,28 +1586,17 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         group_shell_escape.set_title(_('Embedded System Commands'))
         self.add(group_shell_escape)
 
-        # 警示说明用「警告图标 + 左对齐警告色文字」的行内说明，不用 Adw.Banner：
+        # 警示说明用行内警告（警告图标 + 警告色文字，§8.3.5），不用 Adw.Banner：
         # Banner 在本组里渲染成整幅灰底粗体居中文字，既没有警告图标、也不染警告色，
         # 辨识度反而不如内联说明（用户反馈观感倒退，已回退）。
-        shell_warning_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        shell_warning_box.set_margin_start(UIZoomManager.scale_px(12))
-        shell_warning_box.set_margin_end(UIZoomManager.scale_px(12))
-        shell_warning_box.set_margin_top(UIZoomManager.scale_px(12))
-        shell_warning_box.set_margin_bottom(UIZoomManager.scale_px(4))
-        shell_warning_icon = Gtk.Image.new_from_icon_name('dialog-warning-symbolic')
-        shell_warning_icon.set_valign(Gtk.Align.START)
-        # 2px：图标盒顶与多行 wrap 文字首行顶的视觉对齐（图标盒比字体 em 高，
-        # §2.2 光学例外）。
-        shell_warning_icon.set_margin_top(UIZoomManager.scale_px(2))
-        shell_warning_icon.add_css_class('warning')
-        shell_warning_label = Gtk.Label()
-        shell_warning_label.set_wrap(True)
-        shell_warning_label.set_text(_('Warning: enable this only if you have to. It can cause security problems when building files from untrusted sources.'))
-        shell_warning_label.set_xalign(0)
-        shell_warning_label.add_css_class('warning')
-        shell_warning_box.append(shell_warning_icon)
-        shell_warning_box.append(shell_warning_label)
-        group_shell_escape.add(shell_warning_box)
+        shell_warning = InlineWarning(_(
+            'Enable this only when necessary. Building files from untrusted '
+            'sources can cause security problems.'))
+        shell_warning.set_margin_start(UIZoomManager.scale_px(12))
+        shell_warning.set_margin_end(UIZoomManager.scale_px(12))
+        shell_warning.set_margin_top(UIZoomManager.scale_px(12))
+        shell_warning.set_margin_bottom(UIZoomManager.scale_px(4))
+        group_shell_escape.add(shell_warning)
 
         self.option_system_commands = Adw.ComboRow()
         self.option_system_commands.set_title(_('System commands'))

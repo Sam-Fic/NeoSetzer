@@ -429,6 +429,7 @@
 ./setzer/widgets/filechooser_button/filechooser_button.py
 ./setzer/widgets/filechooser_button/__init__.py
 ./setzer/widgets/__init__.py
+./setzer/widgets/inline_warning.py
 ./setzer/widgets/panel_back_button.py
 ./setzer/widgets/scrolling_widget/__init__.py
 ./setzer/widgets/scrolling_widget/scrolling_widget.py
