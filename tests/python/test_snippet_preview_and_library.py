@@ -450,6 +450,13 @@ class SnippetGuidanceWidgetsTest(unittest.TestCase):
             subtitles = [row.get_subtitle() for row in rows]
             self.assertTrue(any('left' in s for s in subtitles))
             self.assertFalse(any('another NeoSetzer action' in s for s in subtitles))
+            from setzer.helpers.accelerators import normalize_accelerator
+            keycaps = [w for w in _walk(dialog)
+                       if isinstance(w, Adw.ShortcutLabel)]
+            self.assertEqual(len(keycaps), 1)
+            self.assertEqual(
+                normalize_accelerator(keycaps[0].get_accelerator()),
+                normalize_accelerator('<Alt><Shift>l'))
             self.assertIn('⟨1⟩', dialog.preview_label.get_text())
             self.assertIn('monospace', dialog.preview_label.get_css_classes())
 

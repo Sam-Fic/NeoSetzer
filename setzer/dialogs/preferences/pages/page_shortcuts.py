@@ -238,6 +238,7 @@ class PageShortcuts(object):
         shortcut_button.set_valign(Gtk.Align.CENTER)
         shortcut_button.connect('clicked', self.on_shortcut_button_clicked, action_name)
         row.add_suffix(shortcut_button)
+        row.set_activatable_widget(shortcut_button)
 
         self.shortcut_entries[action_name] = {
             'row': row,
@@ -263,8 +264,9 @@ class PageShortcuts(object):
     def _build_fixed_group(self):
         '''不可改绑键位的只读组：别名与内建键，按得出来但改不掉。
 
-        用 Label 而不是捕获按钮，避免用户点了发现没反应；数据来自
-        shortcut_accels.FIXED_SHORTCUTS，快捷键窗口读同一张表。
+        用 Adw.ShortcutLabel 键帽展示（与命令面板、片段列表、libadwaita
+        快捷键窗口同款），而不是可捕获按钮，避免用户点了发现没反应；数据
+        来自 shortcut_accels.FIXED_SHORTCUTS，快捷键窗口读同一张表。
         '''
         group = Adw.PreferencesGroup()
         group.set_title(_('Fixed Shortcuts'))
@@ -285,9 +287,9 @@ class PageShortcuts(object):
             row.set_title(titles[title])
             if subtitle:
                 row.set_subtitle(subtitles[subtitle])
-            label = Gtk.Label(label=self.format_shortcut(accelerator))
-            label.set_valign(Gtk.Align.CENTER)
-            row.add_suffix(label)
+            shortcut_label = Adw.ShortcutLabel(accelerator=accelerator)
+            shortcut_label.set_valign(Gtk.Align.CENTER)
+            row.add_suffix(shortcut_label)
             group.add(row)
             if accelerator in ACTION_ALIAS_DEFAULTS.values():
                 self._fixed_shortcut_rows[accelerator] = row
@@ -1205,6 +1207,7 @@ class PageShortcutsView(Adw.PreferencesPage):
         self.export_button = Gtk.Button(label=_('Export'))
         self.export_button.set_valign(Gtk.Align.CENTER)
         export_row.add_suffix(self.export_button)
+        export_row.set_activatable_widget(self.export_button)
         self.group_actions.add(export_row)
 
         import_row = Adw.ActionRow()
@@ -1212,6 +1215,7 @@ class PageShortcutsView(Adw.PreferencesPage):
         self.import_button = Gtk.Button(label=_('Import'))
         self.import_button.set_valign(Gtk.Align.CENTER)
         import_row.add_suffix(self.import_button)
+        import_row.set_activatable_widget(self.import_button)
         self.group_actions.add(import_row)
 
         # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button

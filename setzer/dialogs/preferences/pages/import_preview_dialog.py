@@ -118,13 +118,24 @@ class ImportPreviewDialog(Adw.Dialog):
             shown += 1
             row = Adw.ActionRow()
             row.set_title(escape_markup(trigger))
-            formatted = shortcut_tooltips.format_shortcut(shortcut) or shortcut
-            if owner_label:
-                detail = '{} · {}'.format(formatted, owner_label)
+            valid_shortcut = False
+            if shortcut:
+                parsed = Gtk.accelerator_parse(shortcut)
+                valid_shortcut = bool(parsed[0] and parsed[1])
+            if owner_label and valid_shortcut:
+                row.set_subtitle(escape_markup(owner_label))
+                # 有效键用键帽展示（与命令面板 / 片段列表同款），副标题只留占用者。
+                shortcut_label = Adw.ShortcutLabel(accelerator=shortcut)
+                shortcut_label.set_valign(Gtk.Align.CENTER)
+                row.add_suffix(shortcut_label)
             else:
-                detail = '{} · {}'.format(
-                    formatted, _('Invalid key combination'))
-            row.set_subtitle(escape_markup(detail))
+                formatted = shortcut_tooltips.format_shortcut(shortcut) or shortcut
+                if owner_label:
+                    detail = '{} · {}'.format(formatted, owner_label)
+                else:
+                    detail = '{} · {}'.format(
+                        formatted, _('Invalid key combination'))
+                row.set_subtitle(escape_markup(detail))
             owner_obj = owner_objects.get(normalize_accelerator(shortcut))
             if owner_obj is not None:
                 button = Gtk.Button(label=_('Open Keyboard Shortcuts'))
@@ -133,6 +144,7 @@ class ImportPreviewDialog(Adw.Dialog):
                     'clicked', self._on_open_shortcut_clicked,
                     owner_obj.kind, owner_obj.identifier)
                 row.add_suffix(button)
+                row.set_activatable_widget(button)
             group.add(row)
 
         if len(preview.dropped) > shown:

@@ -530,6 +530,19 @@ class PreferencesHigLabelTest(unittest.TestCase):
         self.assertEqual(
             [(row.get_title(), row.get_subtitle()) for row in rows],
             [(expected_titles[entry[1]], entry[2]) for entry in FIXED_SHORTCUTS])
+        # 只读固定键用键帽展示（与命令面板 / 片段列表同款），不是可点击按钮。
+        from setzer.helpers.accelerators import normalize_accelerator
+        for row, (accelerator, _title, _subtitle) in zip(rows, FIXED_SHORTCUTS):
+            descendants = list(self._walk(row))
+            shortcut_labels = [
+                widget for widget in descendants
+                if isinstance(widget, Adw.ShortcutLabel)]
+            self.assertEqual(len(shortcut_labels), 1)
+            self.assertEqual(
+                normalize_accelerator(shortcut_labels[0].get_accelerator()),
+                normalize_accelerator(accelerator))
+            self.assertFalse(any(isinstance(widget, Gtk.Button)
+                                 for widget in descendants))
         self.assertEqual(
             set(fixed_shortcut_subtitles()),
             {entry[2] for entry in FIXED_SHORTCUTS if entry[2]})
