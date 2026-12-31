@@ -159,7 +159,8 @@ class PageStateTest(unittest.TestCase):
     def test_missing_binary_disables_the_controls(self):
         obj = self.page()
         self.apply(obj, None, False)
-        obj.view.phitex_upgrade_row.set_sensitive.assert_called_with(False)
+        obj.view.phitex_upgrade_button.set_sensitive.assert_called_with(False)
+        obj.view.phitex_releases_button.set_sensitive.assert_not_called()
         obj.view.phitex_update_check_switch.set_sensitive.assert_called_with(False)
 
     def test_upgrade_ends_each_running_session_off_the_main_thread(self):

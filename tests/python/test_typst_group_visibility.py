@@ -149,10 +149,15 @@ class PageStructureTest(unittest.TestCase):
                       PAGE_SOURCE)
 
     def test_long_combo_subtitles_do_not_squeeze_dropdown_value(self):
-        # 副标题的自然宽度若不收窄，会按比例压缩右侧下拉，把当前值挤成省略号。
+        # 副标题的自然宽度若不收窄，会按比例压缩右侧下拉，把当前值挤成省略号；
+        # 同时覆盖 libadwaita 默认 factory 的 20 字符上限，避免长选项文案被截断。
         for row in ('option_phitex_engine',
                     'option_phitex_session_retention',
                     'option_output_chain', 'option_build_timer'):
+            self.assertIn(f'set_combo_row_value_factory(self.{row})', PAGE_SOURCE)
+        for row in ('option_phitex_engine', 'option_phitex_session_retention'):
+            self.assertIn(f'cap_row_subtitle_width(self.{row}, 24)', PAGE_SOURCE)
+        for row in ('option_output_chain', 'option_build_timer'):
             self.assertIn(f'cap_row_subtitle_width(self.{row})', PAGE_SOURCE)
 
     def test_typst_group_starts_hidden(self):
@@ -163,9 +168,9 @@ class PageStructureTest(unittest.TestCase):
         # 常用设置置顶，引擎管理组（PhiTeX / Typst）沉到 Build Log 之后；TeXWerk 协作组已迁到通用页。
         self.assertEqual(page_group_order(), [
             'group_interpreter', 'group_options', 'group_auto_build',
-            'group_build_log', 'group_phitex', 'group_typst',
-            'group_shell_escape', 'group_texmf', 'group_project_folders',
-            'group_reset'])
+            'group_build_log', 'group_build_ui', 'group_phitex',
+            'group_shell_escape', 'group_texmf', 'group_typst',
+            'group_project_folders', 'group_reset'])
 
     def test_visibility_refreshed_on_all_paths(self):
         # 首次 init、探测结果回填、外部重置后重开三条路径都要重算显隐。

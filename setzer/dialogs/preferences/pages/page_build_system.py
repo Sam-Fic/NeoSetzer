@@ -33,7 +33,8 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
 from setzer.helpers.clamp import scale_adw_clamps
-from setzer.helpers.ellipsize import ellipsize_row_title, cap_row_subtitle_width
+from setzer.helpers.ellipsize import (
+    ellipsize_row_title, cap_row_subtitle_width, set_combo_row_value_factory)
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.typst import toolchain
 from setzer.widgets.inline_warning import InlineWarning
@@ -1042,7 +1043,7 @@ class PageBuildSystem(object):
     def _apply_phitex_state(self, version, update_check):
         if version is None:
             self.view.phitex_version_row.set_subtitle(_('Not found'))
-            self.view.phitex_upgrade_row.set_sensitive(False)
+            self.view.phitex_upgrade_button.set_sensitive(False)
             self.view.phitex_update_check_switch.set_sensitive(False)
             return False
         self.view.phitex_version_row.set_subtitle(version)
@@ -1052,7 +1053,7 @@ class PageBuildSystem(object):
         self.view.phitex_update_check_switch.set_active(update_check)
         self.view.phitex_update_check_switch.handler_unblock_by_func(
             self.on_phitex_update_check_toggled)
-        self.view.phitex_upgrade_row.set_sensitive(True)
+        self.view.phitex_upgrade_button.set_sensitive(True)
         self.view.phitex_update_check_switch.set_sensitive(True)
         return False
 
@@ -1095,7 +1096,7 @@ class PageBuildSystem(object):
     def _on_upgrade_confirmed(self, dialog, result):
         if dialog.choose_finish(result) != 'upgrade':
             return
-        self.view.phitex_upgrade_row.set_sensitive(False)
+        self.view.phitex_upgrade_button.set_sensitive(False)
         threading.Thread(target=self._run_upgrade, daemon=True).start()
 
     def _run_upgrade(self):
@@ -1178,10 +1179,12 @@ class PageBuildSystemView(Adw.PreferencesPage):
             model.append(label)
         return model
 
-    def _create_install_button(self, label, uri):
+    def _create_install_button(self, label, uri, tooltip=None):
         '''与 PhiTeX「Upgrade」同款的普通按钮；点击用系统默认方式打开链接。'''
         button = Gtk.Button(label=label)
         button.set_valign(Gtk.Align.CENTER)
+        if tooltip is not None:
+            button.set_tooltip_text(tooltip)
         button.connect('clicked', self.on_install_button_clicked, uri)
         return button
 
@@ -1301,7 +1304,8 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_phitex_engine = Adw.ComboRow()
         self.option_phitex_engine.set_title(_('Engine'))
         self.option_phitex_engine.set_subtitle(_('Automatic follows the document: its packages (fontspec, unicode-math, polyglossia), a % !TEX program comment, or phitex.toml. Choosing an engine here overrides those.'))
-        cap_row_subtitle_width(self.option_phitex_engine)
+        cap_row_subtitle_width(self.option_phitex_engine, 24)
+        set_combo_row_value_factory(self.option_phitex_engine)
         engine_model = Gtk.StringList()
         for label in [_('Automatic (from document)'), 'PDFLaTeX', 'XeLaTeX']:
             engine_model.append(label)
@@ -1332,7 +1336,8 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_phitex_session_retention = Adw.ComboRow()
         self.option_phitex_session_retention.set_title(_('PhiTeX sessions after quitting'))
         self.option_phitex_session_retention.set_subtitle(_('A running session makes the next build start instantly. A kept session stays in the background until you close the document.'))
-        cap_row_subtitle_width(self.option_phitex_session_retention)
+        cap_row_subtitle_width(self.option_phitex_session_retention, 24)
+        set_combo_row_value_factory(self.option_phitex_session_retention)
         session_retention_model = Gtk.StringList()
         for label in [_('Keep only the preview document'),
                       _('Keep every open document'),
@@ -1347,27 +1352,23 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.phitex_update_check_switch.set_subtitle(_('PhiTeX checks at most once a day, on its own, from its own binary. NeoSetzer never downloads or queries anything for it.'))
         group_phitex.add(self.phitex_update_check_switch)
 
+        # 升级与浏览发行说明是同一件事的两个入口，合成一行：升级由 PhiTeX
+        # 自己做，旁边的按钮只把用户带到 GitHub 看发行说明或手动下载安装包。
         self.phitex_upgrade_row = Adw.ActionRow()
         self.phitex_upgrade_row.set_title(_('Upgrade to the Latest Release'))
         # "replaces its binary by rename" 是实现细节；用户关心谁下载、谁验证、
         # 应用本身做什么。
         self.phitex_upgrade_row.set_subtitle(_('PhiTeX downloads and verifies its own release. NeoSetzer only runs the command.'))
+        cap_row_subtitle_width(self.phitex_upgrade_row)
         self.phitex_upgrade_button = Gtk.Button(label=_('Upgrade'))
         self.phitex_upgrade_button.set_valign(Gtk.Align.CENTER)
         self.phitex_upgrade_row.add_suffix(self.phitex_upgrade_button)
+        self.phitex_releases_button = self._create_install_button(
+            _('Open Releases Page'), 'https://github.com/accl-kaust/PhiTeX/releases',
+            _('Read what changed in each version, or download an installer yourself'))
+        self.phitex_upgrade_row.add_suffix(self.phitex_releases_button)
         self.phitex_upgrade_row.set_activatable_widget(self.phitex_upgrade_button)
         group_phitex.add(self.phitex_upgrade_row)
-
-        # 与升级并列的浏览入口：升级由 PhiTeX 自己做，这一行只把用户带到
-        # GitHub，看每个版本的发行说明或手动下载安装包。
-        self.phitex_releases_row = Adw.ActionRow()
-        self.phitex_releases_row.set_title(_('Release Notes and Downloads'))
-        self.phitex_releases_row.set_subtitle(_('Read what changed in each version, or download an installer yourself'))
-        self.phitex_releases_button = self._create_install_button(
-            _('Open Releases Page'), 'https://github.com/accl-kaust/PhiTeX/releases')
-        self.phitex_releases_row.add_suffix(self.phitex_releases_button)
-        self.phitex_releases_row.set_activatable_widget(self.phitex_releases_button)
-        group_phitex.add(self.phitex_releases_row)
 
         self.phitex_restart_note = _('Running PhiTeX sessions are ended after an upgrade, so the next build starts on the new version')
 
@@ -1503,6 +1504,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         # 改为两档通用的适用条件，链路细节已在第二档选项标签里。
         self.option_output_chain.set_subtitle(_('Needed by PSTricks and psfrag; the interpreter choice is bypassed on this route'))
         cap_row_subtitle_width(self.option_output_chain)
+        set_combo_row_value_factory(self.option_output_chain)
         output_chain_model = Gtk.StringList()
         for label in [_('Direct PDF'),
                       _('PDF via PostScript (DVI → dvips → ps2pdf)')]:
@@ -1514,20 +1516,6 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_enable_synctex.set_title(_('Generate SyncTeX for Preview Sync'))
         self.option_enable_synctex.set_subtitle(_('Enables forward/reverse sync between editor and PDF preview. Disabling makes builds slightly faster.'))
         group_options.add(self.option_enable_synctex)
-
-        self.option_build_timer = Adw.ComboRow()
-        self.option_build_timer.set_title(_('Elapsed-time counter on the build button'))
-        # 旧副标题解释"为什么 auto 存在"（开发者理由），却没说明默认档 auto
-        # 的语义；改为描述 auto 实际做什么。
-        self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds'))
-        cap_row_subtitle_width(self.option_build_timer)
-        build_timer_model = Gtk.StringList()
-        for label in [_('Show once the build passes a second'),
-                      _('Always show'),
-                      _('Never show')]:
-            build_timer_model.append(label)
-        self.option_build_timer.set_model(build_timer_model)
-        group_options.add(self.option_build_timer)
 
         group_auto_build = Adw.PreferencesGroup()
         group_auto_build.set_title(_('Auto Build'))
@@ -1556,21 +1544,38 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         group_build_log.set_title(_('Build Log Pop-Ups'))
         self.add(group_build_log)
 
-        # 引擎管理类分组（PhiTeX / Typst）沉到常用设置之后：解释器选择仍在
-        # 最顶，但版本升级、工具链路径属低频操作，不该把 Options/Auto Build
-        # 顶出首屏。两组自身的显隐条件不变。
-        self.add(group_phitex)
-        self.add(group_typst)
-
         self.option_autoshow_build_log = Adw.ComboRow()
         self.option_autoshow_build_log.set_title(_('Show build log after manual builds'))
+        set_combo_row_value_factory(self.option_autoshow_build_log)
         self.option_autoshow_build_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_autoshow_build_log)
 
         self.option_auto_build_autoshow_log = Adw.ComboRow()
         self.option_auto_build_autoshow_log.set_title(_('Show build log during auto-build'))
+        set_combo_row_value_factory(self.option_auto_build_autoshow_log)
         self.option_auto_build_autoshow_log.set_model(self._autoshow_model())
         group_build_log.add(self.option_auto_build_autoshow_log)
+
+        # 构建界面的呈现项（构建按钮计时器 + 日志停靠位置）独立成组：
+        # 都不是构建行为选项，不应跟日志弹出阈值混在一起。
+        group_build_ui = Adw.PreferencesGroup()
+        group_build_ui.set_title(_('Build UI'))
+        self.add(group_build_ui)
+
+        self.option_build_timer = Adw.ComboRow()
+        self.option_build_timer.set_title(_('Elapsed-time counter on the build button'))
+        # 旧副标题解释"为什么 auto 存在"（开发者理由），却没说明默认档 auto
+        # 的语义；改为描述 auto 实际做什么。
+        self.option_build_timer.set_subtitle(_('Shown automatically for slower interpreters; hidden with PhiTeX live builds'))
+        cap_row_subtitle_width(self.option_build_timer)
+        set_combo_row_value_factory(self.option_build_timer)
+        build_timer_model = Gtk.StringList()
+        for label in [_('Show once the build passes a second'),
+                      _('Always show'),
+                      _('Never show')]:
+            build_timer_model.append(label)
+        self.option_build_timer.set_model(build_timer_model)
+        group_build_ui.add(self.option_build_timer)
 
         self.option_build_log_position = Adw.ComboRow()
         self.option_build_log_position.set_title(_('Build log position'))
@@ -1580,7 +1585,13 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         position_model.append(_('Automatic'))
         position_model.append(_('Under the editor'))
         self.option_build_log_position.set_model(position_model)
-        group_build_log.add(self.option_build_log_position)
+        group_build_ui.add(self.option_build_log_position)
+
+        # 引擎管理类分组（PhiTeX / Typst）沉到常用设置之后：解释器选择仍在
+        # 最顶，但版本升级、工具链路径属低频操作，不该把 Options/Auto Build
+        # 顶出首屏。PhiTeX 与 LaTeX 专属环境项紧邻，Typst 组随后；两组自身
+        # 的显隐条件不变。
+        self.add(group_phitex)
 
         group_shell_escape = Adw.PreferencesGroup()
         group_shell_escape.set_title(_('Embedded System Commands'))
@@ -1605,6 +1616,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
                       _('Enable restricted \\write18{SHELL COMMAND}'),
                       _('Fully enable \\write18{SHELL COMMAND}')]:
             shell_model.append(label)
+        set_combo_row_value_factory(self.option_system_commands)
         self.option_system_commands.set_model(shell_model)
         group_shell_escape.add(self.option_system_commands)
 
@@ -1622,6 +1634,9 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.option_texmf_home.set_tooltip_text(_('A leading "~" is expanded to your home folder. Example: ~/.texmf'))
         group_texmf.add(self.option_texmf_home)
 
+        # Typst 组在 LaTeX 专属环境项之后加入，按引擎归类；显隐条件不变。
+        self.add(group_typst)
+
         group_project_folders = Adw.PreferencesGroup()
         group_project_folders.set_title(_('Project Folders'))
         group_project_folders.set_description(_(
@@ -1636,9 +1651,15 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.clear_project_folders_button.add_css_class('destructive-action')
         group_project_folders.add(self.clear_project_folders_button)
 
+        # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button
+        # 直接加进 PreferencesGroup 会浮在卡片外，与卡片下沿间距错位。
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset Build Settings'))
-        self.reset_button.set_halign(Gtk.Align.END)
-        group_reset.add(self.reset_button)
+        self.reset_row = Adw.ActionRow()
+        self.reset_row.set_title(_('Reset Build Settings'))
+        self.reset_button = Gtk.Button(label=_('Reset'))
+        self.reset_button.set_valign(Gtk.Align.CENTER)
+        self.reset_row.add_suffix(self.reset_button)
+        self.reset_row.set_activatable_widget(self.reset_button)
+        group_reset.add(self.reset_row)

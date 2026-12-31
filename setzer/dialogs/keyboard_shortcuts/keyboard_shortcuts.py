@@ -77,40 +77,6 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Print the current document'), 'shortcut': shortcuts.get('print', '<ctrl>P')})
         data.append(section)
 
-        section = {'title': _('Windows and Panels'), 'items': list()}
-        section['items'].append({'title': _('Open the preferences dialog'), 'shortcut': shortcuts.get('show_preferences_dialog', '<ctrl>comma')})
-        # show_about_dialog 默认未绑定快捷键（About 对话框菜单可达）；
-        # 仅当用户在偏好页手动绑定后才在对话框里显示，避免空白行。
-        about_shortcut = shortcuts.get('show_about_dialog')
-        if about_shortcut:
-            section['items'].append({'title': _('Show the about dialog'), 'shortcut': about_shortcut})
-        section['items'].append({'title': _('Open help for the current document'), 'shortcut': shortcuts.get('help', 'F1')})
-        section['items'].append({'title': _('Show the manual page for the command at the cursor'), 'shortcut': shortcuts.get('command_help', '<Shift>F1')})
-        section['items'].append({'title': _('Toggle fullscreen'), 'shortcut': shortcuts.get('fullscreen', 'F11')})
-        section['items'].append({'title': _('Toggle left sidebar'), 'shortcut': shortcuts.get('sidebar_left', 'F9')})
-        section['items'].append({'title': _('Toggle right sidebar'), 'shortcut': shortcuts.get('sidebar_right', '<Shift>F9')})
-        section['items'].append({'title': _('Toggle document structure panel'), 'shortcut': shortcuts.get('document_structure', '<ctrl><shift>B')})
-        # symbols 默认已改为 F12（F8 让给次级菜单）、build_log 为 F4（避开
-        # \\left），fallback 必须与设置里的默认值一致，否则老配置缺键时
-        # 会显示一个按不出来的键。
-        section['items'].append({'title': _('Toggle symbols panel'), 'shortcut': shortcuts.get('symbols', 'F12')})
-        section['items'].append({'title': _('Toggle build log'), 'shortcut': shortcuts.get('build_log', 'F4')})
-        section['items'].append({'title': _('Toggle preview panel'), 'shortcut': shortcuts.get('preview', '<ctrl><shift>P')})
-        section['items'].append({'title': _('Toggle fullscreen PDF preview'), 'shortcut': shortcuts.get('preview_presentation', '<ctrl><shift>F')})
-        # 跳转到页面默认不占键位，绑了才列（空 accelerator 会渲染成空行）。
-        goto_page_shortcut = shortcuts.get('pdf_goto_page')
-        if goto_page_shortcut:
-            section['items'].append({'title': _('Jump to a page in the preview'), 'shortcut': goto_page_shortcut})
-        git_refresh_shortcut = shortcuts.get('git_refresh')
-        if git_refresh_shortcut:
-            section['items'].append({'title': _('Refresh the Git panel status'), 'shortcut': git_refresh_shortcut})
-        section['items'].append({'title': _('Open command palette'), 'shortcut': shortcuts.get('command_palette', '<ctrl>period')})
-        section['items'].append({'title': _('Show global menu'), 'shortcut': shortcuts.get('hamburger_menu', 'F10')})
-        section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F8')})
-        section['items'].append({'title': _('Show keyboard shortcuts'), 'shortcut': shortcuts.get('show_shortcuts', '<ctrl>question')})
-        section['items'].append({'title': _('Quit the application'), 'shortcut': shortcuts.get('quit', '<ctrl>Q')})
-        data.append(section)
-
         section = {'title': _('Find and Replace'), 'items': list()}
         section['items'].append({'title': _('Find'), 'shortcut': shortcuts.get('find', '<ctrl>F')})
         section['items'].append({'title': _('Find the next match'), 'shortcut': shortcuts.get('find_next', '<ctrl>G')})
@@ -167,6 +133,40 @@ class KeyboardShortcutsDialog(object):
         section['items'].append({'title': _('Toggle bookmark on current line'), 'shortcut': shortcuts.get('toggle_bookmark', '<Control>F2')})
         section['items'].append({'title': _('Go to next bookmark'), 'shortcut': shortcuts.get('next_bookmark', 'F2')})
         section['items'].append({'title': _('Go to previous bookmark'), 'shortcut': shortcuts.get('previous_bookmark', '<Control><Shift>F2')})
+        data.append(section)
+
+        section = {'title': _('Windows and Panels'), 'items': list()}
+        section['items'].append({'title': _('Open the preferences dialog'), 'shortcut': shortcuts.get('show_preferences_dialog', '<ctrl>comma')})
+        # show_about_dialog 默认未绑定快捷键（About 对话框菜单可达）；
+        # 仅当用户在偏好页手动绑定后才在对话框里显示，避免空白行。
+        about_shortcut = shortcuts.get('show_about_dialog')
+        if about_shortcut:
+            section['items'].append({'title': _('Show the about dialog'), 'shortcut': about_shortcut})
+        section['items'].append({'title': _('Open help for the current document'), 'shortcut': shortcuts.get('help', 'F1')})
+        section['items'].append({'title': _('Show the manual page for the command at the cursor'), 'shortcut': shortcuts.get('command_help', '<Shift>F1')})
+        section['items'].append({'title': _('Toggle fullscreen'), 'shortcut': shortcuts.get('fullscreen', 'F11')})
+        section['items'].append({'title': _('Toggle left sidebar'), 'shortcut': shortcuts.get('sidebar_left', 'F9')})
+        section['items'].append({'title': _('Toggle right sidebar'), 'shortcut': shortcuts.get('sidebar_right', '<Shift>F9')})
+        section['items'].append({'title': _('Toggle document structure panel'), 'shortcut': shortcuts.get('document_structure', '<ctrl><shift>B')})
+        # symbols 默认已改为 F12（F8 让给次级菜单）、build_log 为 F4（避开
+        # \\left），fallback 必须与设置里的默认值一致，否则老配置缺键时
+        # 会显示一个按不出来的键。
+        section['items'].append({'title': _('Toggle symbols panel'), 'shortcut': shortcuts.get('symbols', 'F12')})
+        section['items'].append({'title': _('Toggle build log'), 'shortcut': shortcuts.get('build_log', 'F4')})
+        section['items'].append({'title': _('Toggle preview panel'), 'shortcut': shortcuts.get('preview', '<ctrl><shift>P')})
+        section['items'].append({'title': _('Toggle fullscreen PDF preview'), 'shortcut': shortcuts.get('preview_presentation', '<ctrl><shift>F')})
+        # 跳转到页面默认不占键位，绑了才列（空 accelerator 会渲染成空行）。
+        goto_page_shortcut = shortcuts.get('pdf_goto_page')
+        if goto_page_shortcut:
+            section['items'].append({'title': _('Jump to a page in the preview'), 'shortcut': goto_page_shortcut})
+        git_refresh_shortcut = shortcuts.get('git_refresh')
+        if git_refresh_shortcut:
+            section['items'].append({'title': _('Refresh the Git panel status'), 'shortcut': git_refresh_shortcut})
+        section['items'].append({'title': _('Open command palette'), 'shortcut': shortcuts.get('command_palette', '<ctrl>period')})
+        section['items'].append({'title': _('Show global menu'), 'shortcut': shortcuts.get('hamburger_menu', 'F10')})
+        section['items'].append({'title': _('Show context menu'), 'shortcut': shortcuts.get('context_menu', 'F8')})
+        section['items'].append({'title': _('Show keyboard shortcuts'), 'shortcut': shortcuts.get('show_shortcuts', '<ctrl>question')})
+        section['items'].append({'title': _('Quit the application'), 'shortcut': shortcuts.get('quit', '<ctrl>Q')})
         data.append(section)
 
         section = {'title': _('LaTeX Shortcuts'), 'items': list()}

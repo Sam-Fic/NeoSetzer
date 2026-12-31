@@ -79,6 +79,67 @@ def cap_row_subtitle_width(row, chars=36):
         subtitle.set_max_width_chars(chars)
 
 
+def _find_descendant(widget, widget_type, css_class):
+    child = widget.get_first_child()
+    while child is not None:
+        if isinstance(child, widget_type) and child.has_css_class(css_class):
+            return child
+        found = _find_descendant(child, widget_type, css_class)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
+def _label_natural_width(text):
+    label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=1)
+    label.set_label(text)
+    return label.measure(Gtk.Orientation.HORIZONTAL, -1).natural
+
+
+def set_combo_row_value_factory(row):
+    '''让 Adw.ComboRow 的当前值不再被提前省略，且不留下多余空白。
+
+    两处默认行为叠在一起会把值挤成省略号：
+      1. libadwaita 默认 factory 给标签设了 ellipsize=END、max_width_chars=20
+         与 width_chars=1（行内当前值和弹层共用）；
+      2. 行内标题/副标题盒 hexpand，空间不足时按比例压缩右侧的当前值列表。
+    这里换成不设 max_width_chars 的 factory，并按当前选中项给当前值列表设
+    最小宽度（不能用最长选项，否则短值右侧会空出一大块），使其不会被副标题
+    挤扁；同时在整行上挂随选中项更新的 tooltip（#current 列表
+    can-target=False，挂在内部标签的 tooltip 不可靠）。
+    '''
+    def setup(factory, list_item):
+        label = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=1)
+        label.set_valign(Gtk.Align.CENTER)
+        list_item.set_child(label)
+
+    def bind(factory, list_item):
+        text = list_item.get_item().get_string()
+        label = list_item.get_child()
+        label.set_label(text)
+
+    factory = Gtk.SignalListItemFactory()
+    factory.connect('setup', setup)
+    factory.connect('bind', bind)
+    row.set_factory(factory)
+
+    def sync_selected(*args):
+        item = row.get_selected_item()
+        text = item.get_string() if item is not None and hasattr(item, 'get_string') else None
+        row.set_tooltip_text(text)
+        current = _find_descendant(row, Gtk.ListView, 'inline')
+        if current is None:
+            return
+        if text:
+            current.set_size_request(_label_natural_width(text), -1)
+        else:
+            current.set_size_request(-1, -1)
+
+    row.connect('notify::selected-item', sync_selected)
+    sync_selected()
+
+
 def ellipsize_row_title(row):
     '''把 Adw.ActionRow 的标题改成单行中间省略（文件名等）。'''
     title = find_label_with_class(row, 'title')

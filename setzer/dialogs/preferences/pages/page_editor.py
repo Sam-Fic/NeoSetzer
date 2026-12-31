@@ -1056,21 +1056,6 @@ class PageEditorView(Adw.PreferencesPage):
         group_tab_stops.add(self.tab_width_row)
         self.tab_width_spinbutton = self.tab_width_row
 
-        # 撤销栈深度：限制 GtkSource.Buffer 的 max-undo-levels，避免超大文档
-        # 撤销栈无界增长占用过多内存。0 = 不限制（沿用旧版行为）。
-        group_undo = Adw.PreferencesGroup()
-        group_undo.set_title(_('Undo'))
-        self.add(group_undo)
-
-        self.max_undo_levels_row = Adw.SpinRow()
-        self.max_undo_levels_row.set_title(_('Maximum undo depth'))
-        # 首句与标题复述，只留补充信息（0 的含义 + 内存考量，原 tooltip 并入）。
-        self.max_undo_levels_row.set_subtitle(_(
-            '0 = unlimited. Lower values save memory for very large documents.'))
-        adjustment_undo = Gtk.Adjustment(value=200, lower=0, upper=10000, step_increment=10)
-        self.max_undo_levels_row.set_adjustment(adjustment_undo)
-        group_undo.add(self.max_undo_levels_row)
-
         # Display 组：行号、右边距导引、高亮与可见字符都是文本区/gutter 的
         # 视觉显示。原先拆成 4 个单项组（Line numbers / Right margin /
         # Highlighting / Visible characters），单项组等于没有分组语义，
@@ -1129,6 +1114,23 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_show_whitespace.set_subtitle(_('Show · for spaces and → for tabs'))
         group_display.add(self.option_show_whitespace)
 
+        # 界面元素显隐：编辑器上方的快捷键栏与多文档标签栏（原先两个单项组
+        # 合并为一组）。
+        group_interface = Adw.PreferencesGroup()
+        group_interface.set_title(_('Interface Elements'))
+        self.add(group_interface)
+
+        self.option_show_shortcuts_bar = Adw.SwitchRow()
+        self.option_show_shortcuts_bar.set_title(_('Show Shortcuts Bar'))
+        group_interface.add(self.option_show_shortcuts_bar)
+
+        self.option_show_tab_bar = Adw.SwitchRow()
+        self.option_show_tab_bar.set_title(_('Show Tab Bar'))
+        # 非显然的行为（单文档自动隐藏）原在 tooltip，上提为常显副标题。
+        self.option_show_tab_bar.set_subtitle(
+            _('Hidden automatically when only one document is open'))
+        group_interface.add(self.option_show_tab_bar)
+
         # Text flow 组：换行、折叠与 sticky scroll 同属长文档的阅读/导航行为。
         group_text_flow = Adw.PreferencesGroup()
         group_text_flow.set_title(_('Text Flow'))
@@ -1166,201 +1168,6 @@ class PageEditorView(Adw.PreferencesPage):
             _('Multiple lines only'),
         ]))
         group_search.add(self.option_auto_find_in_selection)
-
-        group_math_preview = Adw.PreferencesGroup()
-        group_math_preview.set_title(_('Math Preview'))
-        self.add(group_math_preview)
-
-        self.option_math_hover_preview = Adw.SwitchRow()
-        self.option_math_hover_preview.set_title(_('Math Preview on Hover'))
-        self.option_math_hover_preview.set_subtitle(_('Show a rendered preview of the formula under the mouse cursor'))
-        self.option_math_hover_preview.set_tooltip_text(_(
-            'Hover over a formula without holding any modifier key. Compiled '
-            'with the configured LaTeX interpreter using this document\'s '
-            'preamble; results are cached.'))
-        group_math_preview.add(self.option_math_hover_preview)
-
-        # 图形预览：TikZ 实时预览与它自己的编译延迟。与上面的「数学预览」
-        # 分开成组——一个是悬停浮窗、一个是侧栏常驻视图，触发与宿主都不同。
-        group_figure_preview = Adw.PreferencesGroup()
-        group_figure_preview.set_title(_('Figure Preview'))
-        self.add(group_figure_preview)
-
-        self.option_tikz_live_preview = Adw.SwitchRow()
-        self.option_tikz_live_preview.set_title(_('Live TikZ Preview'))
-        self.option_tikz_live_preview.set_subtitle(_('Render the tikzpicture under the cursor in the preview sidebar'))
-        self.option_tikz_live_preview.set_tooltip_text(_(
-            'When the cursor is inside a tikzpicture and you stop typing, the '
-            'figure is compiled with the root document\'s preamble and shown in '
-            'the preview sidebar. The sidebar\'s file icon switches to this '
-            'mode; results are cached, so repeated edits are fast.'))
-        group_figure_preview.add(self.option_tikz_live_preview)
-
-        self.tikz_preview_delay_row = Adw.SpinRow()
-        self.tikz_preview_delay_row.set_title(_('Delay before compiling (seconds)'))
-        self.tikz_preview_delay_row.set_subtitle(_('Wait time after the last keystroke'))
-        adjustment_tikz_delay = Gtk.Adjustment(value=0.6, lower=0.3, upper=10.0, step_increment=0.1)
-        self.tikz_preview_delay_row.set_adjustment(adjustment_tikz_delay)
-        self.tikz_preview_delay_row.set_digits(1)
-        group_figure_preview.add(self.tikz_preview_delay_row)
-
-        # 拼写检查：pyenchant 后端；缺库或系统无词典时整组置灰。
-        # chktex 是 linter 不是拼写检查，独立成 Linting 组（原先混在拼写组里）。
-        group_linting = Adw.PreferencesGroup()
-        group_linting.set_title(_('Linting'))
-        self.add(group_linting)
-
-        self.option_chktex = Adw.SwitchRow()
-        self.option_chktex.set_title(_('Real-Time Linting (chktex)'))
-        self.option_chktex.set_subtitle(_(
-            'Run chktex in the background and underline possible problems'))
-        group_linting.add(self.option_chktex)
-
-        # 缺 chktex 时才出现（refresh_external_state 控制）：复制给 AI Agent 的
-        # 安装提示词 + 打开项目页，与构建页的安装行同款。
-        self.install_chktex_row, self.copy_chktex_prompt_button = self._create_install_row(
-            _('Install chktex'), 'https://www.nongnu.org/chktex/',
-            _('Get chktex'))
-        group_linting.add(self.install_chktex_row)
-
-        group_spellchecking = Adw.PreferencesGroup()
-        group_spellchecking.set_title(_('Spell Checking'))
-        self.add(group_spellchecking)
-
-        self.option_spellchecking = Adw.SwitchRow()
-        self.option_spellchecking.set_title(_('Check Spelling as You Type'))
-        # 首句复述标题已删；右键建议的提示原在 tooltip（不可发现），并入副标题。
-        self.option_spellchecking.set_subtitle(_(
-            'Commands, math and verbatim regions are skipped. '
-            'Right-click a marked word for suggestions.'))
-        group_spellchecking.add(self.option_spellchecking)
-
-        self.spellchecking_language_row = Adw.ComboRow()
-        self.spellchecking_language_row.set_title(_('Language'))
-        self.spellchecking_language_row.set_subtitle(_('Dictionary used for spell checking'))
-        self.spellchecking_language_row.set_tooltip_text(_(
-            'Additional languages can be installed via hunspell/aspell packages'))
-        group_spellchecking.add(self.spellchecking_language_row)
-
-        self.spellchecking_words_row = Adw.ActionRow()
-        self.spellchecking_words_row.set_title(_('Manage Words'))
-        self.spellchecking_words_row.set_subtitle(_(
-            'View and edit ignored words and your user dictionary'))
-        self.spellchecking_words_row.set_activatable(True)
-        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
-        arrow.set_valign(Gtk.Align.CENTER)
-        arrow.add_css_class('dimmed')
-        self.spellchecking_words_row.add_suffix(arrow)
-        group_spellchecking.add(self.spellchecking_words_row)
-
-        # 缺 pyenchant 或缺词典时才出现（init 控制）：同款安装行。
-        self.install_spellchecking_row, self.copy_spellchecking_prompt_button = self._create_install_row(
-            _('Install Spell Checking Support'),
-            'https://pyenchant.github.io/pyenchant/', _('Get pyenchant'))
-        group_spellchecking.add(self.install_spellchecking_row)
-
-        # 界面元素显隐：编辑器上方的快捷键栏与多文档标签栏（原先两个单项组
-        # 合并为一组）。
-        group_interface = Adw.PreferencesGroup()
-        group_interface.set_title(_('Interface Elements'))
-        self.add(group_interface)
-
-        self.option_show_shortcuts_bar = Adw.SwitchRow()
-        self.option_show_shortcuts_bar.set_title(_('Show Shortcuts Bar'))
-        group_interface.add(self.option_show_shortcuts_bar)
-
-        self.option_show_tab_bar = Adw.SwitchRow()
-        self.option_show_tab_bar.set_title(_('Show Tab Bar'))
-        # 非显然的行为（单文档自动隐藏）原在 tooltip，上提为常显副标题。
-        self.option_show_tab_bar.set_subtitle(
-            _('Hidden automatically when only one document is open'))
-        group_interface.add(self.option_show_tab_bar)
-
-        # 自动保存（崩溃恢复）：把缓冲区内容定时写入临时文件，
-        # 应用崩溃后下次启动可恢复未保存的编辑。
-        group_auto_save = Adw.PreferencesGroup()
-        group_auto_save.set_title(_('Auto Save'))
-        self.add(group_auto_save)
-
-        self.option_auto_save_enabled = Adw.SwitchRow()
-        self.option_auto_save_enabled.set_title(_('Enable Auto Save (Crash Recovery)'))
-        self.option_auto_save_enabled.set_subtitle(_('Periodically save buffer to a temp file for crash recovery'))
-        group_auto_save.add(self.option_auto_save_enabled)
-
-        self.auto_save_delay_row = Adw.SpinRow()
-        self.auto_save_delay_row.set_title(_('Auto save interval (seconds)'))
-        adjustment_auto_save = Gtk.Adjustment(value=60, lower=10, upper=600, step_increment=5)
-        self.auto_save_delay_row.set_adjustment(adjustment_auto_save)
-        group_auto_save.add(self.auto_save_delay_row)
-
-        # 外部变更：自动静默重载磁盘上被其他程序修改的文件。
-        group_external_changes = Adw.PreferencesGroup()
-        group_external_changes.set_title(_('External Changes'))
-        self.add(group_external_changes)
-
-        self.option_auto_reload_on_external_change = Adw.SwitchRow()
-        self.option_auto_reload_on_external_change.set_title(_('Automatically Reload Changed Files'))
-        # 旧 tooltip "Unsaved changes in the editor will be lost." 与实际行为
-        # 相反：document_controller._can_auto_reload_silently 对有未保存修改的
-        # 文档回退对话框，绝不静默覆盖。文案写真实行为。
-        self.option_auto_reload_on_external_change.set_subtitle(
-            _('Reload files modified by external applications without prompting. '
-              'Files with unsaved changes always ask first.'))
-        group_external_changes.add(self.option_auto_reload_on_external_change)
-
-        # Git 集成（#216 gutter diff + #443 侧栏面板）：总开关关闭后
-        # 不再执行任何 git 子进程，两个子开关可分别关闭 gutter 行级标记
-        # 与侧栏面板。
-        group_git = Adw.PreferencesGroup()
-        group_git.set_title(_('Git Integration'))
-        self.add(group_git)
-
-        self.option_git_integration = Adw.SwitchRow()
-        self.option_git_integration.set_title(_('Enable Git Integration'))
-        self.option_git_integration.set_subtitle(_('Detect repositories and run git commands for open documents'))
-        group_git.add(self.option_git_integration)
-
-        self.option_git_gutter_diff = Adw.SwitchRow()
-        self.option_git_gutter_diff.set_title(_('Show Change Marks in the Line Number Column'))
-        self.option_git_gutter_diff.set_subtitle(_('Added, modified and deleted lines relative to HEAD'))
-        group_git.add(self.option_git_gutter_diff)
-
-        self.option_git_sidebar_panel = Adw.SwitchRow()
-        self.option_git_sidebar_panel.set_title(_('Show the Git Sidebar Panel'))
-        # Adw 行组件的 subtitle 走 Pango markup 渲染，源串需用 &amp; 实体
-        # （与 insert_image_viewgtk 的 "Caption &amp; Label" 同一约定），
-        # 裸 & 会触发 "Entity did not end with a semicolon" Gtk 警告。
-        self.option_git_sidebar_panel.set_subtitle(_('Branch status, recent commits, and pull / commit / push actions'))
-        group_git.add(self.option_git_sidebar_panel)
-
-        # 新建文档默认设置：编码与行尾格式
-        group_new_doc = Adw.PreferencesGroup()
-        group_new_doc.set_title(_('New Document'))
-        self.add(group_new_doc)
-
-        self.option_default_encoding = Adw.ComboRow()
-        self.option_default_encoding.set_title(_('Default encoding'))
-        # "Default" 已暗示用于新建文档，删复述副标题；推荐值上提为常显副标题。
-        self.option_default_encoding.set_subtitle(
-            _('UTF-8 is the recommended choice for cross-platform collaboration'))
-        encoding_list = Gtk.StringList.new([
-            _('UTF-8'),
-            _('ISO-8859-1'),
-            _('Windows-1252'),
-            _('UTF-16'),
-        ])
-        self.option_default_encoding.set_model(encoding_list)
-        group_new_doc.add(self.option_default_encoding)
-
-        self.option_default_line_ending = Adw.ComboRow()
-        self.option_default_line_ending.set_title(_('Default line ending'))
-        line_ending_list = Gtk.StringList.new([
-            _('LF (Unix)'),
-            _('CRLF (Windows)'),
-            _('CR (old macOS)'),
-        ])
-        self.option_default_line_ending.set_model(line_ending_list)
-        group_new_doc.add(self.option_default_line_ending)
 
         # 自动补全：开关留在 Editor 页；触发键与弹窗导航键在
         # Keyboard shortcuts 页的 Autocomplete 分组里。
@@ -1435,7 +1242,8 @@ class PageEditorView(Adw.PreferencesPage):
         self.option_multicursor.set_subtitle(_(
             'Place multiple cursors and edit them simultaneously'))
         self.option_multicursor.set_show_enable_switch(True)
-        self.option_multicursor.set_expanded(True)
+        # 8 个子开关默认折叠：总开关仍在行首，避免设置页被一次展开撑长。
+        self.option_multicursor.set_expanded(False)
         group_multicursor.add(self.option_multicursor)
 
         # 子开关标题即完整手势描述，复述性副标题一律删（8 行 × 一句改写只会
@@ -1457,9 +1265,195 @@ class PageEditorView(Adw.PreferencesPage):
             self.option_multicursor.add_row(switch)
             self.multicursor_switches[setting_name] = switch
 
+        # 编辑器内的实时预览（公式悬停 + TikZ 侧栏）合成一组，避免两个
+        # 1~2 行的单项组稀释扫描锚点。
+        group_live_previews = Adw.PreferencesGroup()
+        group_live_previews.set_title(_('Live Previews'))
+        self.add(group_live_previews)
+
+        self.option_math_hover_preview = Adw.SwitchRow()
+        self.option_math_hover_preview.set_title(_('Math Preview on Hover'))
+        self.option_math_hover_preview.set_subtitle(_('Show a rendered preview of the formula under the mouse cursor'))
+        self.option_math_hover_preview.set_tooltip_text(_(
+            'Hover over a formula without holding any modifier key. Compiled '
+            'with the configured LaTeX interpreter using this document\'s '
+            'preamble; results are cached.'))
+        group_live_previews.add(self.option_math_hover_preview)
+
+        self.option_tikz_live_preview = Adw.SwitchRow()
+        self.option_tikz_live_preview.set_title(_('Live TikZ Preview'))
+        self.option_tikz_live_preview.set_subtitle(_('Render the tikzpicture under the cursor in the preview sidebar'))
+        self.option_tikz_live_preview.set_tooltip_text(_(
+            'When the cursor is inside a tikzpicture and you stop typing, the '
+            'figure is compiled with the root document\'s preamble and shown in '
+            'the preview sidebar. The sidebar\'s file icon switches to this '
+            'mode; results are cached, so repeated edits are fast.'))
+        group_live_previews.add(self.option_tikz_live_preview)
+
+        self.tikz_preview_delay_row = Adw.SpinRow()
+        self.tikz_preview_delay_row.set_title(_('Delay before compiling (seconds)'))
+        self.tikz_preview_delay_row.set_subtitle(_('Wait time after the last keystroke'))
+        adjustment_tikz_delay = Gtk.Adjustment(value=0.6, lower=0.3, upper=10.0, step_increment=0.1)
+        self.tikz_preview_delay_row.set_adjustment(adjustment_tikz_delay)
+        self.tikz_preview_delay_row.set_digits(1)
+        group_live_previews.add(self.tikz_preview_delay_row)
+
+        # 拼写检查：pyenchant 后端；缺库或系统无词典时整组置灰。
+        # chktex 是 linter 不是拼写检查，独立成 Linting 组（原先混在拼写组里）。
+        group_linting = Adw.PreferencesGroup()
+        group_linting.set_title(_('Linting'))
+        self.add(group_linting)
+
+        self.option_chktex = Adw.SwitchRow()
+        self.option_chktex.set_title(_('Real-Time Linting (chktex)'))
+        self.option_chktex.set_subtitle(_(
+            'Run chktex in the background and underline possible problems'))
+        group_linting.add(self.option_chktex)
+
+        # 缺 chktex 时才出现（refresh_external_state 控制）：复制给 AI Agent 的
+        # 安装提示词 + 打开项目页，与构建页的安装行同款。
+        self.install_chktex_row, self.copy_chktex_prompt_button = self._create_install_row(
+            _('Install chktex'), 'https://www.nongnu.org/chktex/',
+            _('Get chktex'))
+        group_linting.add(self.install_chktex_row)
+
+        group_spellchecking = Adw.PreferencesGroup()
+        group_spellchecking.set_title(_('Spell Checking'))
+        self.add(group_spellchecking)
+
+        self.option_spellchecking = Adw.SwitchRow()
+        self.option_spellchecking.set_title(_('Check Spelling as You Type'))
+        # 首句复述标题已删；右键建议的提示原在 tooltip（不可发现），并入副标题。
+        self.option_spellchecking.set_subtitle(_(
+            'Commands, math and verbatim regions are skipped. '
+            'Right-click a marked word for suggestions.'))
+        group_spellchecking.add(self.option_spellchecking)
+
+        self.spellchecking_language_row = Adw.ComboRow()
+        self.spellchecking_language_row.set_title(_('Language'))
+        self.spellchecking_language_row.set_subtitle(_('Dictionary used for spell checking'))
+        self.spellchecking_language_row.set_tooltip_text(_(
+            'Additional languages can be installed via hunspell/aspell packages'))
+        group_spellchecking.add(self.spellchecking_language_row)
+
+        self.spellchecking_words_row = Adw.ActionRow()
+        self.spellchecking_words_row.set_title(_('Manage Words'))
+        self.spellchecking_words_row.set_subtitle(_(
+            'View and edit ignored words and your user dictionary'))
+        self.spellchecking_words_row.set_activatable(True)
+        arrow = Gtk.Image.new_from_icon_name('go-next-symbolic')
+        arrow.set_valign(Gtk.Align.CENTER)
+        arrow.add_css_class('dimmed')
+        self.spellchecking_words_row.add_suffix(arrow)
+        group_spellchecking.add(self.spellchecking_words_row)
+
+        # 缺 pyenchant 或缺词典时才出现（init 控制）：同款安装行。
+        self.install_spellchecking_row, self.copy_spellchecking_prompt_button = self._create_install_row(
+            _('Install Spell Checking Support'),
+            'https://pyenchant.github.io/pyenchant/', _('Get pyenchant'))
+        group_spellchecking.add(self.install_spellchecking_row)
+
+        # 新建文档默认值 / 撤销 / 自动保存 / 外部变更合成一组：都是低频、
+        # 一次性设定的「文档与恢复」行为，不再拆成四个单项组。
+        group_documents = Adw.PreferencesGroup()
+        group_documents.set_title(_('Document and Recovery'))
+        self.add(group_documents)
+
+        # 新建文档默认设置：编码与行尾格式
+        self.option_default_encoding = Adw.ComboRow()
+        self.option_default_encoding.set_title(_('Default encoding'))
+        # "Default" 已暗示用于新建文档，删复述副标题；推荐值上提为常显副标题。
+        self.option_default_encoding.set_subtitle(
+            _('UTF-8 is the recommended choice for cross-platform collaboration'))
+        encoding_list = Gtk.StringList.new([
+            _('UTF-8'),
+            _('ISO-8859-1'),
+            _('Windows-1252'),
+            _('UTF-16'),
+        ])
+        self.option_default_encoding.set_model(encoding_list)
+        group_documents.add(self.option_default_encoding)
+
+        self.option_default_line_ending = Adw.ComboRow()
+        self.option_default_line_ending.set_title(_('Default line ending'))
+        line_ending_list = Gtk.StringList.new([
+            _('LF (Unix)'),
+            _('CRLF (Windows)'),
+            _('CR (old macOS)'),
+        ])
+        self.option_default_line_ending.set_model(line_ending_list)
+        group_documents.add(self.option_default_line_ending)
+
+        # 撤销栈深度：限制 GtkSource.Buffer 的 max-undo-levels，避免超大文档
+        # 撤销栈无界增长占用过多内存。0 = 不限制（沿用旧版行为）。
+        self.max_undo_levels_row = Adw.SpinRow()
+        self.max_undo_levels_row.set_title(_('Maximum undo depth'))
+        # 首句与标题复述，只留补充信息（0 的含义 + 内存考量，原 tooltip 并入）。
+        self.max_undo_levels_row.set_subtitle(_(
+            '0 = unlimited. Lower values save memory for very large documents.'))
+        adjustment_undo = Gtk.Adjustment(value=200, lower=0, upper=10000, step_increment=10)
+        self.max_undo_levels_row.set_adjustment(adjustment_undo)
+        group_documents.add(self.max_undo_levels_row)
+
+        # 自动保存（崩溃恢复）：把缓冲区内容定时写入临时文件，
+        # 应用崩溃后下次启动可恢复未保存的编辑。
+        self.option_auto_save_enabled = Adw.SwitchRow()
+        self.option_auto_save_enabled.set_title(_('Enable Auto Save (Crash Recovery)'))
+        self.option_auto_save_enabled.set_subtitle(_('Periodically save buffer to a temp file for crash recovery'))
+        group_documents.add(self.option_auto_save_enabled)
+
+        self.auto_save_delay_row = Adw.SpinRow()
+        self.auto_save_delay_row.set_title(_('Auto save interval (seconds)'))
+        adjustment_auto_save = Gtk.Adjustment(value=60, lower=10, upper=600, step_increment=5)
+        self.auto_save_delay_row.set_adjustment(adjustment_auto_save)
+        group_documents.add(self.auto_save_delay_row)
+
+        # 外部变更：自动静默重载磁盘上被其他程序修改的文件。
+        self.option_auto_reload_on_external_change = Adw.SwitchRow()
+        self.option_auto_reload_on_external_change.set_title(_('Automatically Reload Changed Files'))
+        # 旧 tooltip "Unsaved changes in the editor will be lost." 与实际行为
+        # 相反：document_controller._can_auto_reload_silently 对有未保存修改的
+        # 文档回退对话框，绝不静默覆盖。文案写真实行为。
+        self.option_auto_reload_on_external_change.set_subtitle(
+            _('Reload files modified by external applications without prompting. '
+              'Files with unsaved changes always ask first.'))
+        group_documents.add(self.option_auto_reload_on_external_change)
+
+        # Git 集成（#216 gutter diff + #443 侧栏面板）：总开关关闭后
+        # 不再执行任何 git 子进程，两个子开关可分别关闭 gutter 行级标记
+        # 与侧栏面板。
+        group_git = Adw.PreferencesGroup()
+        group_git.set_title(_('Git Integration'))
+        self.add(group_git)
+
+        self.option_git_integration = Adw.SwitchRow()
+        self.option_git_integration.set_title(_('Enable Git Integration'))
+        self.option_git_integration.set_subtitle(_('Detect repositories and run git commands for open documents'))
+        group_git.add(self.option_git_integration)
+
+        self.option_git_gutter_diff = Adw.SwitchRow()
+        self.option_git_gutter_diff.set_title(_('Show Change Marks in the Line Number Column'))
+        self.option_git_gutter_diff.set_subtitle(_('Added, modified and deleted lines relative to HEAD'))
+        group_git.add(self.option_git_gutter_diff)
+
+        self.option_git_sidebar_panel = Adw.SwitchRow()
+        self.option_git_sidebar_panel.set_title(_('Show the Git Sidebar Panel'))
+        # Adw 行组件的 subtitle 走 Pango markup 渲染，源串需用 &amp; 实体
+        # （与 insert_image_viewgtk 的 "Caption &amp; Label" 同一约定），
+        # 裸 & 会触发 "Entity did not end with a semicolon" Gtk 警告。
+        self.option_git_sidebar_panel.set_subtitle(_('Branch status, recent commits, and pull / commit / push actions'))
+        group_git.add(self.option_git_sidebar_panel)
+
+        # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button
+        # 直接加进 PreferencesGroup 会浮在卡片外，与卡片下沿间距错位。
         group_reset = Adw.PreferencesGroup()
         self.add(group_reset)
 
-        self.reset_button = Gtk.Button(label=_('Reset Editor Settings'))
-        self.reset_button.set_halign(Gtk.Align.END)
-        group_reset.add(self.reset_button)
+        self.reset_row = Adw.ActionRow()
+        self.reset_row.set_title(_('Reset Editor Settings'))
+        self.reset_button = Gtk.Button(label=_('Reset'))
+        self.reset_button.set_valign(Gtk.Align.CENTER)
+        self.reset_row.add_suffix(self.reset_button)
+        self.reset_row.set_activatable_widget(self.reset_button)
+        group_reset.add(self.reset_row)
+

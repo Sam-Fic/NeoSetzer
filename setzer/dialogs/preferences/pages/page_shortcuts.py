@@ -95,14 +95,6 @@ class PageShortcuts(object):
             'close_document', 'close_all_documents', 'restore_session',
             'reopen_last_closed_document', 'pin_tab')),
         ('Tools', ('print', 'save_and_build', 'build', 'view_pdf', 'forward_sync')),
-        ('Windows and Panels', (
-            'show_preferences_dialog', 'show_about_dialog', 'help',
-            'command_help',
-            'sidebar_left', 'sidebar_right',
-            'document_structure', 'symbols', 'build_log', 'preview', 'diff_view',
-            'git_refresh', 'preview_presentation', 'pdf_goto_page',
-            'command_palette', 'hamburger_menu', 'context_menu',
-            'show_shortcuts', 'quit', 'fullscreen')),
         ('Find and Replace', ('find', 'find_and_replace', 'find_next',
                               'find_previous')),
         ('Zoom', ('zoom_in', 'zoom_out', 'reset_zoom')),
@@ -114,6 +106,14 @@ class PageShortcuts(object):
         ('Editing', ('delete_line', 'duplicate_line', 'move_line_up',
                      'move_line_down', 'go_to_line', 'toggle_bookmark',
                      'next_bookmark', 'previous_bookmark')),
+        ('Windows and Panels', (
+            'show_preferences_dialog', 'show_about_dialog', 'help',
+            'command_help',
+            'sidebar_left', 'sidebar_right',
+            'document_structure', 'symbols', 'build_log', 'preview', 'diff_view',
+            'git_refresh', 'preview_presentation', 'pdf_goto_page',
+            'command_palette', 'hamburger_menu', 'context_menu',
+            'show_shortcuts', 'quit', 'fullscreen')),
         ('LaTeX Shortcuts', ('toggle_comment', 'new_line', 'bold', 'italic',
                              'underline', 'typewriter', 'emphasized',
                              'quotation_marks', 'list_item', 'environment',
@@ -197,8 +197,10 @@ class PageShortcuts(object):
             for action_name in leftover:
                 self.add_shortcut_row(action_name, shortcuts[action_name], group)
 
-        self._build_fixed_group()
+        # 可改键的 Autocomplete 组紧随分类之后；只读的 Fixed Shortcuts
+        # 作为最后一个参考组，其后是导入/导出与重置操作。
         self._build_completion_group()
+        self._build_fixed_group()
         self.view.add(self.view.group_actions)
         self.view.add(self.view.group_reset)
 
@@ -1212,7 +1214,13 @@ class PageShortcutsView(Adw.PreferencesPage):
         import_row.add_suffix(self.import_button)
         self.group_actions.add(import_row)
 
+        # 卡片内 ActionRow 形态，与 General 页的重置行一致；裸 Gtk.Button
+        # 直接加进 PreferencesGroup 会浮在卡片外，与卡片下沿间距错位。
         self.group_reset = Adw.PreferencesGroup()
-        self.reset_button = Gtk.Button(label=_('Reset Keyboard Shortcuts'))
-        self.reset_button.set_halign(Gtk.Align.END)
-        self.group_reset.add(self.reset_button)
+        self.reset_row = Adw.ActionRow()
+        self.reset_row.set_title(_('Reset Keyboard Shortcuts'))
+        self.reset_button = Gtk.Button(label=_('Reset'))
+        self.reset_button.set_valign(Gtk.Align.CENTER)
+        self.reset_row.add_suffix(self.reset_button)
+        self.reset_row.set_activatable_widget(self.reset_button)
+        self.group_reset.add(self.reset_row)

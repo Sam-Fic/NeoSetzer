@@ -1572,12 +1572,13 @@ class PageGeneralView(Adw.PreferencesPage):
         self.language_combo.set_model(language_model)
         group_language.add(self.language_combo)
 
-        # on startup（应用级/界面设置，归属此通用页）
+        # 启动与欢迎页合并为一组：都是「打开应用时看到什么」的偏好，不再拆成
+        # 两个单项组。
         # GNOME 惯例是直接恢复上次的工作状态，没有「会话模式」可选。这里只
         # 留一个开关覆盖唯一的例外：想留着文档但下次启动不重开（关掉所有
         # 文档再退出本来就是空工作区，不需要为此再设一个模式）。
         group_startup = Adw.PreferencesGroup()
-        group_startup.set_title(_('On Startup'))
+        group_startup.set_title(_('Startup and Welcome'))
         self.add(group_startup)
 
         self.option_restore_last_session = Adw.SwitchRow()
@@ -1590,20 +1591,17 @@ class PageGeneralView(Adw.PreferencesPage):
         # 子菜单里的一个勾选项——一个持久显示偏好挤在文件列表里，既不好找也
         # 不属于那个列表的语境。欢迎页标题行保留就地切换按钮，这里补上
         # 偏好设置里的常驻入口（标签页模式下也能改）。
-        group_welcome = Adw.PreferencesGroup()
-        group_welcome.set_title(_('Welcome Page'))
-        self.add(group_welcome)
-
         self.option_show_recent_documents = Adw.SwitchRow()
         self.option_show_recent_documents.set_title(_('Show Recent Documents'))
         self.option_show_recent_documents.set_subtitle(
             _('List recently opened documents on the welcome page'))
-        group_welcome.add(self.option_show_recent_documents)
+        group_startup.add(self.option_show_recent_documents)
 
-        # preview width
-        group_preview = Adw.PreferencesGroup()
-        group_preview.set_title(_('Preview'))
-        self.add(group_preview)
+        # 两个面板宽度滑杆相邻成组：此前分别埋在 Preview / Sidebar 两组里，
+        # 中间隔着四条 PDF 选项，便于一起调整的布局设置被拆散。
+        group_layout = Adw.PreferencesGroup()
+        group_layout.set_title(_('Layout'))
+        self.add(group_layout)
 
         self.preview_width_scale = Gtk.Scale.new_with_range(
             Gtk.Orientation.HORIZONTAL,
@@ -1617,7 +1615,25 @@ class PageGeneralView(Adw.PreferencesPage):
         self.preview_width_row.set_title(_('Preview Sidebar Width'))
         self.preview_width_row.set_subtitle(_('Percentage of the window width allocated to the PDF preview'))
         self.preview_width_row.add_suffix(self.preview_width_scale)
-        group_preview.add(self.preview_width_row)
+        group_layout.add(self.preview_width_row)
+
+        self.sidebar_width_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL,
+            SIDEBAR_MIN_FRACTION * 100, SIDEBAR_MAX_FRACTION * 100, 1)
+        self.sidebar_width_scale.set_valign(Gtk.Align.CENTER)
+        self.sidebar_width_scale.set_hexpand(True)
+        self.sidebar_width_scale.set_draw_value(True)
+        self.sidebar_width_scale.set_value_pos(Gtk.PositionType.RIGHT)
+        self.sidebar_width_scale.add_mark(20, Gtk.PositionType.BOTTOM, None)
+        self.sidebar_width_row = Adw.ActionRow()
+        self.sidebar_width_row.set_title(_('Sidebar Width'))
+        self.sidebar_width_row.set_subtitle(_('Percentage of the window width allocated to the sidebar'))
+        self.sidebar_width_row.add_suffix(self.sidebar_width_scale)
+        group_layout.add(self.sidebar_width_row)
+
+        group_preview = Adw.PreferencesGroup()
+        group_preview.set_title(_('PDF Preview'))
+        self.add(group_preview)
 
         # 预览 PDF 配色随主题：深色模式下把 PDF 前景/背景重着色以匹配编辑器
         # 深浅色（recolor_pdf）。该值在 preview 工具栏有快速切换按钮，此处暴露
@@ -1658,25 +1674,6 @@ class PageGeneralView(Adw.PreferencesPage):
         ])
         self.option_preview_zoom.set_model(zoom_model)
         group_preview.add(self.option_preview_zoom)
-
-        # sidebar width
-        group_sidebar = Adw.PreferencesGroup()
-        group_sidebar.set_title(_('Sidebar'))
-        self.add(group_sidebar)
-
-        self.sidebar_width_scale = Gtk.Scale.new_with_range(
-            Gtk.Orientation.HORIZONTAL,
-            SIDEBAR_MIN_FRACTION * 100, SIDEBAR_MAX_FRACTION * 100, 1)
-        self.sidebar_width_scale.set_valign(Gtk.Align.CENTER)
-        self.sidebar_width_scale.set_hexpand(True)
-        self.sidebar_width_scale.set_draw_value(True)
-        self.sidebar_width_scale.set_value_pos(Gtk.PositionType.RIGHT)
-        self.sidebar_width_scale.add_mark(20, Gtk.PositionType.BOTTOM, None)
-        self.sidebar_width_row = Adw.ActionRow()
-        self.sidebar_width_row.set_title(_('Sidebar Width'))
-        self.sidebar_width_row.set_subtitle(_('Percentage of the window width allocated to the sidebar'))
-        self.sidebar_width_row.add_suffix(self.sidebar_width_scale)
-        group_sidebar.add(self.sidebar_width_row)
 
         # ---- AI 代理设置（自 Build System 页迁入：AI Fix / Agent 终端按钮等
         #      多个入口共用的配置）。置于 Tutorial/Backup 之前——功能配置区
@@ -1745,15 +1742,17 @@ class PageGeneralView(Adw.PreferencesPage):
         group_ai_main.add(self.pdf_annotation_images_row)
 
         # AI 设置独立重置按钮（通用页自身的 reset_button 不含 AI 项）。
-        # 标签写明范围：页面上还有第二个 "Reset to defaults"（本页项），
-        # 两个同名按钮不同范围会让人分不清哪个重置什么。
-        group_ai_reset = Adw.PreferencesGroup()
-        self.add(group_ai_reset)
-
-        self.ai_reset_button = Gtk.Button(label=_('Reset AI Settings'))
-        self.ai_reset_button.set_halign(Gtk.Align.END)
+        # 做成卡片内的 ActionRow，与 Backup and Restore 的操作行同形态：
+        # 裸 Gtk.Button 直接加进 PreferencesGroup 会被排到圆角卡片外，
+        # 与卡片下沿贴得过近，看起来像错位间距。
         # 重置不是立即执行的破坏操作；确认对话框中的最终响应再使用 destructive。
-        group_ai_reset.add(self.ai_reset_button)
+        self.ai_reset_row = Adw.ActionRow()
+        self.ai_reset_row.set_title(_('Reset AI Settings'))
+        self.ai_reset_button = Gtk.Button(label=_('Reset'))
+        self.ai_reset_button.set_valign(Gtk.Align.CENTER)
+        self.ai_reset_row.add_suffix(self.ai_reset_button)
+        self.ai_reset_row.set_activatable_widget(self.ai_reset_button)
+        group_ai_main.add(self.ai_reset_row)
 
         # 受信任项目独立成组：其 Git Write Operations 与 AI 无关，不应归入 AI 设置。
         group_security = Adw.PreferencesGroup()
@@ -1913,13 +1912,15 @@ class PageGeneralView(Adw.PreferencesPage):
         self.reset_all_row.set_activatable_widget(self.option_reset_all)
         group_backup.add(self.reset_all_row)
 
-        # reset（通用页偏好）：页面最末尾，紧随 Backup and Restore
-        group_reset = Adw.PreferencesGroup()
-        self.add(group_reset)
-
-        self.reset_button = Gtk.Button(label=_('Reset to Defaults'))
-        self.reset_button.set_halign(Gtk.Align.END)
-        group_reset.add(self.reset_button)
+        # 通用页自身的重置入口：与「Reset All Preferences」同形态同组相邻，
+        # 标题写明范围，不额外挂一个卡片外的浮动按钮。
+        self.reset_general_row = Adw.ActionRow()
+        self.reset_general_row.set_title(_('Reset General Settings'))
+        self.reset_button = Gtk.Button(label=_('Reset'))
+        self.reset_button.set_valign(Gtk.Align.CENTER)
+        self.reset_general_row.add_suffix(self.reset_button)
+        self.reset_general_row.set_activatable_widget(self.reset_button)
+        group_backup.add(self.reset_general_row)
 
     def set_agent_tools_summary(self, count):
         self.agent_tools_row.set_subtitle(
