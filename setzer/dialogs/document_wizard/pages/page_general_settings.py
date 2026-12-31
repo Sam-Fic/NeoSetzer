@@ -340,7 +340,10 @@ class GeneralSettingsPageView(PageView):
         self.custom_packages_entry = Adw.EntryRow()
         self.custom_packages_entry.set_title(_('Other packages'))
         self.custom_packages_entry.set_tooltip_text(_('Comma-separated package names to include additionally'))
-        self.packages_box.append(self.custom_packages_entry)
+        # Adw.EntryRow 只能放进 Adw.PreferencesGroup(内部 GtkListBox)，否则样式异常并告警
+        self.group_custom_packages = Adw.PreferencesGroup()
+        self.group_custom_packages.add(self.custom_packages_entry)
+        self.packages_box.append(self.group_custom_packages)
 
         self.group_packages.append(self.packages_box)
 
