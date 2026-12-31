@@ -705,7 +705,7 @@ class Actions(object):
             self.actions['preview-recolor'].set_state(
                 GLib.Variant.new_boolean(preview.recolor_pdf))
             self.actions['preview-single-page'].set_state(
-                GLib.Variant.new_boolean(preview.single_page))
+                GLib.Variant.new_boolean(getattr(preview, 'single_page', False)))
         self.actions['preview-recolor'].set_enabled(pdf_actions_enabled)
         self.actions['preview-single-page'].set_enabled(pdf_actions_enabled)
         self.actions['preview-zoom-in'].set_enabled(pdf_actions_enabled)
