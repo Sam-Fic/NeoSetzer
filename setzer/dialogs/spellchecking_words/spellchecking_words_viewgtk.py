@@ -21,7 +21,8 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw
 
 from setzer.helpers import a11y
-from setzer.helpers.clamp import create_scaled_preferences_page
+from setzer.helpers.clamp import create_preferences_subpage
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -44,7 +45,7 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
 
         # 搜索框独立成组置于列表上方（同 SnippetsListPage），只过滤用户词典。
         self.search_group = Adw.PreferencesGroup()
-        self.dictionary_search_entry = Gtk.SearchEntry()
+        self.dictionary_search_entry = SearchEntry()
         self.dictionary_search_entry.set_placeholder_text(_('Search words'))
         self.dictionary_search_entry.set_hexpand(True)
         self.search_group.add(self.dictionary_search_entry)
@@ -81,21 +82,11 @@ class SpellCheckingWordsPage(Adw.NavigationPage):
         self.ignored_clear_button.add_css_class('flat')
         self.ignored_group.set_header_suffix(self.ignored_clear_button)
 
-        self.set_title(_('Spell Checking Words'))
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Spell Checking Words')))
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        page.add(self.dictionary_header)
-        page.add(self.search_group)
-        page.add(self.add_group)
-        page.add(self.dictionary_group)
-        page.add(self.ignored_group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('Spell Checking Words'),
+            groups=(self.dictionary_header, self.search_group, self.add_group,
+                    self.dictionary_group, self.ignored_group),
+            page=self)
 
     def set_dictionary_error(self, message):
         self.dictionary_error_row.set_visible(bool(message))

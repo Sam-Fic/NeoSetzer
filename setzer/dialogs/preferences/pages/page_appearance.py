@@ -18,7 +18,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib, Gdk, Gio
+from gi.repository import Gtk, Adw, GLib, Gio
 
 from setzer.app.ui_zoom import UIZoomManager
 import copy
@@ -31,17 +31,20 @@ from setzer.ai_fix import agent_runner
 from setzer.collab import server as texwerk_server
 from setzer.ai_fix.presets import (
     annotation_preset_is_read_only, default_tools, builtin_names)
-from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
+from setzer.helpers import (a11y, animation_prefs, clipboard, install_guide,
+                            install_prompts, sandbox, toast as toast_helpers)
 from setzer.helpers import path as path_helpers
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.helpers import system_language
+from setzer.dialogs.preferences.pages.page_widgets import (
+    create_add_button, create_icon_button, create_install_button)
 from setzer.helpers.ellipsize import ellipsize_row_subtitle, ellipsize_row_title
 from setzer.helpers.split_widths import (
     SIDEBAR_MIN_FRACTION, SIDEBAR_MAX_FRACTION,
     PREVIEW_MIN_FRACTION, PREVIEW_MAX_FRACTION,
 )
 from setzer.helpers.clamp import (
-    create_scaled_preferences_page,
+    create_preferences_subpage,
     scale_adw_clamps,
 )
 from setzer.settings.settings import (
@@ -637,12 +640,8 @@ class PageGeneral(object):
 
     def _show_toast(self, message):
         # 先试偏好对话框：它在主窗口之上，走主窗口的 overlay 会被挡住。
-        preferences_view = getattr(self.preferences, 'view', None)
-        if preferences_view is not None and hasattr(preferences_view, 'add_toast'):
-            preferences_view.add_toast(Adw.Toast(title=escape_markup(message)))
-        elif self.view.toast_overlay is not None:
-            self.view.toast_overlay.add_toast(
-                Adw.Toast(title=escape_markup(message)))
+        toast_helpers.show_in_preferences(
+            self.preferences, message, main_window=self.main_window)
 
     # ---- reset ----
     def on_reset_clicked(self, button):
@@ -735,14 +734,7 @@ class PageGeneral(object):
 
     def _copy_agent_prompt(self, button, text):
         '''复制提示词并就地把按钮图标换成对勾，2 秒后还原。'''
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
-
-    def _reset_copy_button(self, button):
-        button.set_icon_name('edit-copy-symbolic')
-        return False
+        clipboard.copy_with_icon_feedback(button, text)
 
     def on_texwerk_text_changed(self, row, pspec, preference_name):
         self.settings.set_value('preferences', preference_name, row.get_text())
@@ -1496,26 +1488,6 @@ class PageGeneral(object):
 
 class PageGeneralView(Adw.PreferencesPage):
 
-    @staticmethod
-    def _create_icon_button(icon_name, label):
-        button = Gtk.Button()
-        button.set_icon_name(icon_name)
-        button.set_valign(Gtk.Align.CENTER)
-        button.set_tooltip_text(label)
-        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-        return button
-
-    @staticmethod
-    def _create_install_button(label, uri):
-        button = Gtk.Button(label=label)
-        button.set_valign(Gtk.Align.CENTER)
-        button.connect('clicked', PageGeneralView.on_install_button_clicked, uri)
-        return button
-
-    @staticmethod
-    def on_install_button_clicked(button, uri):
-        Gtk.show_uri(button.get_root(), uri, Gdk.CURRENT_TIME)
-
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
         scale_adw_clamps(self)
@@ -1802,7 +1774,7 @@ class PageGeneralView(Adw.PreferencesPage):
         self.texwerk_status_icon.set_valign(Gtk.Align.CENTER)
         self.option_texwerk_directory.add_suffix(self.texwerk_status_icon)
 
-        self.texwerk_browse_button = self._create_icon_button(
+        self.texwerk_browse_button = create_icon_button(
             'document-open-symbolic', _('Choose TeXWerk Folder'))
         self.option_texwerk_directory.add_suffix(self.texwerk_browse_button)
 
@@ -1810,10 +1782,10 @@ class PageGeneralView(Adw.PreferencesPage):
         self.texwerk_install_row.set_title(_('TeXWerk Not Ready'))
         self.texwerk_install_row.set_subtitle(
             _('Point to a built checkout, or install it with your AI Agent'))
-        self.texwerk_prompt_button = self._create_icon_button(
+        self.texwerk_prompt_button = create_icon_button(
             'edit-copy-symbolic', _('Copy the installation prompt for your AI Agent'))
         self.texwerk_install_row.add_suffix(self.texwerk_prompt_button)
-        self.texwerk_install_link = self._create_install_button(
+        self.texwerk_install_link = create_install_button(
             _('Get TeXWerk'), texwerk_server.TEXWERK_URL)
         self.texwerk_install_row.add_suffix(self.texwerk_install_link)
         self.texwerk_install_row.set_activatable_widget(self.texwerk_install_link)
@@ -1949,10 +1921,7 @@ class TrustedDirsListGroup(Adw.PreferencesGroup):
         self.set_title(title)
         self.set_description(description)
         self.setting_key = setting_key
-        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_button.set_tooltip_text(_('Add Trusted Location'))
-        a11y.label_widget(self.add_button, _('Add Trusted Location'))
-        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.add_button = create_add_button(_('Add Trusted Location'))
         self.set_header_suffix(self.add_button)
 
 
@@ -1961,19 +1930,8 @@ class TrustedDirsListPage(Adw.NavigationPage):
 
     def __init__(self, groups):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Trusted Projects'))
-
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Trusted Projects')))
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        for group in groups:
-            page.add(group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('Trusted Projects'), groups=groups, page=self)
 
 
 class AgentToolsListGroup(Adw.PreferencesGroup):
@@ -1986,10 +1944,7 @@ class AgentToolsListGroup(Adw.PreferencesGroup):
             'Built-in presets can be edited but not removed. Add a custom '
             'tool to integrate other Agent CLIs.'))
 
-        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_button.set_tooltip_text(_('Add a Custom Tool'))
-        a11y.label_widget(self.add_button, _('Add a Custom Tool'))
-        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.add_button = create_add_button(_('Add a Custom Tool'))
         self.set_header_suffix(self.add_button)
 
 
@@ -1998,18 +1953,8 @@ class AgentToolsListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Agent Tools'))
-
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Agent Tools')))
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        page.add(group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('Agent Tools'), groups=(group,), page=self)
 
 
 class AnnotationPresetsListGroup(Adw.PreferencesGroup):
@@ -2022,10 +1967,7 @@ class AnnotationPresetsListGroup(Adw.PreferencesGroup):
             'Presets can be edited or removed. Deleting a preset turns existing '
             'annotations using it into custom requests and keeps their comments.'))
 
-        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_button.set_tooltip_text(_('Add Annotation Preset'))
-        a11y.label_widget(self.add_button, _('Add Annotation Preset'))
-        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.add_button = create_add_button(_('Add Annotation Preset'))
         self.set_header_suffix(self.add_button)
 
 
@@ -2034,17 +1976,6 @@ class AnnotationPresetsListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Annotation Presets'))
-
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(
-            Adw.WindowTitle(title=_('Annotation Presets')))
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        page.add(group)
         # 与其余偏好页的重置/恢复入口同形态：卡片内 ActionRow + 按钮后缀，
         # 避免裸 Gtk.Button 浮在组卡片下方造成错位间距。
         self.restore_group = Adw.PreferencesGroup()
@@ -2055,9 +1986,9 @@ class AnnotationPresetsListPage(Adw.NavigationPage):
         self.restore_row.add_suffix(self.restore_button)
         self.restore_row.set_activatable_widget(self.restore_button)
         self.restore_group.add(self.restore_row)
-        page.add(self.restore_group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('Annotation Presets'),
+            groups=(group, self.restore_group), page=self)
 
 
 class AnnotationPresetDialog(object):

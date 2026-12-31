@@ -124,8 +124,10 @@ class PageStateTest(unittest.TestCase):
               'ServiceLocator': service_locator_class()}
         self.apply = load_method(PAGE, 'PageBuildSystem', '_apply_phitex_state', ns)
         self.end = load_method(PAGE, 'PageBuildSystem', '_end_phitex_sessions', ns)
-        # _show_toast 在 Adw.Toast.new 前转义文案（gtk-pitfalls §4.8）。
-        toast_ns = dict(ns, Adw=mock.Mock(), escape_markup=escape_markup)
+        # _show_toast 委托 helpers.toast.show_in_preferences（统一转义 + 宿主选择）。
+        from setzer.helpers import toast as toast_helpers
+        toast_ns = dict(ns, Adw=mock.Mock(), escape_markup=escape_markup,
+                        toast_helpers=toast_helpers)
         self.toast = load_method(PAGE, 'PageBuildSystem', '_show_toast', toast_ns)
 
     def page(self):

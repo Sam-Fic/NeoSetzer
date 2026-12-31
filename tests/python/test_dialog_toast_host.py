@@ -42,10 +42,12 @@ class PreferencesPageToastTest(unittest.TestCase):
     def setUp(self):
         # _show_toast 出口会在 Adw.Toast.new 前转义文案（gtk-pitfalls §4.8），
         # exec 出来的函数体按模块全局解析这个名字，桩命名空间里也要给。
+        import setzer.helpers.toast as toast_helpers
         self.ns = {'Adw': mock.Mock(),
                    '_': lambda text: text,
                    'escape_markup': escape_markup,
-                   'ServiceLocator': service_locator_class()}
+                   'ServiceLocator': service_locator_class(),
+                   'toast_helpers': toast_helpers}
 
     def page(self):
         obj = mock.Mock()

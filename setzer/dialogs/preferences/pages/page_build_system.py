@@ -20,7 +20,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib, Gdk
+from gi.repository import Gtk, Adw, GLib
 
 import os
 import subprocess
@@ -31,12 +31,15 @@ from gi.repository import Gio
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import a11y, animation_prefs, install_guide, install_prompts, sandbox
+from setzer.helpers import (a11y, animation_prefs, clipboard, install_guide,
+                            install_prompts, sandbox, toast as toast_helpers)
 from setzer.helpers.clamp import (
-    create_scaled_preferences_page, scale_adw_clamps)
+    create_preferences_subpage, scale_adw_clamps)
 from setzer.helpers.ellipsize import (
     ellipsize_row_title, cap_row_subtitle_width, set_combo_row_value_factory)
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
+from setzer.dialogs.preferences.pages.page_widgets import (
+    create_icon_button, create_install_button)
 from setzer.typst import toolchain
 from setzer.widgets.inline_warning import InlineWarning
 from setzer.widgets.search_highlight import escape_markup
@@ -1026,10 +1029,7 @@ class PageBuildSystem(object):
         就地反馈：不弹 toast。"Copied" 这类瞬时提示会盖住紧接着要看的开关，
         而按钮本身就在鼠标下，换图标既不打断视线也不用等它消失。
         '''
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
+        clipboard.copy_with_icon_feedback(button, text)
 
     def on_copy_install_prompt_clicked(self, button):
         '''把安装 PhiTeX 的说明复制进剪贴板，交给用户的 AI Agent 执行。'''
@@ -1046,10 +1046,6 @@ class PageBuildSystem(object):
             'tinymist': install_prompts.tinymist(),
         }
         self._copy_agent_prompt(button, prompts[tool])
-
-    def _reset_copy_button(self, button):
-        button.set_icon_name('edit-copy-symbolic')
-        return False
 
     # —— PhiTeX 版本与更新 ——
     #
@@ -1173,27 +1169,13 @@ class PageBuildSystem(object):
         看不到也点不到。Adw.PreferencesDialog 自带 add_toast（libadwaita
         1.5+），不需要我们自己包一层 ToastOverlay。
         '''
-        # toast 标题按 Pango markup 解析，见 gtk-pitfalls §4.8。
-        toast = Adw.Toast.new(escape_markup(text))
-        toast.set_timeout(timeout)
-        preferences_view = getattr(self.preferences, 'view', None)
-        if preferences_view is not None and hasattr(preferences_view, 'add_toast'):
-            preferences_view.add_toast(toast)
-        elif hasattr(self.main_window, 'toast_overlay'):
-            self.main_window.toast_overlay.add_toast(toast)
+        toast_helpers.show_in_preferences(
+            self.preferences, text, timeout=timeout,
+            main_window=self.main_window)
         return False
 
 
 class PageBuildSystemView(Adw.PreferencesPage):
-
-    @staticmethod
-    def _create_icon_button(icon_name, label):
-        button = Gtk.Button()
-        button.set_icon_name(icon_name)
-        button.set_valign(Gtk.Align.CENTER)
-        button.set_tooltip_text(label)
-        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-        return button
 
     @staticmethod
     def _autoshow_model():
@@ -1205,18 +1187,6 @@ class PageBuildSystemView(Adw.PreferencesPage):
                       _('Never')]:
             model.append(label)
         return model
-
-    def _create_install_button(self, label, uri, tooltip=None):
-        '''与 PhiTeX「Upgrade」同款的普通按钮；点击用系统默认方式打开链接。'''
-        button = Gtk.Button(label=label)
-        button.set_valign(Gtk.Align.CENTER)
-        if tooltip is not None:
-            button.set_tooltip_text(tooltip)
-        button.connect('clicked', self.on_install_button_clicked, uri)
-        return button
-
-    def on_install_button_clicked(self, button, uri):
-        Gtk.show_uri(button.get_root(), uri, Gdk.CURRENT_TIME)
 
     def set_interpreter_note(self, text):
         '''组级说明用 PreferencesGroup 的 description。
@@ -1281,7 +1251,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.install_latex_row.add_suffix(self.copy_latex_prompt_button)
         self.install_latex_row.set_activatable_widget(self.copy_latex_prompt_button)
         self.latex_download_label, self.latex_download_uri = install_guide.latex_download_link()
-        self.latex_website_button = self._create_install_button(
+        self.latex_website_button = create_install_button(
             self.latex_download_label, self.latex_download_uri)
         self.install_latex_row.add_suffix(self.latex_website_button)
         self.install_latex_row.set_visible(False)
@@ -1304,7 +1274,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.install_phitex_row.add_suffix(self.copy_phitex_prompt_button)
         self.install_phitex_row.set_activatable_widget(self.copy_phitex_prompt_button)
         # 手动安装入口：打开项目页自己下载，与提示词路径二选一。
-        self.phitex_website_button = self._create_install_button(
+        self.phitex_website_button = create_install_button(
             _('Get PhiTeX'), 'https://github.com/accl-kaust/PhiTeX')
         self.install_phitex_row.add_suffix(self.phitex_website_button)
         # 同上：检测结果回来之前先藏起来。
@@ -1390,7 +1360,7 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.phitex_upgrade_button = Gtk.Button(label=_('Upgrade'))
         self.phitex_upgrade_button.set_valign(Gtk.Align.CENTER)
         self.phitex_upgrade_row.add_suffix(self.phitex_upgrade_button)
-        self.phitex_releases_button = self._create_install_button(
+        self.phitex_releases_button = create_install_button(
             _('Open Releases Page'), 'https://github.com/accl-kaust/PhiTeX/releases',
             _('Read what changed in each version, or download an installer yourself'))
         self.phitex_upgrade_row.add_suffix(self.phitex_releases_button)
@@ -1420,11 +1390,11 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.typst_status_icon.set_valign(Gtk.Align.CENTER)
         self.option_typst_executable.add_suffix(self.typst_status_icon)
 
-        self.typst_clear_button = self._create_icon_button(
+        self.typst_clear_button = create_icon_button(
             'edit-clear-symbolic', _('Clear Custom Path and Search PATH'))
         self.option_typst_executable.add_suffix(self.typst_clear_button)
 
-        self.typst_browse_button = self._create_icon_button(
+        self.typst_browse_button = create_icon_button(
             'document-open-symbolic', _('Choose Executable'))
         self.option_typst_executable.add_suffix(self.typst_browse_button)
 
@@ -1432,10 +1402,10 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.typst_install_row.set_title(_('Typst Not Found'))
         self.typst_install_row.set_subtitle(
             _('Install it, choose its executable, or add its directory to PATH'))
-        self.typst_prompt_button = self._create_icon_button(
+        self.typst_prompt_button = create_icon_button(
             'edit-copy-symbolic', _('Copy the installation instructions to the clipboard'))
         self.typst_install_row.add_suffix(self.typst_prompt_button)
-        self.typst_install_link = self._create_install_button(
+        self.typst_install_link = create_install_button(
             _('Get Typst'), 'https://github.com/typst/typst/releases')
         self.typst_install_row.add_suffix(self.typst_install_link)
         self.typst_install_row.set_activatable_widget(self.typst_install_link)
@@ -1452,10 +1422,10 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.tinymist_install_row.set_title(_('Tinymist Not Found'))
         self.tinymist_install_row.set_subtitle(
             _('Typst builds still work without Tinymist. Install it for language features and live preview.'))
-        self.tinymist_prompt_button = self._create_icon_button(
+        self.tinymist_prompt_button = create_icon_button(
             'edit-copy-symbolic', _('Copy the installation instructions to the clipboard'))
         self.tinymist_install_row.add_suffix(self.tinymist_prompt_button)
-        self.tinymist_install_link = self._create_install_button(
+        self.tinymist_install_link = create_install_button(
             _('Get Tinymist'), 'https://github.com/Myriad-Dreamin/tinymist')
         self.tinymist_install_row.add_suffix(self.tinymist_install_link)
         self.tinymist_install_row.set_activatable_widget(self.tinymist_install_link)
@@ -1479,11 +1449,11 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
         self.tinymist_status_icon.set_valign(Gtk.Align.CENTER)
         self.option_tinymist_executable.add_suffix(self.tinymist_status_icon)
 
-        self.tinymist_clear_button = self._create_icon_button(
+        self.tinymist_clear_button = create_icon_button(
             'edit-clear-symbolic', _('Clear Custom Path and Search PATH'))
         self.option_tinymist_executable.add_suffix(self.tinymist_clear_button)
 
-        self.tinymist_browse_button = self._create_icon_button(
+        self.tinymist_browse_button = create_icon_button(
             'document-open-symbolic', _('Choose Executable'))
         self.option_tinymist_executable.add_suffix(self.tinymist_browse_button)
 
@@ -1499,11 +1469,11 @@ Projects outside Documents, Downloads or Desktop: open them with Main Menu ▸ O
             _('Directories to search for fonts, separated by the system path separator. Use the folder button to add one.'))
         self.typst_advanced.add_row(self.option_typst_font_paths)
 
-        self.typst_font_clear_button = self._create_icon_button(
+        self.typst_font_clear_button = create_icon_button(
             'edit-clear-symbolic', _('Clear Font Directories'))
         self.option_typst_font_paths.add_suffix(self.typst_font_clear_button)
 
-        self.typst_add_font_button = self._create_icon_button(
+        self.typst_add_font_button = create_icon_button(
             'folder-open-symbolic', _('Add Font Directory'))
         self.option_typst_font_paths.add_suffix(self.typst_add_font_button)
 
@@ -1719,15 +1689,5 @@ class ProjectFoldersListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('Project Folders'))
-
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('Project Folders')))
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        page.add(group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('Project Folders'), groups=(group,), page=self)

@@ -87,3 +87,34 @@ def show(message, timeout=3, throttle_ms=DEFAULT_THROTTLE_MS, key=None,
     except Exception:
         # toast 失败不影响主流程。
         return False
+
+
+def show_in_preferences(preferences, message, timeout=5, main_window=None):
+    '''在偏好设置对话框内弹 toast（对话框盖在主窗口之上，发主窗口看不见）。
+
+    宿主选择统一在这里：优先 ``Adw.PreferencesDialog.add_toast``，对话框
+    已关闭或不可用时回退主窗口的 ``toast_overlay``。标题按 Pango markup
+    解析，同样在这里统一转义（gtk-pitfalls §4.8）。返回是否真的弹了。
+    '''
+    if not message:
+        return False
+    try:
+        import gi
+        gi.require_version('Adw', '1')
+        from gi.repository import Adw
+        toast = Adw.Toast.new(escape_markup(message))
+        toast.set_timeout(timeout)
+        view = getattr(preferences, 'view', None) if preferences is not None else None
+        if view is not None and hasattr(view, 'add_toast'):
+            view.add_toast(toast)
+            return True
+        if main_window is None:
+            from setzer.app.service_locator import ServiceLocator
+            main_window = ServiceLocator.get_main_window()
+        if (main_window is not None and hasattr(main_window, 'toast_overlay')
+                and main_window.toast_overlay is not None):
+            main_window.toast_overlay.add_toast(toast)
+            return True
+        return False
+    except Exception:
+        return False

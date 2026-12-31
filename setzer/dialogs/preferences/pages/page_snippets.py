@@ -22,11 +22,13 @@ from gi.repository import Gtk, Adw, Gdk, Gio
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import a11y
+from setzer.helpers import a11y, toast as toast_helpers
+from setzer.dialogs.preferences.pages.page_widgets import create_add_button
 from setzer.helpers.accelerators import (
     MODIFIER_KEYVAL_NAMES, is_acceptable_shortcut, normalize_accelerator)
 from setzer.helpers.text_input_card import create_text_input_card
-from setzer.helpers.clamp import create_scaled_preferences_page
+from setzer.helpers.clamp import create_preferences_subpage
+from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import (
     SNIPPET, action_owners, completion_owners, find_shortcut_owner,
@@ -412,12 +414,8 @@ class PageSnippets:
             file.get_basename() or path))
 
     def _show_toast(self, message):
-        # Adw.Toast title 按 Pango markup 解析，导出文件名等用户内容必须转义。
-        toast = Adw.Toast.new(escape_markup(message))
-        toast.set_timeout(5)
-        view = getattr(self.preferences, 'view', None)
-        if view is not None and hasattr(view, 'add_toast'):
-            view.add_toast(toast)
+        # 导出文件名等用户内容由 toast_helpers 统一转义（gtk-pitfalls §4.8）。
+        toast_helpers.show_in_preferences(self.preferences, message)
 
     def on_add_clicked(self, button):
         self._open_editor(None)
@@ -612,10 +610,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         self.export_button.set_valign(Gtk.Align.CENTER)
         self.export_button.add_css_class('flat')
 
-        self.add_button = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        self.add_button.set_tooltip_text(_('Add Snippet'))
-        a11y.label_widget(self.add_button, _('Add Snippet'))
-        self.add_button.set_valign(Gtk.Align.CENTER)
+        self.add_button = create_add_button(_('Add Snippet'))
 
         header_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         header_buttons.append(self.import_button)
@@ -623,7 +618,7 @@ class SnippetsListGroup(Adw.PreferencesGroup):
         header_buttons.append(self.add_button)
         self.set_header_suffix(header_buttons)
 
-        self.search_entry = Gtk.SearchEntry()
+        self.search_entry = SearchEntry()
         self.search_entry.set_placeholder_text(
             _('Search snippets by name or trigger'))
         self.search_entry.set_hexpand(True)
@@ -759,21 +754,10 @@ class SnippetsListPage(Adw.NavigationPage):
 
     def __init__(self, group):
         Adw.NavigationPage.__init__(self)
-        self.set_title(_('LaTeX Snippets'))
-
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        header.set_show_back_button(True)
-        header.set_title_widget(Adw.WindowTitle(title=_('LaTeX Snippets')))
-        header.pack_end(group.guide_button)
-        toolbar.add_top_bar(header)
-
-        page = create_scaled_preferences_page()
-        page.add(group.search_group)
-        page.add(group)
-        page.add(group.tools_group)
-        toolbar.set_content(page)
-        self.set_child(toolbar)
+        create_preferences_subpage(
+            _('LaTeX Snippets'),
+            groups=(group.search_group, group, group.tools_group),
+            header_end=group.guide_button, page=self)
 
 
 class SnippetEditorDialog(Adw.Dialog):

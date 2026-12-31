@@ -89,6 +89,35 @@ def create_scaled_preferences_page():
     return page
 
 
+def create_preferences_subpage(title, groups=(), header_end=None, page=None):
+    '''构造偏好设置二级页（返回按钮 + 标题栏 + 缩放后的 PreferencesPage）。
+
+    偏好设置里的「查看全部」二级页骨架完全一致（Adw.NavigationPage +
+    Adw.ToolbarView + 返回按钮标题栏 + 按当前倍率换算的 PreferencesPage），
+    统一由此处生成。``page`` 传入已有实例时原地填充（子类保持自身类层次）；
+    ``groups`` 依次加入内容页；``header_end`` 为打包进标题栏右端的可选控件。
+    '''
+    from gi.repository import Adw
+    if page is None:
+        page = Adw.NavigationPage()
+    page.set_title(title)
+
+    toolbar = Adw.ToolbarView()
+    header = Adw.HeaderBar()
+    header.set_show_back_button(True)
+    header.set_title_widget(Adw.WindowTitle(title=title))
+    if header_end is not None:
+        header.pack_end(header_end)
+    toolbar.add_top_bar(header)
+
+    content = create_scaled_preferences_page()
+    for group in groups:
+        content.add(group)
+    toolbar.set_content(content)
+    page.set_child(toolbar)
+    return page
+
+
 def scale_dialog_clamps_on_map(dialog):
     '''给自建 Adw.Dialog 的子树接上 Clamp 缩放（含内建 StatusPage/PreferencesPage）。'''
     scale_adw_clamps(dialog.get_child())

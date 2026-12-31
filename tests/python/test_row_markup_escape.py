@@ -108,8 +108,6 @@ ESCAPED_TOAST_SITES = (
     'setzer/workspace/sidebar/ai_page/ai_page.py',
     'setzer/example_project/opener.py',
     'setzer/dialogs/building_failed/building_failed.py',
-    'setzer/dialogs/preferences/pages/page_build_system.py',
-    'setzer/dialogs/preferences/pages/page_appearance.py',
 )
 
 

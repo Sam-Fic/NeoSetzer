@@ -26,6 +26,7 @@ from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers.accelerators import (
     ACTION_ALIAS_DEFAULTS, MODIFIER_KEYVAL_NAMES, normalize_accelerator)
+from setzer.helpers import toast as toast_helpers
 from setzer.helpers.clamp import scale_adw_clamps
 from setzer.keyboard_shortcuts import shortcut_tooltips
 from setzer.keyboard_shortcuts.reserved_shortcuts import (
@@ -1173,15 +1174,8 @@ class PageShortcuts(object):
 
         发到偏好对话框：主窗口被设置窗口盖住，发过去等于用户看不见。
         '''
-        toast = Adw.Toast.new(message)
-        toast.set_timeout(5)
-        view = getattr(self.preferences, 'view', None)
-        if view is not None and hasattr(view, 'add_toast'):
-            view.add_toast(toast)
-            return
-        main_window = ServiceLocator.get_main_window()
-        if main_window and hasattr(main_window, 'toast_overlay'):
-            main_window.toast_overlay.add_toast(toast)
+        toast_helpers.show_in_preferences(
+            self.preferences, message, main_window=self.main_window)
 
 
 class PageShortcutsView(Adw.PreferencesPage):

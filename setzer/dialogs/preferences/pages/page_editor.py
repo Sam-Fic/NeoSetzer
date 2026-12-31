@@ -24,20 +24,21 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('GtkSource', '5')
-from gi.repository import Gtk, Gdk, Adw, GLib
+from gi.repository import Gtk, Adw, GLib
 from gi.repository import GtkSource
 from gi.repository import Pango
 
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.app.service_locator import ServiceLocator
-from setzer.helpers import install_prompts
+from setzer.helpers import clipboard, install_prompts
 from setzer.helpers import toast as toast_helpers
 from setzer.helpers.clamp import scale_adw_clamps
 from setzer.app.font_manager import FontManager
 from setzer.document.spellchecking.spellchecking import SpellChecker
 from setzer.document.chktex.chktex import ChktexLinter
 from setzer.dialogs.preferences.pages.page_snippets import SnippetsGroupView
+from setzer.dialogs.preferences.pages.page_widgets import create_install_row
 
 
 # 编辑器配色方案预览样例：用 LaTeX 代码（而非 Markdown），因为 Setzer 是
@@ -505,15 +506,8 @@ class PageEditor(object):
 
     def _show_toast(self, message):
         # 偏好对话框盖在主窗口之上，发到主窗口的 toast 用户看不见。
-        toast = Adw.Toast.new(message)
-        toast.set_timeout(4)
-        view = getattr(self.preferences, 'view', None)
-        if view is not None and hasattr(view, 'add_toast'):
-            view.add_toast(toast)
-            return
-        main_window = self.main_window or ServiceLocator.get_main_window()
-        if main_window is not None and hasattr(main_window, 'toast_overlay'):
-            main_window.toast_overlay.add_toast(toast)
+        toast_helpers.show_in_preferences(
+            self.preferences, message, timeout=4, main_window=self.main_window)
 
     # ---- editor color scheme grid (复刻 gnome-text-editor) ----
     def _on_view_mapped(self, widget):
@@ -592,14 +586,7 @@ class PageEditor(object):
 
     def _copy_agent_prompt(self, button, text):
         '''复制提示词并就地把按钮图标换成对勾，2 秒后还原（与构建页同款）。'''
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set_content(Gdk.ContentProvider.new_for_value(text))
-        button.set_icon_name('object-select-symbolic')
-        GLib.timeout_add_seconds(2, self._reset_copy_button, button)
-
-    def _reset_copy_button(self, button):
-        button.set_icon_name('edit-copy-symbolic')
-        return False
+        clipboard.copy_with_icon_feedback(button, text)
 
     def teardown(self):
         '''断开挂在长生命周期对象上的 handler，使重建时旧页面可被回收。'''
@@ -933,41 +920,6 @@ def _create_scaled_scheme_preview(scheme):
 
 
 class PageEditorView(Adw.PreferencesPage):
-
-    @staticmethod
-    def _create_install_button(label, uri):
-        '''与构建页同款的普通按钮；点击用系统默认方式打开链接。'''
-        button = Gtk.Button(label=label)
-        button.set_valign(Gtk.Align.CENTER)
-        button.connect('clicked', PageEditorView.on_install_button_clicked, uri)
-        return button
-
-    @staticmethod
-    def on_install_button_clicked(button, uri):
-        Gtk.show_uri(button.get_root(), uri, Gdk.CURRENT_TIME)
-
-    @classmethod
-    def _create_install_row(cls, title, uri, link_label):
-        '''「未安装」行：标题 + 复用副标题 + 复制提示词图标 + 打开项目页按钮。
-
-        默认隐藏，由控制器按依赖探测结果显隐；返回 (行, 复制提示词按钮)，
-        复制按钮由控制器连接 clicked。
-        '''
-        row = Adw.ActionRow()
-        row.set_title(title)
-        row.set_subtitle(_('Not found on this machine. Copy the instructions and hand them to an AI agent, or open the project page to install it yourself.'))
-        copy_button = Gtk.Button()
-        copy_button.set_icon_name('edit-copy-symbolic')
-        copy_button.set_valign(Gtk.Align.CENTER)
-        copy_button.set_tooltip_text(_('Copy the installation instructions to the clipboard'))
-        copy_button.update_property(
-            [Gtk.AccessibleProperty.LABEL],
-            [_('Copy the installation instructions to the clipboard')])
-        row.add_suffix(copy_button)
-        row.set_activatable_widget(copy_button)
-        row.add_suffix(cls._create_install_button(link_label, uri))
-        row.set_visible(False)
-        return row, copy_button
 
     def __init__(self):
         Adw.PreferencesPage.__init__(self)
@@ -1313,7 +1265,7 @@ class PageEditorView(Adw.PreferencesPage):
 
         # 缺 chktex 时才出现（refresh_external_state 控制）：复制给 AI Agent 的
         # 安装提示词 + 打开项目页，与构建页的安装行同款。
-        self.install_chktex_row, self.copy_chktex_prompt_button = self._create_install_row(
+        self.install_chktex_row, self.copy_chktex_prompt_button = create_install_row(
             _('Install chktex'), 'https://www.nongnu.org/chktex/',
             _('Get chktex'))
         group_linting.add(self.install_chktex_row)
@@ -1349,7 +1301,7 @@ class PageEditorView(Adw.PreferencesPage):
         group_spellchecking.add(self.spellchecking_words_row)
 
         # 缺 pyenchant 或缺词典时才出现（init 控制）：同款安装行。
-        self.install_spellchecking_row, self.copy_spellchecking_prompt_button = self._create_install_row(
+        self.install_spellchecking_row, self.copy_spellchecking_prompt_button = create_install_row(
             _('Install Spell Checking Support'),
             'https://pyenchant.github.io/pyenchant/', _('Get pyenchant'))
         group_spellchecking.add(self.install_spellchecking_row)
