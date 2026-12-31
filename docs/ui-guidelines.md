@@ -351,7 +351,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 | 工具栏独立开关 | `Gtk.ToggleButton`（flat + symbolic 图标） | 配 tooltip 与无障碍 LABEL，见 4.3 |
 | 多选列表 | 行前缀 `Gtk.CheckButton`（`Adw.ActionRow.add_prefix`） | 行内不要改用开关 |
 | 单选 / 主从列表 | `Gtk.ListBox` 的 `SelectionMode.SINGLE` / `BROWSE` | 不再叠复选框 |
-| 行内动作列表（增 / 删 / 移除等重复动作） | `Adw.ActionRow` 右侧 flat 图标按钮（`add_suffix`），列表用 `SelectionMode.NONE` | 动作就在被操作的那一行上，不配「选中 + 列表下方动作按钮」；不逐行刷红（见 6.2），配 tooltip 与无障碍 LABEL（见 4.3） |
+| 行内动作列表（增 / 删 / 移除等重复动作） | `Adw.ActionRow` 右侧 flat 图标按钮（`add_suffix`），列表用 `SelectionMode.NONE` | 动作就在被操作的那一行上，不配「选中 + 列表下方动作按钮」；不逐行刷红（见 6.2），配 tooltip 与无障碍 LABEL（见 4.3）；单动作行整行可点（见 4.6） |
 | 纯展示列表 | `SelectionMode.NONE` | 行内不放开关 / 复选框；行内动作按钮见上一行 |
 | 菜单中的独立开关项 | 布尔 `Gio.SimpleAction`（stateful） | GTK 自动渲染为对勾，不要手写符号 |
 | 菜单中的互斥项 | 非布尔 stateful action + target | GTK 自动渲染为单选圆点 |
@@ -383,7 +383,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 - 标注文本一律从 `settings['keyboard_shortcuts']` 现取，**禁止在视图里写键位字面量**。用户在偏好页改键后，菜单、tooltip、命令面板、快捷键窗口必须同时跟随，不需要重启或重开文档。
 - 需要在菜单、tooltip、快捷键窗口或冲突检测中展示的应用级固定键，只能登记在 [shortcut_accels.py](../setzer/keyboard_shortcuts/shortcut_accels.py) 的 `ACTION_ALIASES`（跟随某个动作的额外别名）、`FIXED_ACCELS`（有 application accel 但不进偏好页的键）或 `FIXED_SHORTCUTS`（在偏好页与快捷键窗口**只读**展示的不可改绑键）。**不要**在视图里直接写死。Escape、文本编辑控制器等局部按键由相应事件处理路径管理，但同样不能在界面上凭空标注。
 - 三个消费面（菜单 / tooltip / 快捷键窗口）必须能查到同一份答案，任一面对不上即为缺陷。
-- **Keyboard 偏好页是全应用快捷键的唯一地图**：`keyboard_shortcuts` 里的每个键都要出现在 `SHORTCUT_CATEGORIES` 的某个分类里（可改绑，按钮式行）；不可改绑的键出现在 `FIXED_SHORTCUTS` 驱动的「固定键」只读组（`Gtk.Label` 后缀，不给捕获按钮）。两者都不许遗漏——遗漏的键用户既看不见也改不掉。系统通用惯例（Ctrl+C 复制、PgUp/PgDn 翻页、Esc 关闭）不进只读组，它们只会把页面稀释成键盘说明书。
+- **Keyboard 偏好页是全应用快捷键的唯一地图**：`keyboard_shortcuts` 里的每个键都要出现在 `SHORTCUT_CATEGORIES` 的某个分类里（可改绑，按钮式行）；不可改绑的键出现在 `FIXED_SHORTCUTS` 驱动的「固定键」只读组（`Adw.ShortcutLabel` 键帽后缀，不给捕获按钮；与命令面板、片段列表同款）。两者都不许遗漏——遗漏的键用户既看不见也改不掉。系统通用惯例（Ctrl+C 复制、PgUp/PgDn 翻页、Esc 关闭）不进只读组，它们只会把页面稀释成键盘说明书。
 
 **三条渲染通道的分工**
 
@@ -395,9 +395,16 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 
 **格式化入口唯一**
 
-- 显示文本统一走 `shortcut_tooltips.format_shortcut()`（tooltip / 偏好页 / 菜单同源），或直接 `Gtk.accelerator_get_label(keyval, mods)`。
+- 纯文本显示统一走 `shortcut_tooltips.format_shortcut()`（tooltip / 对话框正文 / 引导文案 / 错误提示同源），或直接 `Gtk.accelerator_get_label(keyval, mods)`；能放控件的只读位置用 `Adw.ShortcutLabel`（见下）。
 - `Gtk.accelerator_get_label` **必须传两个参数** `(keyval, mods)`。只传 accelerator 字符串会抛 `TypeError`；若外层还包了宽泛的 `except`，就会把 `'<Control>period'` 这类源码写法原样漏给用户（先例：首次引导页）。
 - 修饰符书写顺序交给 GTK（它输出 `Shift+Ctrl+Z`），不要手拼、不要自行重排；`_normalize_shortcut` 仅供字符串比较，不用于显示。
+
+**只读展示用键帽**
+
+- 不可编辑的快捷键展示（只读固定键组、导入预览的冲突键、命令面板、片段列表、Insert Snippet 弹窗）统一用 `Adw.ShortcutLabel(accelerator=…)` 渲染成键帽（libadwaita 原生，与快捷键窗口同款），不要用 `Gtk.Label` + `format_shortcut()` 拼纯文本。可改绑的捕获按钮仍用 `Gtk.Button(label=format_shortcut(...))`：按钮外观表示可点改键，键帽外观表示只读。
+- 只在 accelerator 能被 `Gtk.accelerator_parse()` 解析出有效 keyval 时使用 `Adw.ShortcutLabel`；解析失败的原始串留在副标题里连同原因展示（如 `Invalid key combination`），不要交给 `Adw.ShortcutLabel`（会渲染成空白并留 warning）。
+- 同一行既有只读键帽又有操作按钮时，键帽先 `add_suffix`、操作按钮后 `add_suffix`（先展示再操作，与片段列表一致）；`set_activatable_widget()` 只绑操作控件，键帽本身不可交互。
+- 放不下控件的纯文本位置（tooltip、`Adw.AlertDialog` 正文、说明句内嵌的键名、错误提示）继续用 `shortcut_tooltips.format_shortcut()`，不为键帽拆散句子或改译文。
 
 **键位串书写规则**
 
@@ -433,6 +440,15 @@ accelerator 字符串对大小写和 keysym 名敏感，写错不报错、只是
 **校验**
 
 `tests/python/test_shortcut_display_consistency.py` 钉住上述规则：默认键位串的语法、默认值无重复绑定、注册表与默认值互相对齐、命令面板有键必显示、书签三键大小写与迁移、缩放别名齐备、偏好页分类覆盖全部可配置键、固定键表与实际注册互相对齐。新增快捷键时先跑它。
+
+### 4.6 列表行整行点击
+
+`Adw.ActionRow` 上只有一个可交互后缀或前缀控件（按钮、菜单按钮、文件选择器、链接、复选框 / 单选框等）时，用 `row.set_activatable_widget(widget)` 把整行设为点击热区，不要收窄到只点控件本身。此规则适用于全应用的偏好页、普通对话框、侧栏面板与弹层，不只是设置页。先例：快捷键页的导出 / 导入 / 重置行、首启引导的单按钮提示行、构建日志过滤弹层的类型复选行、导入预览的冲突策略单选行。
+
+- 鼠标落在标题、副标题或行内空白处都触发同一个动作；视觉反馈交给 libadwaita 行激活态，不写自定义 hover CSS。
+- 只在「行 = 单一动作」时使用。以下情况不设 `set_activatable_widget`：行内带开关、滑块、输入框（`Adw.SwitchRow` / `Adw.EntryRow` / 后缀为 `Gtk.Scale` 的 `Adw.ActionRow`），或行内有多个动作控件（编辑 + 删除、Pull + Push、Choose + Clear），避免整行点击与控件自身交互或动作选择冲突。
+- 例外：行内唯一动作是立即生效的破坏性图标（如移除项目文件夹的 ×、删除预设的垃圾桶）时，保持只有图标可点，避免误触；破坏性动作本身有确认对话框的行（如 Clear / Reset）仍可整行可点。
+- 新增或改造单按钮行时同时补上 `set_activatable_widget`；测试可直接断言 `row.get_activatable_widget() is button`。
 
 ## 5 布局与容器
 
