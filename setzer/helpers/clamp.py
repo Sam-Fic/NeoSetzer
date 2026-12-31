@@ -98,13 +98,25 @@ def scale_dialog_clamps_on_map(dialog):
 
 
 def scale_preferences_dialog_on_map(dialog, design_width):
-    '''Adw.PreferencesDialog 的 640/400 设计宽与内部 Clamp 随 UI 倍率刷新。'''
+    '''Adw.PreferencesDialog 的 640/400 设计宽与内部 Clamp 随 UI 倍率刷新。
+
+    map 在对话框每次呈现（打开动画第一帧）时都会触发；各页与对话框自身的
+    内建 Clamp 在构造时已换算过，倍率没变时跳过整棵控件树的遍历（树里含
+    所有隐藏页，规模很大），避免在动画首帧做无谓的 Python 递归。
+    '''
     from setzer.app.ui_zoom import UIZoomManager
+
+    applied_key = [None]
 
     def apply(*_args):
         width = UIZoomManager.scale_px(design_width)
         if dialog.get_content_width() != width:
             dialog.set_content_width(width)
+        key = (getattr(UIZoomManager, 'zoom_level', 1.0),
+               getattr(UIZoomManager, 'system_scale', 1.0))
+        if applied_key[0] == key:
+            return
+        applied_key[0] = key
         scale_adw_clamps(dialog.get_child())
 
     apply()

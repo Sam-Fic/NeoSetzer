@@ -879,6 +879,51 @@ class TestFixedWindowSizesScale(unittest.TestCase):
             else:
                 repo.Adw = orig_adw
 
+    def test_preferences_dialog_map_skips_redundant_clamp_walk(self):
+        '''map 每次呈现都触发；倍率没变时不应再遍历整棵控件树。'''
+        from setzer.helpers import clamp as clamp_helpers
+
+        calls = []
+        original = clamp_helpers.scale_adw_clamps
+        old_system = ui_zoom.UIZoomManager.system_scale
+        old_zoom = ui_zoom.UIZoomManager.zoom_level
+        clamp_helpers.scale_adw_clamps = lambda root: calls.append(root)
+
+        class FakeDialog:
+            def __init__(self):
+                self.width = 0
+                self.handlers = {}
+
+            def get_content_width(self):
+                return self.width
+
+            def set_content_width(self, width):
+                self.width = width
+
+            def get_child(self):
+                return 'root'
+
+            def connect(self, signal, callback):
+                self.handlers[signal] = callback
+
+        try:
+            ui_zoom.UIZoomManager.system_scale = 1.0
+            ui_zoom.UIZoomManager.zoom_level = 1.0
+            dialog = FakeDialog()
+            clamp_helpers.scale_preferences_dialog_on_map(dialog, 640)
+            self.assertEqual(calls, ['root'])
+            self.assertEqual(dialog.width, 640)
+            dialog.handlers['map'](dialog)
+            self.assertEqual(calls, ['root'])
+            ui_zoom.UIZoomManager.zoom_level = 1.1
+            dialog.handlers['map'](dialog)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(dialog.width, ui_zoom.UIZoomManager.scale_px(640))
+        finally:
+            clamp_helpers.scale_adw_clamps = original
+            ui_zoom.UIZoomManager.system_scale = old_system
+            ui_zoom.UIZoomManager.zoom_level = old_zoom
+
     def test_scale_px_never_wraps_int_max_sentinel(self):
         import re
         from pathlib import Path
