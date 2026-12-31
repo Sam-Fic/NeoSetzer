@@ -23,7 +23,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-from setzer.helpers.path import ensure_save_extension, make_default_save_name
+from setzer.helpers.path import (
+    ensure_save_extension, get_save_extension, make_default_save_name)
 
 
 SOURCE = (
@@ -55,6 +56,8 @@ class _FileDialog:
         self.initial_folder = None
         self.parent = None
         self.callback = None
+        self.filters = None
+        self.default_filter = None
         _FileDialog.instances.append(self)
 
     def set_modal(self, modal):
@@ -69,6 +72,12 @@ class _FileDialog:
     def set_initial_folder(self, folder):
         self.initial_folder = folder
 
+    def set_filters(self, filters):
+        self.filters = filters
+
+    def set_default_filter(self, filter_):
+        self.default_filter = filter_
+
     def save(self, parent, cancellable, callback):
         self.parent = parent
         self.callback = callback
@@ -79,8 +88,21 @@ class _FileDialog:
         return result
 
 
+class _FileFilter:
+    def __init__(self):
+        self.patterns = []
+        self.name = None
+
+    def add_pattern(self, pattern):
+        self.patterns.append(pattern)
+
+    def set_name(self, name):
+        self.name = name
+
+
 class _Gtk:
     FileDialog = _FileDialog
+    FileFilter = _FileFilter
 
 
 class _ConversionDialog:
@@ -97,8 +119,21 @@ class _GioFile:
         return ('gio-file', path)
 
 
+class _ListStore:
+    def __init__(self):
+        self.items = []
+
+    @staticmethod
+    def new(_item_type):
+        return _ListStore()
+
+    def append(self, item):
+        self.items.append(item)
+
+
 class _Gio:
     File = _GioFile
+    ListStore = _ListStore
 
 
 def _dialog_methods(*names):
@@ -124,6 +159,7 @@ def _dialog_methods(*names):
         '_': lambda message: message,
         'make_default_save_name': make_default_save_name,
         'ensure_save_extension': ensure_save_extension,
+        'get_save_extension': get_save_extension,
     }
     module = ast.Module(body=selected, type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(SOURCE), 'exec'), namespace)
