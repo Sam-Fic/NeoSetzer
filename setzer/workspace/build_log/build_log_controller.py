@@ -468,7 +468,7 @@ class BuildLogPanelController(object):
         cwd = document.get_dirname()
         if not cwd:
             # 未保存的新文档：无 cwd 无法定位工作目录，也无法写文件
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         open_documents = self._open_documents(workspace, document)
         items_for_save = [item] if single else list(items or [])
@@ -601,12 +601,12 @@ class BuildLogPanelController(object):
                 targets.append(candidate)
         # 保存文档：无 filename 视为未保存，已检查过，此处兜底再判一次
         if document.get_filename() is None:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         for target in targets:
             if target.get_filename() is None:
                 if target is document:
-                    self._toast(_('Please save the document first'))
+                    self._toast(_('Save the document first'))
                     return
                 continue
             if not target.save_to_disk():

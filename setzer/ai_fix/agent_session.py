@@ -218,7 +218,7 @@ class AgentSession(Observable):
                              'Check the executable name in Preferences → General → AI Settings.')
                     .format(tool=tool_config.get('name', 'agent')))
         if not cwd:
-            return (False, _('Please save the document first'))
+            return (False, _('Save the document first'))
 
         argv = []
         if agent_runner.is_flatpak():

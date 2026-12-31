@@ -1640,13 +1640,13 @@ class BibliographyManagerDialog(DialogView):
         try:
             formatted = self.store.format_bibliography()
             if formatted == self.loaded_text:
-                self._show_message(
-                    _('The bibliography already uses the canonical entry style'), False)
+                self._show_message('', False)
+                self._show_local_toast(_('The bibliography already uses the canonical entry style'))
                 return
             self._apply_text(formatted)
             self._load_source(self.selected_source)
             if self.store is not None:
-                self._show_message(_('Bibliography formatted'), False)
+                self._show_local_toast(_('Bibliography formatted'))
         except (BibTeXEntryError, BibTeXExternalChangeError, OSError, UnicodeError) as error:
             self._show_message(str(error), True)
 

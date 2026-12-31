@@ -1700,10 +1700,10 @@ class GitSection(object):
         dialog = Adw.AlertDialog()
         dialog.set_heading(_('Discard Changes in %s?') % entry['path'])
         if entry['untracked']:
-            dialog.set_body(_('%s\n\nThis untracked file will be deleted permanently.')
+            dialog.set_body(_('%s\n\nThis untracked file will be deleted permanently')
                             % full_path)
         else:
-            dialog.set_body(_('%s\n\nAll uncommitted changes in this file will be lost.')
+            dialog.set_body(_('%s\n\nAll uncommitted changes in this file will be lost')
                             % full_path)
         dialog.add_response('cancel', _('Cancel'))
         dialog.add_response('discard', _('Discard'))

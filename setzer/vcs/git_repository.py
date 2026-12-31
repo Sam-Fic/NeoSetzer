@@ -1182,7 +1182,7 @@ def classify_git_error(output, operation):
                      'in a terminal: git remote add origin <url>')
         if 'authentication' in lowered or 'could not read from remote' in lowered or 'terminal prompts disabled' in lowered:
             return _('Push failed: no stored credentials for this remote. '
-                     'Please configure a credential helper in a terminal '
+                     'Configure a credential helper in a terminal '
                      '(git config credential.helper). NeoSetzer never stores '
                      'tokens or passwords.')
         if 'rejected' in lowered and 'fetch first' in lowered:

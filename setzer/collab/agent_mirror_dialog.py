@@ -416,12 +416,12 @@ class AgentMirrorDialog(DialogView):
 
     def _on_direct_launch_done(self, ok, message, info):
         if ok:
-            self._toast(message or _('Agent launched.'))
+            self._toast(message or _('Agent launched'))
             self.close()
             return
         self._set_launching(False)
         self.local_status_label.set_label(
-            message or _('Could not launch the agent CLI.'))
+            message or _('Could not launch the agent CLI'))
 
     def _open_path(self, path):
         if path and os.path.isdir(path):
@@ -445,10 +445,10 @@ class AgentMirrorDialog(DialogView):
 
     def _show_mirror_start_error(self, error):
         messages = {
-            'already_running': _('A mirror is already running in this folder.'),
-            'node_missing': _('Node 22+ executable was not found on this computer.'),
+            'already_running': _('A mirror is already running in this folder'),
+            'node_missing': _('Node 22+ executable was not found on this computer'),
             'bridge_missing': _('Mirror bridge script not found in TeXWerk dist/. Run npm run build in your TeXWerk folder.'),
-            'invalid_folder': _('Please choose a valid mirror folder.'),
+            'invalid_folder': _('Choose a valid mirror folder'),
         }
         self.local_status_label.set_label(
             messages.get(error, _('Could not start local mirror: {}').format(error)))

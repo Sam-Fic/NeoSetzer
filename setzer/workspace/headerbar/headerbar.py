@@ -455,7 +455,7 @@ class HeaderBar(object):
             return
         cwd = document.get_dirname()
         if not cwd:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         # Diff 基线：这里不保存文档（用户可能有意留着 buffer 改动），
         # 快照取 buffer 当前文本——与批注/build_log 入口不同，它们先落盘。

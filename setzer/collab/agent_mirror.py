@@ -1032,7 +1032,7 @@ def launch_direct_collab_agent(session, workspace=None, tool_name=None,
             if success:
                 set_agent_chat_target(session, used, root_dir, project_id=project_id)
                 reveal_agent_terminal(workspace)
-            finish(success, msg or ('' if success else 'Could not launch the agent CLI.'),
+            finish(success, msg or ('' if success else 'Could not launch the agent CLI'),
                    {'tool': label, 'terminal': 'embedded', 'chat_relay': bool(success)})
 
         ensure_started_with_tool_confirmation(agent_sess, root_dir, on_done=on_embedded_done)

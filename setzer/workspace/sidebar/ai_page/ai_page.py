@@ -677,7 +677,7 @@ class AiPage(object):
         document = self.workspace.get_active_document()
         cwd = document.get_dirname() if document is not None else None
         if not cwd:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         session = self.sessions.new_session()
         success, message = session.ensure_started(cwd)

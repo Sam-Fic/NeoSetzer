@@ -255,7 +255,7 @@ class AnnotationSender(object):
             return
         cwd = document.get_dirname()
         if not cwd:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         presets = self.settings.get_value('preferences', 'ai_annotation_presets')
         language = data[0].get('language', self._document_language(document))
@@ -391,7 +391,7 @@ class AnnotationSender(object):
 
     def _save_document(self, document):
         if document.get_filename() is None:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return False
         saved = bool(document.save_to_disk())
         # Diff 基线：发送前快照正文（保存成功才有意义——行号/内容一致）。
@@ -408,7 +408,7 @@ class AnnotationSender(object):
         presets 仅由直发传入合并后的任务目录，批注批次仍读常规设置。'''
         cwd = document.get_dirname()
         if not cwd:
-            self._toast(_('Please save the document first'))
+            self._toast(_('Save the document first'))
             return
         if presets is None:
             presets = self.settings.get_value(

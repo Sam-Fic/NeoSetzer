@@ -975,7 +975,7 @@ class SnippetEditorDialog(Adw.Dialog):
         self._discard_dialog_open = True
         alert = Adw.AlertDialog(
             heading=_('Discard Changes?'),
-            body=_('The changes to this snippet will be lost.'))
+            body=_('The changes to this snippet will be lost'))
         alert.add_response('cancel', _('Keep Editing'))
         alert.add_response('discard', _('Discard'))
         alert.set_response_appearance('discard', Adw.ResponseAppearance.DESTRUCTIVE)
