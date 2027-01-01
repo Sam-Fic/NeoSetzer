@@ -134,6 +134,7 @@ foreach t : [
   ['test_example_project', 'test_example_project.py'],
   ['test_external_pdf_monitor', 'test_external_pdf_monitor.py'],
   ['test_external_pdf_preview_integration', 'test_external_pdf_preview_integration.py'],
+  ['test_file_dialog_folder', 'test_file_dialog_folder.py'],
   ['test_file_template_actions', 'test_file_template_actions.py'],
   ['test_file_templates', 'test_file_templates.py'],
   ['test_files_ctx_copy_path', 'test_files_ctx_copy_path.py'],

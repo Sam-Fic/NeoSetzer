@@ -374,6 +374,12 @@ class Settings(Observable):
         # 命令面板的最近使用项只保存命令标识符，不记录搜索词或文档内容。
         self.defaults['app_command_palette'] = {'recent_commands': []}
 
+        # 文件对话框「记忆上次文件夹」：最近一次通过文件选择器选中文件所在
+        # 的目录，下次打开各文件对话框时作初始目录。读写见
+        # setzer/helpers/file_dialog_folder.py（动态 section，不进 preferences，
+        # 不参与偏好导入校验与 _drop_removed_preference_keys 清理）。
+        self.defaults['app_file_dialogs'] = {'last_folder': None}
+
         self.defaults['preferences'] = dict()
         self.defaults['preferences']['cleanup_build_files'] = True
         # 两条构建路径各自决定何时自动露出构建日志面板：

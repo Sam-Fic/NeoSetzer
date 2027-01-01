@@ -17,7 +17,9 @@
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk
+from gi.repository import Gtk, Gio
+
+from setzer.helpers import file_dialog_folder
 
 
 
@@ -44,6 +46,10 @@ class OpenSessionDialog(object):
         file_filter.set_name(_('NeoSetzer Workspace'))
         self.view.set_default_filter(file_filter)
 
+        last_folder = file_dialog_folder.get_last_folder()
+        if last_folder is not None:
+            self.view.set_initial_folder(Gio.File.new_for_path(last_folder))
+
     def dialog_process_response(self, dialog, result):
         return_value = None
         try:
@@ -52,6 +58,7 @@ class OpenSessionDialog(object):
         else:
             if file != None:
                 return_value = file.get_path()
+                file_dialog_folder.remember_last_folder(return_value)
         self.callback(return_value)
 
 

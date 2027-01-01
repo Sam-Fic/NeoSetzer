@@ -22,6 +22,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, GLib, Adw, Gio
 
 from setzer.helpers import toast
+from setzer.helpers import file_dialog_folder
 from setzer.helpers.file_load_failure import (
     LOAD_FAILURE_UNREADABLE, describe_file_load_failure)
 from setzer.helpers.flatpak_access import (
@@ -62,9 +63,15 @@ class OpenDocumentDialog(object):
         filters_model.append(all_filter)
         self.view.set_filters(filters_model)
 
-        active_document = self.workspace.get_active_document()
-        if active_document is not None and active_document.get_filename() is not None:
-            self.view.set_initial_folder(Gio.File.new_for_path(active_document.get_dirname()))
+        # 初始目录优先用「上次文件对话框用过的文件夹」；没有记录时回退到
+        # 活动文档所在目录（旧行为）。
+        last_folder = file_dialog_folder.get_last_folder()
+        if last_folder is not None:
+            self.view.set_initial_folder(Gio.File.new_for_path(last_folder))
+        else:
+            active_document = self.workspace.get_active_document()
+            if active_document is not None and active_document.get_filename() is not None:
+                self.view.set_initial_folder(Gio.File.new_for_path(active_document.get_dirname()))
         self.view.set_default_filter(latex_filter)
 
     def dialog_process_response(self, dialog, result):
@@ -87,6 +94,9 @@ class OpenDocumentDialog(object):
 
         if not paths:
             return
+
+        # 记住本次选中的文件夹，供下次打开文件对话框时作为初始目录。
+        file_dialog_folder.remember_last_folder(paths[0])
 
         if hasattr(self.main_window, 'show_loading_spinner'):
             self.main_window.show_loading_spinner()

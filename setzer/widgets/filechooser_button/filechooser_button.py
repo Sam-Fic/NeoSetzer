@@ -26,6 +26,7 @@ from setzer.app.ui_zoom import UIZoomManager
 import os.path
 
 from setzer.helpers.ellipsize import ellipsize_middle
+from setzer.helpers import file_dialog_folder
 from setzer.helpers.observable import Observable
 
 
@@ -105,6 +106,11 @@ class FilechooserButton(Observable):
 
         if self.default_folder != None:
             self.dialog.set_current_folder(self.default_folder)
+        else:
+            # 调用方未指定默认目录时，用「上次文件对话框用过的文件夹」。
+            last_folder = file_dialog_folder.get_last_folder()
+            if last_folder is not None:
+                self.dialog.set_initial_folder(Gio.File.new_for_path(last_folder))
 
         self.dialog.open(self.parent_window, None, self.dialog_process_response)
 
@@ -127,6 +133,8 @@ class FilechooserButton(Observable):
         else:
             if file != None:
                 self.filename = file.get_path()
+                # 记住选中的文件夹，供下次文件对话框作初始目录。
+                file_dialog_folder.remember_last_folder(self.filename)
                 self.view.button_label.set_text(os.path.basename(self.filename))
                 # tooltip 显示完整路径：basename 无法区分同名不同目录的文件
                 # (如 project1/main.tex vs project2/main.tex)，tooltip 让用户

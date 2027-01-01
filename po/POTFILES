@@ -1,4 +1,4 @@
-# generated on Thu Dec 31 08:18:40 PM UTC 2026
+# generated on Fri Jan  1 12:15:57 PM UTC 2027
 
 ./data/io.github.sam_fic.NeoSetzer.metainfo.xml.in
 ./data/io.github.sam_fic.NeoSetzer.desktop
@@ -320,6 +320,7 @@
 ./setzer/helpers/document_state_paths.py
 ./setzer/helpers/drawing.py
 ./setzer/helpers/ellipsize.py
+./setzer/helpers/file_dialog_folder.py
 ./setzer/helpers/file_io.py
 ./setzer/helpers/file_load_failure.py
 ./setzer/helpers/flatpak_access.py

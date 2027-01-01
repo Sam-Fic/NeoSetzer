@@ -24,6 +24,7 @@ from gi.repository import Gtk, Gdk, Gio, GLib
 from setzer.dialogs.insert_image.insert_image_viewgtk import InsertImageView
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import toast
+from setzer.helpers import file_dialog_folder
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -188,6 +189,10 @@ class InsertImageController():
         filters_model.append(img_filter)
         dialog.set_filters(filters_model)
         dialog.set_default_filter(img_filter)
+        # 初始目录用「上次文件对话框用过的文件夹」。
+        last_folder = file_dialog_folder.get_last_folder()
+        if last_folder is not None:
+            dialog.set_initial_folder(Gio.File.new_for_path(last_folder))
         dialog.open(self.main_window, None, self._on_file_chosen)
 
     def _on_file_chosen(self, dialog, result):
@@ -199,6 +204,7 @@ class InsertImageController():
 
         if file is not None:
             path = file.get_path()
+            file_dialog_folder.remember_last_folder(path)
             self._set_source_file(path)
             # 用文件名（去扩展名）作为默认保存名
             base = os.path.splitext(os.path.basename(path))[0]

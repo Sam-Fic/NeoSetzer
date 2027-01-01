@@ -25,6 +25,7 @@ from gi.repository import Gtk, Gio, GLib, Adw
 import os.path
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import file_dialog_folder
 from setzer.helpers.path import ensure_save_extension, get_save_extension, make_default_save_name
 
 
@@ -260,6 +261,10 @@ class SaveDocumentDialog(object):
             self.view.set_initial_name(make_default_save_name(
                 self.document.get_displayname(),
                 self.document.get_document_type()))
+            # 未命名文档没有自身目录可定位，用「上次文件对话框用过的文件夹」。
+            last_folder = file_dialog_folder.get_last_folder()
+            if last_folder is not None:
+                self.view.set_initial_folder(Gio.File.new_for_path(last_folder))
 
     def dialog_process_response(self, dialog, result, context=None):
         # context 缺省只用于直接调用本方法的旧测试/旧调用；生产 run() 总是
@@ -284,6 +289,8 @@ class SaveDocumentDialog(object):
 
         filename = ensure_save_extension(
             file.get_path(), document.get_document_type())
+        # 记住用户选定的目标文件夹，供下次文件对话框作初始目录。
+        file_dialog_folder.remember_last_folder(filename)
         if self._reject_duplicate_target(context, filename):
             return
         has_decode_errors = getattr(

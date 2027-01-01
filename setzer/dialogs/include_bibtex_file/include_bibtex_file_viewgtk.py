@@ -27,6 +27,7 @@ import os
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import animation_prefs
+from setzer.helpers import file_dialog_folder
 from setzer.helpers.ellipsize import ellipsize_middle
 
 
@@ -250,6 +251,11 @@ class IncludeBibTeXFileView(DialogView):
             dialog.set_filters(store)
             dialog.set_default_filter(self._filters[-1])
 
+        # 初始目录用「上次文件对话框用过的文件夹」。
+        last_folder = file_dialog_folder.get_last_folder()
+        if last_folder is not None:
+            dialog.set_initial_folder(Gio.File.new_for_path(last_folder))
+
         dialog.open(self.main_window_ref, None, self._on_file_selected)
 
     def _on_file_selected(self, dialog, result):
@@ -264,6 +270,7 @@ class IncludeBibTeXFileView(DialogView):
         else:
             if file is not None:
                 self.filename = file.get_path()
+                file_dialog_folder.remember_last_folder(self.filename)
                 self.set_file(self.filename)
                 # 触发 file-set 信号，通知外部
                 self.file_chooser_button.emit('file-set')
