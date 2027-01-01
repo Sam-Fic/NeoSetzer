@@ -42,7 +42,7 @@ The crucial invariants we want to keep:
 import ast
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from tests.python import conftest_stub  # noqa: F401 - installs the GI stub
 from setzer.helpers import toast as toast_helper
@@ -119,7 +119,8 @@ presenter_methods = _extract_methods_from_class(
     '_do_release_sync',
     '_on_tab_bar_click_pressed',
     '_on_tab_bar_click_released',
-    '_on_tab_bar_click_cancel')
+    '_on_tab_bar_click_cancel',
+    'update_tab_bar_visibility')
 
 
 # ---- Tests ----
@@ -1011,6 +1012,46 @@ class TabViewClosePageGuardTests(unittest.TestCase):
         sentinel._finish_page(spy, page, True)
         self.assertEqual(spy.finish_calls, [],
                          'must not close_page_finish a page outside the view')
+
+
+class TabBarVisibilityPreferenceTests(unittest.TestCase):
+    '''``update_tab_bar_visibility`` 必须同时管住两层开关。
+
+    libadwaita 的 ``autohide`` 只驱动 TabBar 内部的 GtkRevealer
+    （autohide=False → 展开 tabs-revealed；True → 按页数决定），从不改动
+    TabBar 自身的 visible 标志。所以「关闭」分支设下的
+    ``set_visible(False)`` 不会被 ``set_autohide(True)`` 撤销：只调用
+    autohide 的话，偏好开关重新打开后标签栏会一直隐藏到重启为止。
+    '''
+
+    def _harness(self, show):
+        sentinel = Mock()
+        sentinel.settings = Mock()
+        sentinel.settings.get_value = Mock(return_value=show)
+        sentinel.main_window = Mock()
+        bound = _bound(presenter_methods['update_tab_bar_visibility'], sentinel)
+        return sentinel, bound
+
+    def test_enabled_restores_widget_visibility(self):
+        sentinel, bound = self._harness(True)
+        bound()
+        tab_bar = sentinel.main_window.document_tabs
+        sentinel.settings.get_value.assert_called_once_with(
+            'preferences', 'show_tab_bar')
+        # 先让 adw 算好 revealer 状态，再恢复 visible（顺序有语义）。
+        self.assertEqual(
+            tab_bar.mock_calls[:2],
+            [call.set_autohide(True), call.set_visible(True)],
+            '打开开关时必须显式 set_visible(True)，否则标签栏不会回来')
+
+    def test_disabled_hides_widget_regardless_of_document_count(self):
+        sentinel, bound = self._harness(False)
+        bound()
+        tab_bar = sentinel.main_window.document_tabs
+        self.assertEqual(
+            tab_bar.mock_calls[:2],
+            [call.set_autohide(False), call.set_visible(False)],
+            '关闭开关时必须强制隐藏整条标签栏')
 
 
 if __name__ == '__main__':

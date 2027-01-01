@@ -956,19 +956,22 @@ class WorkspacePresenter(object):
         两条路径：
         - 用户关闭：set_autohide(False) + set_visible(False) — 强制隐藏，
           1+ 个文档都不显示。
-        - 用户打开：set_autohide(True) — 把显隐决定权交回 adw 自身（1 文档
-          时自动隐藏、≥2 显示）。
+        - 用户打开：set_autohide(True) + set_visible(True) — 把「1 文档
+          自动收起、≥2 显示」交给 adw，同时恢复控件自身的可见性。
 
-        为什么不用 set_visible(True) 显式打开：autohide=True 时 adw 内部
-        会根据页数自动 set_visible；外部再 set_visible(True) 会被 adw 的
-        后续自动调整覆盖，反而引入闪烁。直接 set_autohide(True) 让 adw
-        自己管，与文档数变化同步最干净。
+        打开分支必须显式 set_visible(True)：libadwaita 的 autohide 只驱动
+        内部 GtkRevealer（autohide=False 时展开 tabs-revealed，True 时按
+        页数决定），从不改动 TabBar 自身的 visible 标志。关闭分支设下的
+        set_visible(False) 因此不会被 set_autohide(True) 撤销——只调
+        autohide 会让开关重新打开后整条标签栏继续隐藏，直到重启。
         '''
         show = self.settings.get_value('preferences', 'show_tab_bar')
         tab_bar = self.main_window.document_tabs
         if show:
+            # 先让 adw 算好 revealer 状态，再恢复 visible，避免 1 文档时
+            # 先亮出一条空标签栏再被收起。
             tab_bar.set_autohide(True)
-            # 不调 set_visible，让 autohide 自己根据页数决定。
+            tab_bar.set_visible(True)
         else:
             tab_bar.set_autohide(False)
             tab_bar.set_visible(False)
