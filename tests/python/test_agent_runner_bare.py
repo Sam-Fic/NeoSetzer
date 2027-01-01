@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 builtins._ = getattr(builtins, '_', lambda text: text)
 
 from setzer.ai_fix import agent_runner
+from setzer.helpers import path as path_helpers
 
 
 GNOME_TERMINAL_INFO = ('/usr/bin/gnome-terminal', {'sep': '--', 'workdir_arg': '--working-directory'})
@@ -472,7 +473,8 @@ class ToolPreferencesWiringTest(unittest.TestCase):
             agent_runner=agent_runner,
             ellipsize_row_subtitle=lambda row: None,
             a11y=types.SimpleNamespace(label_widget=lambda widget, label: None),
-            escape_markup=lambda text: text)
+            escape_markup=lambda text: text,
+            path_helpers=path_helpers)
         page = mock.Mock()
 
         builtin_row = callback(

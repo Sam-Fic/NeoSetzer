@@ -22,6 +22,8 @@ import types
 from pathlib import Path
 import unittest
 
+from setzer.helpers import path as path_helpers
+
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENT = ROOT / 'setzer/document/document.py'
@@ -405,7 +407,7 @@ class TabDirtyIndicatorTests(unittest.TestCase):
             '_get_page_title', '_get_page_titles',
             Gio=types.SimpleNamespace(ThemedIcon=types.SimpleNamespace(
                 new=lambda name: ('themed', name))),
-            _=lambda text: text, os=os)
+            _=lambda text: text, os=os, path_helpers=path_helpers)
         calls = {}
         page = types.SimpleNamespace(
             set_title=lambda title: calls.setdefault('title', []).append(title),
@@ -478,7 +480,7 @@ class TabTitleTests(unittest.TestCase):
     def titles(self, paths):
         methods = class_methods(
             PRESENTER, 'WorkspacePresenter', '_get_page_title', '_get_page_titles',
-            os=os)
+            os=os, path_helpers=path_helpers)
         documents = [_TabDocument(path) for path in paths]
         presenter = types.SimpleNamespace(_doc_to_page=dict.fromkeys(documents))
         presenter._get_page_titles = bind(methods['_get_page_titles'], presenter)
@@ -499,7 +501,7 @@ class TabTitleTests(unittest.TestCase):
     def test_untitled_documents_keep_their_display_name(self):
         methods = class_methods(
             PRESENTER, 'WorkspacePresenter', '_get_page_title', '_get_page_titles',
-            os=os)
+            os=os, path_helpers=path_helpers)
         document = _TabDocument(None, basename='Untitled Document 1')
         presenter = types.SimpleNamespace(_doc_to_page={document: object()})
         presenter._get_page_titles = bind(methods['_get_page_titles'], presenter)

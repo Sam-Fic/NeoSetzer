@@ -160,6 +160,9 @@ def _dialog_methods(*names):
         'make_default_save_name': make_default_save_name,
         'ensure_save_extension': ensure_save_extension,
         'get_save_extension': get_save_extension,
+        'file_dialog_folder': types.SimpleNamespace(
+            get_last_folder=lambda: None,
+            remember_last_folder=lambda path: None),
     }
     module = ast.Module(body=selected, type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), str(SOURCE), 'exec'), namespace)
