@@ -1221,7 +1221,7 @@ toolbarview > * > * > * {
 
 /*
  * 对话框内的多行文本区（LaTeX 预览、BibTeX 详情等）已统一走
- * setzer/helpers/text_input_card.py 的圆角输入卡片样式（.setzer-text-input），
+ * setzer/helpers/text_input_card.py 的圆角输入卡片样式（.setzer-text-input-scroll），
  * 不再复用 .preview-card —— 那个类现在只服务 PDF / 帮助页等真正的「预览卡片」。
  */
 
@@ -1537,7 +1537,7 @@ list.git-remote-list > row {
 /*
  * Git Remote 输出卡片：外框用 libadwaita .card（12px 圆角、卡片底色与投影，
  * 与同页 PreferencesGroup 的 boxed-list 卡片同款）。内部 Gtk.TextView 默认画
- * 一层直角 @theme_base_color 底，会盖掉外框圆角；这里按 .setzer-text-input
+ * 一层直角 @theme_base_color 底，会盖掉外框圆角；这里按 .setzer-text-input-scroll
  * 的做法把 TextView 及其文本节点透明化，让圆角由外层卡片单独呈现，再由容器
  * overflow HIDDEN 把内容裁到圆角内。
  */

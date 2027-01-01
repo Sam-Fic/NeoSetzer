@@ -32,7 +32,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.app.latex_db import LaTeXDB
 from setzer.helpers import a11y, animation_prefs
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
-from setzer.helpers.text_input_card import style_text_input
+from setzer.helpers.text_input_card import create_text_input_card
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import (
     create_scaled_clamp,
@@ -706,8 +706,8 @@ class BibliographyManagerDialog(DialogView):
             group.add(entry)
             self._attach_field_popover(entry)
 
-        # 多行附加字段：样式直接落在 TextView 上，不另套 ScrolledWindow，
-        # 长内容由表单页唯一的主滚动区承接。
+        # 多行附加字段：统一走 create_text_input_card 外框（样式与聚焦环只画在
+        # ScrolledWindow 上），不设 max_height 时自然高度跟随内容由表单主滚动区承接。
         extra_row = Adw.PreferencesRow()
         extra_row.set_activatable(False)
         extra_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
@@ -729,11 +729,9 @@ class BibliographyManagerDialog(DialogView):
         self.extra_fields = Gtk.TextView()
         self.extra_fields.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.extra_fields.set_monospace(True)
-        self.extra_fields.set_hexpand(True)
-        self.extra_fields.set_size_request(
-            -1, UIZoomManager.scale_px(110))
-        style_text_input(self.extra_fields, text_margin=12)
-        extra_column.append(self.extra_fields)
+        a11y.label_widget(self.extra_fields, _('Additional Fields'))
+        extra_column.append(create_text_input_card(
+            self.extra_fields, min_height=110, hexpand=True))
         extra_row.set_child(extra_column)
         group.add(extra_row)
         self._attach_field_popover(self.extra_fields)

@@ -21,10 +21,10 @@
 「10% 前景色填充 + 9px 圆角 + 聚焦时 2px 50% accent 内环 + 9px 文字内缩」，
 与 libadwaita 原生 ``Gtk.Entry`` 完全相同。原生单行输入一律直接用
 ``Gtk.Entry`` / ``Adw.EntryRow``（不覆盖其内建样式）；多行输入（TextView）
-用本模块的 ``create_text_input_card()`` / ``style_text_input()``。
+统一用本模块的 ``create_text_input_card()``。
 
 外观画在外层 ScrolledWindow 上、内层 TextView 背景透明：避免 TextView
-自身的直角背景盖住圆角，也保证聚焦环贴合外框不被子件裁剪。
+自身的直角背景盖住圆角，也保证聚焦环只在外框绘制一圈、不被子件叠加。
 
 用法::
 
@@ -43,8 +43,7 @@ from setzer.app.ui_zoom import UIZoomManager
 from setzer.helpers import zoom_css
 
 
-# 保留旧常量名兼容外部引用，同时新增 SCROLL_CSS_CLASS 作为外观主挂载点。
-VIEW_CSS_CLASS = 'setzer-text-input'
+# 外观样式类挂在外层 ScrolledWindow 上，内层 TextView 不挂样式类。
 SCROLL_CSS_CLASS = 'setzer-text-input-scroll'
 
 # 引用 style_gtk.css window 上定义的统一输入框变量（--setzer-entry-*），
@@ -70,16 +69,6 @@ scrolledwindow.setzer-text-input-scroll textview > text {
 scrolledwindow.setzer-text-input-scroll:focus-within {
     box-shadow: inset 0 0 0 2px ''' + _FOCUS_RING_COLOR + ''';
 }
-textview.setzer-text-input {
-    background-color: ''' + _ENTRY_FILL + ''';
-    background-clip: padding-box;
-    border: none;
-    border-radius: 9px;
-}
-textview.setzer-text-input:focus,
-textview.setzer-text-input:focus-within {
-    box-shadow: inset 0 0 0 2px ''' + _FOCUS_RING_COLOR + ''';
-}
 /* overshoot/undershoot 提示条画在 ScrolledWindow 边缘、不受子件 overflow
    裁剪，滚动时会溢出圆角外框，因此整体关掉——圆角输入框本身已足够提示
    这是可滚动区域。 */
@@ -99,15 +88,10 @@ scrolledwindow.setzer-text-input-scroll scrollbar > range > trough > slider {
 }
 /* 高对比度：10% 半透明填充在 HC 纸面上偏淡，补 1px 边界；聚焦环用不透明 accent。 */
 @media (prefers-contrast: more) {
-    scrolledwindow.setzer-text-input-scroll,
-    textview.setzer-text-input {
+    scrolledwindow.setzer-text-input-scroll {
         box-shadow: inset 0 0 0 1px @borders;
     }
     scrolledwindow.setzer-text-input-scroll:focus-within {
-        box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
-    }
-    textview.setzer-text-input:focus,
-    textview.setzer-text-input:focus-within {
         box-shadow: inset 0 0 0 2px @theme_selected_bg_color;
     }
 }
@@ -168,23 +152,6 @@ def _ensure_css():
     UIZoomManager.add_observer(_reload_css)
 
 
-def style_text_input(text_view, text_margin=9):
-    '''把多行输入框样式落实到 text_view 本身，不创建滚动容器。
-
-    适合已经处在唯一主滚动区里的表单：直接调用本函数后再把
-    text_view 放进布局，避免为垂直滚动再套一层 ScrolledWindow。
-    text_margin 默认 9px，对齐 libadwaita Gtk.Entry 的左右内边距。
-    '''
-    _ensure_css()
-    scaled = UIZoomManager.scale_px(text_margin)
-    text_view.set_left_margin(scaled)
-    text_view.set_right_margin(scaled)
-    # 上下内边距同样取 text_margin（旧版四边一致，这里保持四边一致的简洁行为）
-    text_view.set_top_margin(scaled)
-    text_view.set_bottom_margin(scaled)
-    text_view.add_css_class(VIEW_CSS_CLASS)
-
-
 def create_text_input_card(text_view, min_height=None, max_height=None,
                            min_width=None, hexpand=False, vexpand=False,
                            text_margin=9, hscroll=False):
@@ -206,8 +173,8 @@ def create_text_input_card(text_view, min_height=None, max_height=None,
     for setter in (text_view.set_left_margin, text_view.set_right_margin,
                    text_view.set_top_margin, text_view.set_bottom_margin):
         setter(scaled_margin)
-    text_view.add_css_class(VIEW_CSS_CLASS)
-
+    # 内层 TextView 不挂外观样式类：背景与聚焦环统一由外层
+    # ScrolledWindow 的 :focus-within 绘制，避免内外两层各画一圈聚焦环。
     scrolled = Gtk.ScrolledWindow()
     scrolled.set_policy(
         Gtk.PolicyType.AUTOMATIC if hscroll else Gtk.PolicyType.NEVER,

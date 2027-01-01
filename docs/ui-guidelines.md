@@ -293,7 +293,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 | 类型 | 做法 |
 |------|------|
 | 原生 `Gtk.Entry` / `Gtk.SearchEntry` / `Gtk.SpinButton` / `Adw.EntryRow` | **首选**。沿用 Adwaita / GTK 主题内建外观，不覆盖背景、圆角、边框或聚焦样式，避免与主题、高对比模式冲突 |
-| 多行输入（`Gtk.TextView`） | 统一调用 [text_input_card.py](../setzer/helpers/text_input_card.py) 的 `create_text_input_card()` 或 `style_text_input()`，样式类 `.setzer-text-input-scroll` / `.setzer-text-input`，**不得**再挂 `.card`、`.boxed-list` 或各写一份背景/圆角 CSS |
+| 多行输入（`Gtk.TextView`） | 统一调用 [text_input_card.py](../setzer/helpers/text_input_card.py) 的 `create_text_input_card()`，外观类 `.setzer-text-input-scroll` 只挂在外层 `ScrolledWindow`（内层 `TextView` 不挂外观类），**不得**再挂 `.card`、`.boxed-list` 或各写一份背景/圆角 CSS |
 
 **自绘多行输入框的样式参数（与原生 `Gtk.Entry` 完全同源）**：
 
@@ -302,13 +302,13 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 | 常态底色 | `var(--setzer-entry-fill)`（`color-mix(in srgb, currentColor 10%, transparent)`，即 10% 前景色填充） | 定义在 `style_gtk.css` 的 `window` 变量中，与 libadwaita 内建 `entry` 底色公式一致 |
 | 常驻描边 | 无（`border: none`） | 不画 1px `@borders` 边框（高对比度例外见 §3.5） |
 | 圆角 | **9px**（基准值，随界面缩放由 `zoom_css` 镜像放大） | 对齐 Adwaita / GTK 默认输入框圆角；**禁止** 12px（卡片圆角）、6px 或直角 |
-| 聚焦内环 | 聚焦（`:focus` / `:focus-within`）时画 `inset 0 0 0 2px var(--setzer-entry-focus-ring)`（50% `var(--accent-color)`） | 未聚焦不画环；颜色用 `var(--setzer-entry-focus-ring)`，不用 `@setzer_focus_ring`（60%）或硬编码色 |
+| 聚焦内环 | 外框聚焦（`:focus-within`）时画 `inset 0 0 0 2px var(--setzer-entry-focus-ring)`（50% `var(--accent-color)`） | 只在外层 ScrolledWindow 画一圈，未聚焦不画环；颜色用 `var(--setzer-entry-focus-ring)`，不用 `@setzer_focus_ring`（60%）或硬编码色 |
 | 文字内缩 | 默认 `text_margin=9`（四边 9px，与原生 Entry 左右 `padding: 0 9px` 对齐） | 调用方应尽量用默认值（不传 `text_margin`）；窄表单行内后缀、宽屏代码输入等确需偏离时可显式传值（左右优先对齐 9px 或其整数关系），但禁止改成与相邻原生输入框明显错位的值。占位文字/状态提示左缘与文字内缩一致 |
 | 高对比度兜底 | `prefers-contrast: more` 下常态 `inset 0 0 0 1px @borders`，聚焦 `inset 0 0 0 2px @theme_selected_bg_color` | 已在 `text_input_card.py` 与 `style_gtk.css` 末尾统一实现 |
 
 **绘制结构（避免圆角被盖住的关键）**：
 
-- 多行输入框把 `.setzer-text-input-scroll`（含背景、圆角、聚焦环）挂在外层 **`Gtk.ScrolledWindow`** 上，并设 `overflow = HIDDEN`；内层 `TextView`（含 `> text` 节点）背景必须透明、`border: none`、`box-shadow: none`。把圆角样式直接挂在 `TextView` 上时，其直角背景或滚动视口背景会溢出圆角外框。
+- 多行输入框把 `.setzer-text-input-scroll`（含背景、圆角、聚焦环）挂在外层 **`Gtk.ScrolledWindow`** 上，并设 `overflow = HIDDEN`；内层 `TextView` 不挂 `.setzer-text-input-scroll`，其自身与 `> text` 节点背景必须透明、`border: none`、`box-shadow: none`（内层若再画 `:focus` 聚焦环会与外层叠成两圈）。把圆角样式直接挂在 `TextView` 上时，其直角背景或滚动视口背景会溢出圆角外框。
 - 多行输入框的 **占位文字（placeholder）**：原生 `Gtk.Entry` 自带 `set_placeholder_text()` 与聚焦时占位隐藏行为；`Gtk.TextView` 无原生 placeholder，如业务确需占位提示，叠在 `Gtk.Overlay` 中并使用 `.dimmed` 标签，设 `set_can_target(False)` 让点击直接落到输入框上，并随 buffer 非空隐藏。非必要不添加额外工具提示条。
 - **行为与展示**：
   - 点击输入框任意空白处（含占位文字区域）即聚焦并显示光标；获焦时出现 2px accent 内环，失焦恢复纯填充。
@@ -319,7 +319,7 @@ PDF 页面上的高亮叠加在不可控的纸面、文字和图片上，不是�
 
 | 场景 | 位置 |
 |------|------|
-| 多行输入统一入口（AI prompt、批注正文、评论输入、Commit/片段正文、信函地址、BibTeX 额外字段等） | [text_input_card.py](../setzer/helpers/text_input_card.py) `create_text_input_card()` / `style_text_input()` |
+| 多行输入统一入口（AI prompt、批注正文、评论输入、Commit/片段正文、信函地址、BibTeX 额外字段等） | [text_input_card.py](../setzer/helpers/text_input_card.py) `create_text_input_card()` |
 | Git commit message（多行，引用同一 `--setzer-entry-*` 变量） | `scrolledwindow.git-commit-message` |
 | 胶囊内嵌输入框（预览页码、PDF 查找胶囊） | `.preview-page-entry` / `.preview-search-entry`：底色由外层胶囊承载、圆角 999px 保持胶囊内圆形按钮形态，**聚焦环颜色仍统一用 `var(--setzer-entry-focus-ring)`** |
 | 只读预览块（LaTeX / BibTeX / 代码预览） | 复用 `create_text_input_card()` 外框视觉以保持一致，但 `set_editable(False)` + `set_cursor_visible(False)`，不视为输入框语义 |

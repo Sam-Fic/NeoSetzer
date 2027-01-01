@@ -73,6 +73,25 @@ class InputStyleConsistencyTest(unittest.TestCase):
         self.assertIn('scrolled.set_overflow(Gtk.Overflow.HIDDEN)', self.card_src)
         self.assertIn('text_margin=9', self.card_src)
 
+    def test_inner_textview_never_paints_second_focus_ring(self):
+        # 内层 TextView 不得挂带 :focus 绘制规则的外观类或自写 box-shadow，
+        # 聚焦环只能由外层 .setzer-text-input-scroll:focus-within 画一圈。
+        self.assertNotIn('textview.setzer-text-input', self.card_src)
+        self.assertNotIn('style_text_input', self.card_src)
+        self.assertNotIn('text_view.add_css_class', self.card_src)
+        focus_rules = re.findall(
+            r'([^{}]*:focus(?:-within)?\s*\{[^}]*\})', self.card_src)
+        self.assertTrue(focus_rules)
+        for rule in focus_rules:
+            self.assertTrue(
+                rule.strip().startswith('scrolledwindow.setzer-text-input-scroll:focus-within'),
+                rule)
+
+        bib_src = _read(os.path.join(
+            REPO, 'setzer/dialogs/bibliography_manager/bibliography_manager.py'))
+        self.assertIn('create_text_input_card(', bib_src)
+        self.assertNotIn('style_text_input(', bib_src)
+
     def test_guidelines_documents_global_input_rule(self):
         doc = _read(UI_GUIDELINES)
         self.assertIn('全局统一口径', doc)
