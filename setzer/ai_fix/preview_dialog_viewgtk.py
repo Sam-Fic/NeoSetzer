@@ -35,7 +35,7 @@ from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers.ellipsize import ellipsize_window_title_subtitle
-from setzer.helpers import path as path_helpers
+from setzer.helpers import a11y, path as path_helpers
 from setzer.helpers.text_input_card import create_text_input_card
 
 
@@ -83,6 +83,7 @@ class PreviewDialogView(DialogView):
         # prompt 编辑区（可滚动，monospace）：统一圆角文本输入卡片外观
         self.prompt_buffer = Gtk.TextBuffer()
         self.prompt_view = Gtk.TextView(buffer=self.prompt_buffer)
+        a11y.label_widget(self.prompt_view, _('Prompt'))
         self.prompt_view.set_monospace(True)
         self.prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.prompt_scrolled = create_text_input_card(

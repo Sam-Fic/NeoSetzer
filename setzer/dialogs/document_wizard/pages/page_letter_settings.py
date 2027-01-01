@@ -25,6 +25,7 @@ from gi.repository import Gio, GLib, Gtk, Adw
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.dialogs.document_wizard.pages.page import Page, PageView
+from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row_subtitle
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.widgets.search_highlight import escape_markup
@@ -216,6 +217,7 @@ class LetterSettingsPageView(PageView):
         buffer = Gtk.TextBuffer()
         text_view = Gtk.TextView(buffer=buffer)
         text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        a11y.label_widget(text_view, title)
         text_view.set_tooltip_text(tooltip)
         scrolled = create_text_input_card(
             text_view, min_width=240, min_height=76, vexpand=True,

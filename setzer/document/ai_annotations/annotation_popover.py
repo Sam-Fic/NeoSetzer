@@ -32,6 +32,7 @@ from gi.repository import GLib, Gio, Gdk, Gtk, Pango
 from setzer.app.ui_zoom import UIZoomManager
 from setzer.ai_fix import annotation_images
 
+from setzer.helpers import a11y
 from setzer.helpers.text_input_card import create_text_input_card
 
 
@@ -77,6 +78,7 @@ class AnnotationPopover(Gtk.Popover):
         box.append(title_row)
 
         self.text_view = Gtk.TextView()
+        a11y.label_widget(self.text_view, _('AI Annotation'))
         self.text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.text_view.set_accepts_tab(False)
         self.text_view.set_size_request(-1, UIZoomManager.scale_px(80))

@@ -215,6 +215,7 @@ class GitSectionView(Gtk.Box):
         self.message_scroller.set_size_request(-1, UIZoomManager.scale_px(72))
         self.message_scroller.add_css_class('git-commit-message')
         self.message_text = Gtk.TextView()
+        a11y.label_widget(self.message_text, _('Commit message'))
         self.message_text.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         # 左右 9px 对齐 libadwaita entry 的水平 padding（9px）；顶距 8px 与
         # 原生 Entry 文字首行基线位置接近（Entry 34px 高、文本行高约 18px）。

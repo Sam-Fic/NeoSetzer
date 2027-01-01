@@ -2048,6 +2048,7 @@ class AnnotationPresetDialog(object):
         content.append(instruction_label)
 
         self.instruction_view = Gtk.TextView()
+        a11y.label_widget(self.instruction_view, _('Instruction'))
         self.instruction_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.instruction_view.set_accepts_tab(False)
         content.append(create_text_input_card(
