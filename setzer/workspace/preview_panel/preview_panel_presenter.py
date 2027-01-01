@@ -1513,7 +1513,7 @@ class PreviewPanelPresenter(object):
         # 放在面板 presenter 的顶层（与文件侧栏的用法一致）。
         from setzer.dialogs.dialog_locator import DialogLocator
 
-        self.main_window.activate_action('show-preferences-dialog', None)
+        self.main_window.activate_action('win.show-preferences-dialog', None)
         dialog = DialogLocator.get_dialog('preferences')
         dialog.reveal_page('editor')
 

@@ -244,7 +244,7 @@ class InsertSnippetDialog(DialogView):
         self.close()
         # 设置弹窗由主窗口的 win.show-preferences-dialog 动作打开；
         # 与汉堡菜单、命令面板走同一条入口。
-        self.main_window.activate_action('show-preferences-dialog', None)
+        self.main_window.activate_action('win.show-preferences-dialog', None)
 
     def _create_row(self, snippet, query=''):
         row = Adw.ActionRow()
