@@ -966,7 +966,8 @@ class PageGeneral(object):
         row = Adw.ActionRow()
         title = name + ('  ' + _('(active)') if is_active else '')
         row.set_title(escape_markup(title))
-        subtitle_parts = [executable] if executable else []
+        subtitle_parts = ([path_helpers.collapse_home(executable)]
+                          if executable else [])
         if is_builtin:
             subtitle_parts.append(_('built-in'))
         else:
@@ -1231,7 +1232,9 @@ class PageGeneral(object):
 
                 for path, recursive in valid_entries:
                     row = Adw.ComboRow()
-                    row.set_title(path)
+                    # 展示路径主目录缩写为 ~（ui-guidelines §8.5）；进 markup
+                    # 前转义（gtk-pitfalls §4.8），tooltip 与回调仍用完整路径。
+                    row.set_title(escape_markup(path_helpers.collapse_home(path)))
                     # Long paths keep their beginning and end visible; tooltip
                     # exposes the complete location.
                     ellipsize_row_title(row)
@@ -1247,7 +1250,7 @@ class PageGeneral(object):
                         setting_key, path)
 
                     remove_label = _('Remove {path} from trusted locations').format(
-                        path=path)
+                        path=path_helpers.collapse_home(path))
                     del_btn = Gtk.Button(icon_name='window-close-symbolic')
                     del_btn.set_has_frame(False)
                     del_btn.set_valign(Gtk.Align.CENTER)

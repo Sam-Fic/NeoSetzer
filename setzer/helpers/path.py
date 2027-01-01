@@ -124,6 +124,25 @@ def get_relative_path(filename, base_dir):
         return filename
 
 
+def collapse_home(path):
+    '''把用户主目录前缀缩写成「~」，用于界面展示。
+
+    展示给用户的路径不得露出 /home/<user> 这样的主目录前缀（规范见
+    docs/ui-guidelines.md §8.5）。tooltip 等供定位/复制的完整路径不受此
+    约束。非前缀路径、空值与非字符串原样返回。
+    '''
+    if not isinstance(path, str) or not path:
+        return path
+    home = os.path.expanduser('~')
+    if not home or home == '~':
+        return path
+    if path == home:
+        return '~'
+    if path.startswith(home + os.sep):
+        return '~' + path[len(home):]
+    return path
+
+
 # ---- 可信项目 / 仓库位置 -------------------------------------------------
 #
 # 旧版本只存路径字符串，语义始终是「精确匹配」。新版本可存

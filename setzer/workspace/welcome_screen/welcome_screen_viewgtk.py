@@ -27,6 +27,7 @@ from setzer.helpers.clamp import create_scaled_clamp
 
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_row, ellipsize_row_title
+from setzer.helpers import path as path_helpers
 from setzer.widgets.search_highlight import escape_markup
 
 
@@ -98,7 +99,8 @@ def create_recent_document_row(filename, show_metadata=True):
     # title/subtitle 按 Pango markup 解析（gtk-pitfalls §4.8）：路径里的
     # `&` / `<` / `>` 必须转义，否则整行文本被丢弃。
     row.set_title(escape_markup(os.path.basename(filename)))
-    row.set_subtitle(escape_markup(os.path.dirname(filename)))
+    row.set_subtitle(escape_markup(path_helpers.collapse_home(
+        os.path.dirname(filename))))
     # 文件名与目录都保留头尾（扩展名、路径末端可见）；完整路径见 tooltip。
     ellipsize_row(row)
     row.set_tooltip_text(filename)

@@ -67,6 +67,7 @@ from setzer.app.color_manager import ColorManager
 from setzer.app.font_manager import FontManager
 from setzer.app.service_locator import ServiceLocator
 from setzer.helpers import build_info
+from setzer.helpers import path as path_helpers
 from setzer.helpers.drawing import NEWLINE_SYMBOL_X_SHIFT, NEWLINE_SYMBOL_Y_SHIFT
 from setzer.helpers.ellipsize import ellipsize_window_title
 
@@ -752,7 +753,7 @@ class DiffWindow(Adw.Window):
         title = '{} — {}'.format(self._diff_heading, os.path.basename(path)) if getattr(self, '_diff_heading', None) else os.path.basename(path)
         self.set_title(title)
         self.window_title.set_title(title)
-        self.window_title.set_subtitle(path)
+        self.window_title.set_subtitle(path_helpers.collapse_home(path))
         self.window_title.set_tooltip_text(path)
         rows = align_lines(old_text, new_text)
         if len(rows) > MAX_DIFF_LINES:

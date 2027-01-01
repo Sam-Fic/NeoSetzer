@@ -278,5 +278,46 @@ class TrustedLocationTest(unittest.TestCase):
         self.assertEqual(root, path_helpers.normalize_location('/tmp/paper/chapters'))
 
 
+class CollapseHomeTest(unittest.TestCase):
+
+    def test_home_prefix_is_collapsed(self):
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        return_value='/home/user'):
+            self.assertEqual(
+                path_helpers.collapse_home('/home/user/proj/main.tex'),
+                '~/proj/main.tex')
+            self.assertEqual(
+                path_helpers.collapse_home('/home/user'),
+                '~')
+
+    def test_prefix_boundary_is_path_segment(self):
+        # /home/users 不是 /home/user 的缩写对象（按路径段比较），原样返回。
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        return_value='/home/user'):
+            self.assertEqual(
+                path_helpers.collapse_home('/home/users/proj/main.tex'),
+                '/home/users/proj/main.tex')
+            self.assertEqual(
+                path_helpers.collapse_home('/home/users'),
+                '/home/users')
+
+    def test_outside_home_and_empty_values_are_unchanged(self):
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        return_value='/home/user'):
+            self.assertEqual(
+                path_helpers.collapse_home('/tmp/proj/main.tex'),
+                '/tmp/proj/main.tex')
+            for value in ('', None):
+                self.assertEqual(path_helpers.collapse_home(value), value)
+
+    def test_unresolvable_home_is_unchanged(self):
+        for home in ('', '~'):
+            with mock.patch('setzer.helpers.path.os.path.expanduser',
+                            return_value=home):
+                self.assertEqual(
+                    path_helpers.collapse_home('/tmp/proj/main.tex'),
+                    '/tmp/proj/main.tex')
+
+
 if __name__ == '__main__':
     unittest.main()

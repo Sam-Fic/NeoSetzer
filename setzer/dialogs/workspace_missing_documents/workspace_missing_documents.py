@@ -25,6 +25,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers.ellipsize import ellipsize_row
+from setzer.helpers import path as path_helpers
 
 
 class WorkspaceMissingDocumentsDialog(object):
@@ -73,7 +74,7 @@ class WorkspaceMissingDocumentsDialog(object):
         for filename in self.pending:
             row = Adw.ActionRow()
             row.set_title(os.path.basename(filename) or filename)
-            directory = os.path.dirname(filename)
+            directory = path_helpers.collapse_home(os.path.dirname(filename))
             row.set_subtitle(directory if directory else _('File not found'))
             ellipsize_row(row)
             row.set_tooltip_text(filename)

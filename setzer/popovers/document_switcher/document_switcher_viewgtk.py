@@ -28,6 +28,7 @@ from setzer.helpers import a11y
 from setzer.helpers import clamp as clamp_tiers
 from setzer.helpers.clamp import create_scaled_clamp
 from setzer.helpers.ellipsize import ellipsize_row
+from setzer.helpers import path as path_helpers
 from setzer.widgets.search_highlight import highlight_fuzzy
 from setzer.widgets.search_entry.search_entry import SearchEntry
 from setzer.workspace import document_capabilities
@@ -448,7 +449,8 @@ class DocumentSwitcherView(object):
         row.set_title(highlight_fuzzy(basename + modified_suffix, query))
 
         row.set_tooltip_text(document.get_filename() or displayname)
-        directory = os.path.dirname(document.get_filename() or displayname)
+        directory = path_helpers.collapse_home(
+            os.path.dirname(document.get_filename() or displayname))
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))
         # 文件名与目录都保留头尾（扩展名、路径末端可见），完整路径见 tooltip。
@@ -494,7 +496,7 @@ class DocumentSwitcherView(object):
         # The switcher keeps fuzzy search highlighting; the shared suffix
         # still provides the same pin/remove actions as the welcome page.
         basename = os.path.basename(filename)
-        directory = os.path.dirname(filename)
+        directory = path_helpers.collapse_home(os.path.dirname(filename))
         row.set_title(highlight_fuzzy(basename, query))
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))

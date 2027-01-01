@@ -21,6 +21,7 @@ import os
 from gi.repository import GLib
 
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import path as path_helpers
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.welcome_screen.welcome_screen_viewgtk import (
     attach_recent_row_context_menu,
@@ -200,7 +201,8 @@ class WelcomeScreen(object):
         if not row.get_title():
             # 路径进 title/subtitle 前必须转义（Pango markup，gtk-pitfalls §4.8）。
             row.set_title(escape_markup(os.path.basename(filename)))
-            row.set_subtitle(escape_markup(os.path.dirname(filename)))
+            row.set_subtitle(escape_markup(path_helpers.collapse_home(
+                os.path.dirname(filename))))
 
         parts = []
         try:

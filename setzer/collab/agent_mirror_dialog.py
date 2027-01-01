@@ -27,6 +27,7 @@ from setzer.collab.agent_mirror import (
     launch_direct_collab_agent, session_url_for_mirror)
 from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import clipboard as clipboard_helper, uri_launcher
+from setzer.helpers import path as path_helpers
 
 def _(s):
     import builtins
@@ -106,7 +107,7 @@ class AgentMirrorDialog(DialogView):
         agent_list.append(self.tool_row)
 
         self.mirror_info_row = Adw.ActionRow(title=_('Project Folder'))
-        self.mirror_info_row.set_subtitle(self.root_dir)
+        self.mirror_info_row.set_subtitle(path_helpers.collapse_home(self.root_dir))
         self.mirror_info_row.set_tooltip_text(self.root_dir)
         self.open_folder_icon_button = Gtk.Button(icon_name='folder-open-symbolic')
         self.open_folder_icon_button.set_valign(Gtk.Align.CENTER)

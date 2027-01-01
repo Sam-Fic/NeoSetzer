@@ -820,3 +820,11 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 - Windows 分数缩放（125% / 150% / 175%）由 `UIZoomManager.system_scale` 补偿 GTK4 Win32 后端 floor 掉的小数部分，见 [win_dpi.py](../setzer/helpers/win_dpi.py)：实际生效的总倍率是 **用户 zoom_level × system_scale**（`get_zoom_level()` / `get_effective_level()`）。渲染方读取倍率应走 `get_zoom_level()`，不要直接用 `zoom_level`；界面百分比、reset 判定与快捷键仍相对系统默认（100% = 系统缩放），不要读 `system_scale` 参与显示。
 - 分数缩放下不仅文字/图标要放大，按钮高度、内边距、圆角、标题栏、列表行等**几何量**也要同比：`zoom_css.scale_css_lengths()` 把 libadwaita 主题（`/org/gnome/Adwaita/styles/gtk.css`）与自研 `style_gtk.css` 的 **`px`** 字面值整表乘有效倍率（`pt` 已随 dpi，不动），由 `UIZoomManager` 以更高优先级 provider 装载（主题 750、自研 801、图标 900；有效倍率 1 时全部卸载）。自研镜像必须比原表（USER=800）高 1：原表在 `WorkspaceView` 创建时才装载，晚于 `UIZoomManager.init`，同优先级会被原表反向覆盖回 1×。缩放副本剔除 `@define-color`（颜色仍由原主题/动态强调色决定），主题相对 `url("assets/...")` 改写成 gresource 绝对 URI。模板 CSS 管不到的 Python 几何量（`Gtk.Box(spacing=…)`、`set_margin_*`、measurement 预算、固定行高/缩进、编辑器行距/内边距等）用 `UIZoomManager.scale_px(value)` 换算；图标尺寸优先用 CSS `-gtk-icon-size`（会被图标镜像自动放大），不要 `set_pixel_size` 写死（会绕过缩放）。新增样式若依赖 `em`/`rem`/`%` 作几何量，它们只随字号而非几何倍率放大，需按视觉核对；新增纯几何尺寸用 `px`。
 - 弹窗、浮层与独立辅助窗口的固定尺寸（`set_content_width/height`、`set_default_size`、`set_size_request`、`set_min/max_content_*`）同样以 100% 设计稿基准值传给 `UIZoomManager.scale_px()`，保证 150% 等分数缩放下字体与窗口比例一致、100% 下与 Linux 基准完全相同；由字体/内容/字体测量推导出的动态尺寸不要再乘，避免重复缩放。libadwaita 内建的 `Adw.Clamp` 限宽（`Adw.PreferencesDialog` 默认 640 宽、`PreferencesPage`/`StatusPage` 的 600/400 及标题栏搜索框 400/300）来自 C 默认值，不走 CSS 镜像，必须用 `helpers.clamp` 的 `scale_adw_clamps()` / `scale_preferences_dialog_on_map()` 等比换算：否则弹窗本身随缩放放大后，内容列仍被 100% 的 Clamp 卡住，Windows 上会明显比 Linux 窄。
+
+### 8.5 路径展示
+
+凡是**展示给用户**的文件/目录路径（最近文档副标题、文档切换器、HeaderBar 副标题、缺失文档列表、偏好里的项目目录与信任位置、Diff 窗口路径等），用户主目录前缀必须缩写成 `~`，不得露出 `/home/<user>` 这类系统账号路径；统一调用 [path.py](../setzer/helpers/path.py) 的 `collapse_home()`，禁止各处手写 `replace(os.path.expanduser('~'), '~')` 之类的内联替换。
+
+- **tooltip 与回调不受约束**：tooltip 供定位/复制完整路径，动作回调（删除、信任判断）必须传完整路径——只缩写展示文本，不改传参。
+- **进 Pango markup 前先转义**：路径里的 `&` / `<` / `>` 会吞掉整行文本（gtk-pitfalls §4.8），顺序是 `escape_markup(collapse_home(path))`。
+- 路径本身不翻译，`~` 与省略规则（§3.6）组合使用：头尾保留、中间省略。

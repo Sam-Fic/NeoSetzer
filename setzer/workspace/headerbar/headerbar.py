@@ -20,10 +20,9 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Adw, Gtk
 
-import os.path
-
 from setzer.ai_fix.availability import is_ai_agent_enabled
 from setzer.app.service_locator import ServiceLocator
+from setzer.helpers import path as path_helpers
 from setzer.workspace import document_capabilities
 from setzer.widgets.search_highlight import escape_markup
 
@@ -211,7 +210,7 @@ class HeaderBar(object):
         title = document.get_basename() + mod_text
         dirname = document.get_dirname()
         if dirname != '':
-            subtitle = dirname.replace(os.path.expanduser('~'), '~')
+            subtitle = path_helpers.collapse_home(dirname)
         else:
             subtitle = ''
         self.view.set_document_title(title, subtitle)

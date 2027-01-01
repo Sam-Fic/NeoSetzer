@@ -37,6 +37,7 @@ from setzer.helpers.clamp import (
     create_preferences_subpage, scale_adw_clamps)
 from setzer.helpers.ellipsize import (
     ellipsize_row_title, cap_row_subtitle_width, set_combo_row_value_factory)
+from setzer.helpers import path as path_helpers
 import setzer.document.build_system.phitex_session.phitex_session as phitex_session
 from setzer.dialogs.preferences.pages.page_widgets import (
     create_icon_button, create_install_button)
@@ -726,13 +727,14 @@ class PageBuildSystem(object):
         if directories:
             for path in directories:
                 row = Adw.ActionRow()
-                row.set_title(escape_markup(path))
+                # 展示路径主目录缩写为 ~（ui-guidelines §8.5），tooltip 保留完整路径。
+                row.set_title(escape_markup(path_helpers.collapse_home(path)))
                 row.set_tooltip_text(path)
                 ellipsize_row_title(row)
                 if not os.path.isdir(path):
                     row.set_subtitle(_('Folder no longer exists'))
                 remove_label = _('Remove {path} from project folders').format(
-                    path=path)
+                    path=path_helpers.collapse_home(path))
                 remove_button = Gtk.Button(icon_name='window-close-symbolic')
                 remove_button.set_has_frame(False)
                 remove_button.set_valign(Gtk.Align.CENTER)
