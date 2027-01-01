@@ -77,7 +77,7 @@ class WorkspaceMissingDocumentsDialog(object):
             directory = path_helpers.collapse_home(os.path.dirname(filename))
             row.set_subtitle(directory if directory else _('File not found'))
             ellipsize_row(row)
-            row.set_tooltip_text(filename)
+            row.set_tooltip_text(path_helpers.collapse_home(filename))
             row.set_activatable(False)
             listbox.append(row)
 

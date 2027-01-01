@@ -13,6 +13,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers.ellipsize import ellipsize_row_title
+from setzer.helpers import path as path_helpers
 from setzer.project.package_export import (
     ProjectPackageExporter, find_unsaved_package_documents)
 
@@ -180,7 +181,7 @@ class ExportProjectPackageDialog:
                 label = filename
             row = Adw.ActionRow()
             row.set_title(label)
-            row.set_tooltip_text(filename)
+            row.set_tooltip_text(path_helpers.collapse_home(filename))
             row.set_activatable(False)
             ellipsize_row_title(row)
             listbox.append(row)

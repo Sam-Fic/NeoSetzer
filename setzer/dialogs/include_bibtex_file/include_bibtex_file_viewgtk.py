@@ -29,6 +29,7 @@ from setzer.dialogs.helpers.dialog_viewgtk import DialogView
 from setzer.helpers import animation_prefs
 from setzer.helpers import file_dialog_folder
 from setzer.helpers.ellipsize import ellipsize_middle
+from setzer.helpers import path as path_helpers
 
 
 class FileChooserButton(Gtk.Button):
@@ -114,7 +115,7 @@ class IncludeBibTeXFileView(DialogView):
         button_box.append(folder_icon)
 
         self.button_label = Gtk.Label(label=_('(None)'))
-        # 文件名保留头尾（扩展名可见），完整路径见按钮 tooltip。
+        # 文件名保留头尾（扩展名可见），完整路径见按钮 tooltip（缩写为 ~）。
         ellipsize_middle(self.button_label)
         button_box.append(self.button_label)
 
@@ -222,7 +223,8 @@ class IncludeBibTeXFileView(DialogView):
         self.filename = filename
         if filename:
             self.button_label.set_label(os.path.basename(filename))
-            self.file_chooser_button.set_tooltip_text(filename)
+            self.file_chooser_button.set_tooltip_text(
+                path_helpers.collapse_home(filename))
         else:
             self.button_label.set_label(_('(None)'))
             self.file_chooser_button.set_tooltip_text('')

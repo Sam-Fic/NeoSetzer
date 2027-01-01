@@ -663,7 +663,7 @@ class DiffWindow(Adw.Window):
             title=os.path.basename(path), subtitle=path)
         # 标题是文件名、副标题是完整路径：中间省略保留扩展名与路径末端。
         ellipsize_window_title(self.window_title)
-        self.window_title.set_tooltip_text(path)
+        self.window_title.set_tooltip_text(path_helpers.collapse_home(path))
         self.headerbar.set_title_widget(self.window_title)
         self.toolbar_view.add_top_bar(self.headerbar)
 
@@ -754,7 +754,7 @@ class DiffWindow(Adw.Window):
         self.set_title(title)
         self.window_title.set_title(title)
         self.window_title.set_subtitle(path_helpers.collapse_home(path))
-        self.window_title.set_tooltip_text(path)
+        self.window_title.set_tooltip_text(path_helpers.collapse_home(path))
         rows = align_lines(old_text, new_text)
         if len(rows) > MAX_DIFF_LINES:
             rows = rows[:MAX_DIFF_LINES]

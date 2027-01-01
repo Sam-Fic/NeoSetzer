@@ -26,6 +26,7 @@ from setzer.collab.history_timeline import (
     large_files_from_error)
 from setzer.helpers import a11y
 from setzer.helpers.ellipsize import ellipsize_middle, ellipsize_row
+from setzer.helpers import path as path_helpers
 from setzer.widgets.search_highlight import escape_markup
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
     api_call, base_url_of, build_action_menu, clear_box, copy_text, format_api_error, history_session_usable, make_icon_button,
@@ -547,13 +548,16 @@ class CollabHistoryView(Gtk.Box):
                     orientation=Gtk.Orientation.VERTICAL,
                     spacing=UIZoomManager.scale_px(2))
                 for path in item['files']:
-                    file_label = Gtk.Label(label=path, xalign=0)
+                    file_label = Gtk.Label(
+                        label=path_helpers.collapse_home(path), xalign=0)
                     file_label.add_css_class('caption')
-                    file_label.set_tooltip_text(path)
+                    file_label.set_tooltip_text(path_helpers.collapse_home(path))
                     ellipsize_middle(file_label)
                     files_box.append(file_label)
                 box.append(files_box)
-                row.set_tooltip_text('\n'.join(item['files']))
+                row.set_tooltip_text('\n'.join(
+                    path_helpers.collapse_home(path)
+                    for path in item['files']))
             # 注意：不能用 id(row) 建字典索引——PyGObject 在信号回调或遍历时
             # 可能返回同一底层 GTK 控件的新 Python 包装器，id() 不相等会导致
             # 点击行时查不到 item（表现为「点了没反应、看不到 diff」）。

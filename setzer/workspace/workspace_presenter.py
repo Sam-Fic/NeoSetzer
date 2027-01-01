@@ -26,6 +26,7 @@ from setzer.collab.availability import is_collab_enabled
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.font_manager import FontManager
 from setzer.helpers import animation_prefs, toast
+from setzer.helpers import path as path_helpers
 from setzer.dialogs.dialog_locator import DialogLocator
 
 
@@ -1439,7 +1440,7 @@ class WorkspacePresenter(object):
         page.set_title(title)
         filename = document.get_filename()
         if filename is not None:
-            page.set_tooltip(filename)
+            page.set_tooltip(path_helpers.collapse_home(filename))
         # Adwaita 图标主题没有"未保存"的现成图标（无 document-modified /
         # document-edited-symbolic），用随应用自带的 document-dirty-symbolic。
         # indicator-tooltip 在 adw-tab.ui 里绑的是 tooltip-markup，吃 Pango

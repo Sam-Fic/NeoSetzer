@@ -25,6 +25,7 @@ from setzer.helpers import animation_prefs
 from setzer.helpers.split_widths import EDITOR_MIN_WIDTH
 from setzer.helpers.ellipsize import ellipsize_middle
 from setzer.helpers import scroll_anchor
+from setzer.helpers import path as path_helpers
 from setzer.settings.document_settings import DocumentSettings
 from setzer.document.update_matching_blocks.begin_end_match import is_in_line_comment
 
@@ -259,7 +260,7 @@ class DocumentView(Gtk.Box):
         '''在编辑器与「文件不可用」状态页之间切换。'''
         self._content_unavailable = bool(unavailable)
         if unavailable:
-            path = filename or ''
+            path = path_helpers.collapse_home(filename or '')
             self.unavailable_path.set_text(path)
             self.unavailable_path.set_tooltip_text(path)
             self.content_stack.set_visible_child_name('unavailable')

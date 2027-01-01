@@ -101,9 +101,9 @@ def create_recent_document_row(filename, show_metadata=True):
     row.set_title(escape_markup(os.path.basename(filename)))
     row.set_subtitle(escape_markup(path_helpers.collapse_home(
         os.path.dirname(filename))))
-    # 文件名与目录都保留头尾（扩展名、路径末端可见）；完整路径见 tooltip。
+    # 文件名与目录都保留头尾（扩展名、路径末端可见）；tooltip 同样缩写。
     ellipsize_row(row)
-    row.set_tooltip_text(filename)
+    row.set_tooltip_text(path_helpers.collapse_home(filename))
     return row
 
 
@@ -117,7 +117,7 @@ def create_recovery_row(entry):
     row.set_title(entry.displayname)
     row.set_subtitle(entry.time_str)
     ellipsize_row_title(row)
-    row.set_tooltip_text(entry.displayname)
+    row.set_tooltip_text(path_helpers.collapse_home(entry.displayname))
     row.set_activatable(False)
     return row
 

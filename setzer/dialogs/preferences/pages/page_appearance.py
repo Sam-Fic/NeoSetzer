@@ -1238,7 +1238,7 @@ class PageGeneral(object):
                     # Long paths keep their beginning and end visible; tooltip
                     # exposes the complete location.
                     ellipsize_row_title(row)
-                    row.set_tooltip_text(path)
+                    row.set_tooltip_text(path_helpers.collapse_home(path))
                     model = Gtk.StringList.new([
                         _('Only this location'),
                         _('This location and its subfolders'),

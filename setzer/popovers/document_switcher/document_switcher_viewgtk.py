@@ -448,12 +448,13 @@ class DocumentSwitcherView(object):
         row.set_use_markup(True)
         row.set_title(highlight_fuzzy(basename + modified_suffix, query))
 
-        row.set_tooltip_text(document.get_filename() or displayname)
+        row.set_tooltip_text(path_helpers.collapse_home(
+            document.get_filename() or displayname))
         directory = path_helpers.collapse_home(
             os.path.dirname(document.get_filename() or displayname))
         if directory:
             row.set_subtitle(highlight_fuzzy(directory, query))
-        # 文件名与目录都保留头尾（扩展名、路径末端可见），完整路径见 tooltip。
+        # 文件名与目录都保留头尾（扩展名、路径末端可见），tooltip 同样缩写。
         ellipsize_row(row)
 
         if is_active:

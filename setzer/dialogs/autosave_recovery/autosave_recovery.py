@@ -32,6 +32,7 @@ from gi.repository import Adw, Gtk
 from setzer.app.ui_zoom import UIZoomManager
 
 from setzer.helpers.ellipsize import ellipsize_row_title
+from setzer.helpers import path as path_helpers
 
 
 class AutosaveRecoveryDialog(object):
@@ -78,7 +79,7 @@ class AutosaveRecoveryDialog(object):
             row.set_subtitle(entry.time_str)
             # 文件名可能很长：单行中间省略，完整名称见 tooltip。
             ellipsize_row_title(row)
-            row.set_tooltip_text(entry.displayname)
+            row.set_tooltip_text(path_helpers.collapse_home(entry.displayname))
             row.set_activatable(False)
             listbox.append(row)
         scrolled = Gtk.ScrolledWindow()

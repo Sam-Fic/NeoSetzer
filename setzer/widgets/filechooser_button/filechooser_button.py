@@ -27,6 +27,7 @@ import os.path
 
 from setzer.helpers.ellipsize import ellipsize_middle
 from setzer.helpers import file_dialog_folder
+from setzer.helpers import path as path_helpers
 from setzer.helpers.observable import Observable
 
 
@@ -37,7 +38,7 @@ class FilechooserButtonView(Gtk.Button):
 
         self.button_widget = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
         self.button_label = Gtk.Label(label=_('(None)'))
-        # 文件名保留头尾（扩展名可见），完整路径见 tooltip。
+        # 文件名保留头尾（扩展名可见），tooltip 显示路径（缩写为 ~）。
         ellipsize_middle(self.button_label)
         self.button_widget.append(Gtk.Image(icon_name='document-open-symbolic'))
         self.button_widget.append(self.button_label)
@@ -136,10 +137,10 @@ class FilechooserButton(Observable):
                 # 记住选中的文件夹，供下次文件对话框作初始目录。
                 file_dialog_folder.remember_last_folder(self.filename)
                 self.view.button_label.set_text(os.path.basename(self.filename))
-                # tooltip 显示完整路径：basename 无法区分同名不同目录的文件
-                # (如 project1/main.tex vs project2/main.tex)，tooltip 让用户
-                # 悬停即可确认选的是哪个。
-                self.view.set_tooltip_text(self.filename)
+                # tooltip 显示路径（主目录缩写为 ~）：basename 无法区分同名
+                # 不同目录的文件 (如 project1/main.tex vs project2/main.tex)，
+                # tooltip 让用户悬停即可确认选的是哪个。
+                self.view.set_tooltip_text(path_helpers.collapse_home(self.filename))
                 self.add_change_code('file-set')
 
 

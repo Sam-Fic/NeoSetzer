@@ -729,7 +729,7 @@ class PageBuildSystem(object):
                 row = Adw.ActionRow()
                 # 展示路径主目录缩写为 ~（ui-guidelines §8.5），tooltip 保留完整路径。
                 row.set_title(escape_markup(path_helpers.collapse_home(path)))
-                row.set_tooltip_text(path)
+                row.set_tooltip_text(path_helpers.collapse_home(path))
                 ellipsize_row_title(row)
                 if not os.path.isdir(path):
                     row.set_subtitle(_('Folder no longer exists'))
