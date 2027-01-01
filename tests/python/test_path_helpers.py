@@ -281,8 +281,10 @@ class TrustedLocationTest(unittest.TestCase):
 class CollapseHomeTest(unittest.TestCase):
 
     def test_home_prefix_is_collapsed(self):
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
         with mock.patch('setzer.helpers.path.os.path.expanduser',
-                        return_value='/home/user'):
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
             self.assertEqual(
                 path_helpers.collapse_home('/home/user/proj/main.tex'),
                 '~/proj/main.tex')
@@ -292,8 +294,10 @@ class CollapseHomeTest(unittest.TestCase):
 
     def test_prefix_boundary_is_path_segment(self):
         # /home/users 不是 /home/user 的缩写对象（按路径段比较），原样返回。
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
         with mock.patch('setzer.helpers.path.os.path.expanduser',
-                        return_value='/home/user'):
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
             self.assertEqual(
                 path_helpers.collapse_home('/home/users/proj/main.tex'),
                 '/home/users/proj/main.tex')
@@ -302,8 +306,10 @@ class CollapseHomeTest(unittest.TestCase):
                 '/home/users')
 
     def test_outside_home_and_empty_values_are_unchanged(self):
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
         with mock.patch('setzer.helpers.path.os.path.expanduser',
-                        return_value='/home/user'):
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
             self.assertEqual(
                 path_helpers.collapse_home('/tmp/proj/main.tex'),
                 '/tmp/proj/main.tex')
@@ -317,6 +323,54 @@ class CollapseHomeTest(unittest.TestCase):
                 self.assertEqual(
                     path_helpers.collapse_home('/tmp/proj/main.tex'),
                     '/tmp/proj/main.tex')
+
+
+class DisplayRelpathTest(unittest.TestCase):
+
+    def test_common_dir_is_home_prepends_tilde(self):
+        # 公共目录恰为主目录：裁掉的是 /home/<user> 本身，须补回 ~。
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
+            self.assertEqual(
+                path_helpers.display_relpath(
+                    '/home/user/Desktop/proj/main.tex', '/home/user'),
+                '~/Desktop/proj/main.tex')
+
+    def test_common_dir_ancestor_of_home_shows_tilde_form(self):
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
+            self.assertEqual(
+                path_helpers.display_relpath('/home/user/x/main.tex', '/'),
+                '~/x/main.tex')
+            # 主目录之外的文件不受影响。
+            self.assertEqual(
+                path_helpers.display_relpath('/etc/y/main.tex', '/'),
+                os.path.join('etc', 'y', 'main.tex'))
+
+    def test_common_dir_inside_home_keeps_plain_relpath(self):
+        # 公共目录在主目录之内：裁掉的根不涉及主目录，行为不变。
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
+            self.assertEqual(
+                path_helpers.display_relpath(
+                    '/home/user/Desktop/a/main.tex', '/home/user/Desktop'),
+                os.path.join('a', 'main.tex'))
+
+    def test_common_dir_outside_home_unchanged(self):
+        # 只拦截对 '~' 的展开：normalize_location 会对任意输入调用
+        # expanduser，整只 mock 掉会把绝对路径也改写成主目录。
+        with mock.patch('setzer.helpers.path.os.path.expanduser',
+                        side_effect=lambda p: '/home/user' if p == '~' else p):
+            self.assertEqual(
+                path_helpers.display_relpath(
+                    '/opt/a/main.tex', '/opt'),
+                os.path.join('a', 'main.tex'))
 
 
 if __name__ == '__main__':

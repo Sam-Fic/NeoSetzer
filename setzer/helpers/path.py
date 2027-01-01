@@ -143,6 +143,23 @@ def collapse_home(path):
     return path
 
 
+def display_relpath(filename, common_dir):
+    '''以 common_dir 为基准的展示相对路径，主目录一侧补回「~」前缀。
+
+    同名文件消歧会裁掉公共前缀（先例：标签页标题）；公共目录恰好是主
+    目录（或其祖先）时，裁掉的是 /home/<user> 本身，标题会以 Desktop/
+    裸开头甚至露出 home/<user>（规范见 docs/ui-guidelines.md §8.5）。
+    此时主目录内的文件改从 ~ 起展示；公共目录在主目录之内或之外时，
+    裁掉的根不涉及主目录，维持普通 relpath 行为。
+    '''
+    home = os.path.expanduser('~')
+    if (home and home != '~'
+            and location_contains(common_dir, home)
+            and location_contains(home, filename)):
+        return os.path.join('~', os.path.relpath(filename, home))
+    return os.path.relpath(filename, common_dir)
+
+
 # ---- 可信项目 / 仓库位置 -------------------------------------------------
 #
 # 旧版本只存路径字符串，语义始终是「精确匹配」。新版本可存

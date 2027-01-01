@@ -825,6 +825,7 @@ Diff 面板（PDF 矩形高亮与文本详情共用一套管线）按「审阅�
 
 凡是**展示给用户**的文件/目录路径（最近文档副标题、文档切换器、HeaderBar 副标题、缺失文档列表、偏好里的项目目录与信任位置、Diff 窗口路径等），用户主目录前缀必须缩写成 `~`，不得露出 `/home/<user>` 这类系统账号路径；统一调用 [path.py](../setzer/helpers/path.py) 的 `collapse_home()`，禁止各处手写 `replace(os.path.expanduser('~'), '~')` 之类的内联替换。
 
+- **相对化裁公共前缀时保留 `~`**：同名文件消歧等场景以公共目录为基准取相对路径（`os.path.relpath`），若公共目录是主目录或其祖先，裁掉的正是 `/home/<user>`，标题会以 `Desktop/` 裸开头甚至露出 `home/<user>`。此类场景用 [path.py](../setzer/helpers/path.py) 的 `display_relpath()`：主目录内的文件改从 `~` 起展示（先例：标签页标题）。
 - **tooltip 一并缩写**：tooltip 也面向用户展示，与标题/副标题同样调用 `collapse_home()`；悬停确认「选的是哪个同名文件」看的是目录段，不需要露出主目录。**动作回调不受约束**：删除、信任判断等必须传完整路径——只缩写展示文本，不改传参。
 - **进 Pango markup 前先转义**：路径里的 `&` / `<` / `>` 会吞掉整行文本（gtk-pitfalls §4.8），顺序是 `escape_markup(collapse_home(path))`。
 - 路径本身不翻译，`~` 与省略规则（§3.6）组合使用：头尾保留、中间省略。

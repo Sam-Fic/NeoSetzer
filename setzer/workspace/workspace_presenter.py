@@ -1493,11 +1493,12 @@ class WorkspacePresenter(object):
                 common_dir = os.path.commonpath(
                     [os.path.dirname(filename) for filename in filenames])
                 for document, filename in zip(group, filenames):
-                    titles[document] = os.path.relpath(filename, common_dir)
+                    titles[document] = path_helpers.display_relpath(
+                        filename, common_dir)
             except ValueError:
                 # Windows 跨盘符时没有公共前缀，退回完整路径。
                 for document, filename in zip(group, filenames):
-                    titles[document] = filename
+                    titles[document] = path_helpers.collapse_home(filename)
         return titles
 
     def _get_page_title(self, document):
