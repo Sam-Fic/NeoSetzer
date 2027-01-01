@@ -398,5 +398,31 @@ class TypstInterpreterErrorNoticeTest(unittest.TestCase):
         namespace['toast'].show.assert_called_once()
 
 
+class TypstSharedUiInterfaceTest(unittest.TestCase):
+    '''TypstBuildSystem 的兼容方法必须遵守共享界面所依赖的 BuildSystem 契约。'''
+
+    def _load_method(self, name):
+        path = Path(REPO) / 'setzer/document/build_system/typst/typst_build_system.py'
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        cls = next(node for node in tree.body
+                   if isinstance(node, ast.ClassDef)
+                   and node.name == 'TypstBuildSystem')
+        method = next(node for node in cls.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == name)
+        namespace = {}
+        exec(compile(ast.Module(body=[method], type_ignores=[]),
+                     str(path), 'exec'), namespace)
+        return namespace[name]
+
+    def test_describe_interpreter_returns_engine_and_source_pair(self):
+        describe = self._load_method('describe_interpreter')
+        self.assertEqual(describe(SimpleNamespace()), ('typst', None))
+
+    def test_describe_interpreter_fallback_exists_for_shared_menu(self):
+        fallback = self._load_method('describe_interpreter_fallback')
+        self.assertIsNone(fallback(SimpleNamespace()))
+
+
 if __name__ == '__main__':
     unittest.main()

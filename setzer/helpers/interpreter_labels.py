@@ -10,6 +10,7 @@ _INTERPRETER_NAMES = {
     'lualatex': 'LuaLaTeX',
     'tectonic': 'Tectonic',
     'phitex': 'PhiTeX',
+    'typst': 'Typst',
 }
 
 

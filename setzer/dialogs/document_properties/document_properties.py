@@ -176,17 +176,27 @@ class DocumentPropertiesDialog(object):
         '''只读行：显示当前生效的引擎及其来源（注释 / 本文档 / 项目 / 偏好）。'''
         row = self.view.row_interpreter
         doc = self.document
-        build_system = getattr(doc, 'build_system', None) if doc is not None else None
+        row.set_visible(False)
+        if doc is None or not doc.is_latex_document():
+            row.set_subtitle('')
+            return
+        build_system = getattr(doc, 'build_system', None)
         if build_system is None:
             row.set_subtitle('')
             return
+        row.set_visible(True)
         engine, source = build_system.describe_interpreter()
         if not engine:
             row.set_subtitle('')
             return
-        row.set_subtitle(_('{engine} ({source})').format(
-            engine=interpreter_name(engine),
-            source=interpreter_source(source)))
+        source_label = interpreter_source(source)
+        engine_label = interpreter_name(engine)
+        if source_label:
+            subtitle = _('{engine} ({source})').format(
+                engine=engine_label, source=source_label)
+        else:
+            subtitle = engine_label
+        row.set_subtitle(subtitle)
 
     def _sync_magic_hint(self):
         '''注释顶掉了用户选的引擎时，建议改用 PhiTeX——但只在它真能解决时提。

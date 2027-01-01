@@ -320,7 +320,13 @@ class TypstBuildSystem(Observable):
         return 'typst'
 
     def describe_interpreter(self, text=None):
-        return 'Typst'
+        # 与 BuildSystem.describe_interpreter 同签名：文档属性等共用界面按
+        # (引擎, 来源) 解包。Typst 没有可选解释器链，来源留空。
+        return 'typst', None
+
+    def describe_interpreter_fallback(self):
+        # ShortcutsBar 对所有文档无条件查询该接口；Typst 没有每文档覆盖。
+        return None
 
     def get_active_profile_name(self):
         return None

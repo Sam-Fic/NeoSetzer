@@ -249,6 +249,64 @@ class InterpreterFallbackTest(unittest.TestCase):
 
 class InterpreterLabelsTest(unittest.TestCase):
 
+    def test_typst_fixed_engine_label(self):
+        self.assertEqual(labels.interpreter_name('typst'), 'Typst')
+
+    def test_properties_row_omits_empty_source_parentheses(self):
+        class Row:
+            subtitle = None
+            visible = None
+
+            def set_subtitle(self, text):
+                self.subtitle = text
+
+            def set_visible(self, visible):
+                self.visible = visible
+
+        row = Row()
+        dialog = types.SimpleNamespace(
+            view=types.SimpleNamespace(row_interpreter=row),
+            document=types.SimpleNamespace(
+                is_latex_document=lambda: True,
+                build_system=types.SimpleNamespace(
+                    describe_interpreter=lambda: ('typst', None))))
+        namespace = {
+            '_': lambda text: text,
+            'interpreter_name': labels.interpreter_name,
+            'interpreter_source': labels.interpreter_source,
+        }
+        sync_row = load_method(DOCUMENT_PROPERTIES, 'DocumentPropertiesDialog',
+                               '_sync_interpreter_row', namespace)
+        sync_row(dialog)
+        self.assertEqual(row.subtitle, 'Typst')
+        self.assertTrue(row.visible)
+
+    def test_non_latex_document_hides_interpreter_row(self):
+        class Row:
+            subtitle = 'stale'
+            visible = True
+
+            def set_subtitle(self, text):
+                self.subtitle = text
+
+            def set_visible(self, visible):
+                self.visible = visible
+
+        row = Row()
+        dialog = types.SimpleNamespace(
+            view=types.SimpleNamespace(row_interpreter=row),
+            document=types.SimpleNamespace(is_latex_document=lambda: False))
+        namespace = {
+            '_': lambda text: text,
+            'interpreter_name': labels.interpreter_name,
+            'interpreter_source': labels.interpreter_source,
+        }
+        sync_row = load_method(DOCUMENT_PROPERTIES, 'DocumentPropertiesDialog',
+                               '_sync_interpreter_row', namespace)
+        sync_row(dialog)
+        self.assertFalse(row.visible)
+        self.assertEqual(row.subtitle, '')
+
     def test_known_engine_names(self):
         self.assertEqual(labels.interpreter_name('phitex'), 'PhiTeX')
         self.assertEqual(labels.interpreter_name('pdflatex'), 'PDFLaTeX')
