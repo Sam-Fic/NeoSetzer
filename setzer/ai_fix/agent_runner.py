@@ -124,8 +124,17 @@ TERMINAL_CHAIN = [
     ('cool-retro-term',  {'sep': '-e', 'workdir_arg': None}),
 
     # === Windows 系 ===
-    # Windows Terminal: wt --cwd=<dir> -- <command...>
-    ('wt',               {'sep': '--', 'workdir_arg': '--cwd'}),
+    # Windows Terminal: wt --startingDirectory <dir> -- powershell.exe -NoProfile -EncodedCommand <b64>
+    #
+    # 不能用 --cwd：wt 用 CLI11 解析参数，工作目录只认 -d/--startingDirectory，
+    # 未知 flag 会直接弹 Error 对话框（"The following arguments were not expected"）。
+    # 也不能把 Agent argv 直接交给 wt：wt 会先把 argv 拼回一条命令行字符串，
+    # 再按 ';' 拆成多条命令、按空格重新加引号，prompt 里的分号 / 双引号会把
+    # 内层命令截断。因此把内层命令包进 PowerShell -EncodedCommand，wt 只看
+    # 到一个纯 base64 的参数（不含空格和分号）。
+    ('wt',               {'sep': '--', 'workdir_arg': ('--startingDirectory',),
+                          'encoded_shell': ['powershell.exe', '-NoProfile',
+                                            '-EncodedCommand']}),
     # PowerShell: 不能用 -Command 直接接参数——PowerShell 会把后面的参数
     # 当命令文本再解析一遍。改为 -EncodedCommand，由
     # _build_terminal_command 生成 base64(UTF-16LE) 脚本，参数用单引号字面量
@@ -270,6 +279,22 @@ def edited_tool_config(original, name, executable, headed_template,
     return tool
 
 
+def _terminal_spec_for(name):
+    '''按终端名查 TERMINAL_CHAIN 的 spec 副本；未收录返回 None。
+
+    比较时忽略大小写、目录前缀与 .exe 后缀：Windows 下用户填
+    "wt.exe"、"powershell.exe" 或完整路径也能命中内置 spec，而不是退回
+    无 workdir 的通用默认值。
+    '''
+    base = os.path.basename(str(name).replace('\\', '/')).lower()
+    if base.endswith('.exe'):
+        base = base[:-4]
+    for chain_name, chain_spec in TERMINAL_CHAIN:
+        if chain_name == base:
+            return dict(chain_spec)
+    return None
+
+
 def detect_terminal(user_terminal_cmd=None):
     '''检测可用终端，返回 (terminal_executable, spec_dict) 或 None。
 
@@ -300,8 +325,8 @@ def detect_terminal(user_terminal_cmd=None):
             if path:
                 # 用户指定的终端若在已知 spec 表里，复用其 sep/workdir_arg；
                 # 否则默认用 '--' 分隔（对大多数现代终端安全）。
-                spec = next((dict(s) for n, s in TERMINAL_CHAIN if n == name),
-                            {'sep': '--', 'workdir_arg': None})
+                spec = (_terminal_spec_for(name)
+                        or {'sep': '--', 'workdir_arg': None})
                 if extra_args:
                     spec['extra_args'] = extra_args
                 return (path, spec)
@@ -477,6 +502,15 @@ def _build_terminal_command(terminal_path, spec, cwd, inner_args):
         final_cmd.append('-EncodedCommand')
         final_cmd.append(_powershell_encoded_command(
             inner_args, escape_native_quotes))
+    elif inner_args and spec.get('encoded_shell'):
+        # wt 这类会把 argv 拼回字符串再拆词的终端：只把 shell 与 base64 交给
+        # 它，prompt 原文留在编码脚本里，不经过分号切分与引号重排。
+        # 内层 shell 是 Windows PowerShell 5.1，同样需要 native 引号转义。
+        final_cmd.append(sep)
+        final_cmd.extend(spec['encoded_shell'])
+        shell_name = os.path.basename(spec['encoded_shell'][0]).lower()
+        final_cmd.append(_powershell_encoded_command(
+            inner_args, shell_name.startswith('powershell')))
     elif inner_args:
         final_cmd.append(sep)
         final_cmd.extend(inner_args)
