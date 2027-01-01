@@ -32,7 +32,7 @@ from gi.repository import Adw, GLib, Gtk, Pango
 
 from setzer.app.service_locator import ServiceLocator
 from setzer.app.ui_zoom import UIZoomManager
-from setzer.helpers import toast
+from setzer.helpers import a11y, toast
 from setzer.helpers.text_input_card import create_text_input_card
 from setzer.workspace.sidebar.collab_page.panel_helpers import (
     ProjectFilterMixin, call_with_supported_kwargs, chat_for_project, confirm_recall_chat,
@@ -315,6 +315,7 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
 
         self.composer_view = Gtk.TextView()
         self.composer_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        a11y.label_widget(self.composer_view, _('Post Comment'))
         card = create_text_input_card(
             self.composer_view, min_height=64, max_height=140, text_margin=9)
         self.composer_inner.append(card)
@@ -358,6 +359,7 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
         self._comments_page = comments_stack_page
 
         # ---- Chat 页 ----
+        # 输入区固定在消息列表上方，消息最新在最上（ui-guidelines §5.8）。
         chat_tab = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.chat_scroller = Gtk.ScrolledWindow()
         self.chat_scroller.set_vexpand(True)
@@ -368,12 +370,12 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
         for setter in (self.chat_list_box.set_margin_top, self.chat_list_box.set_margin_bottom):
             setter(UIZoomManager.scale_px(8))
         self.chat_scroller.set_child(self.chat_list_box)
-        chat_tab.append(self.chat_scroller)
 
-        compose_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        compose_wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=UIZoomManager.scale_px(6))
         for setter in (compose_wrap.set_margin_start, compose_wrap.set_margin_end):
             setter(UIZoomManager.scale_px(12))
-        compose_wrap.set_margin_bottom(UIZoomManager.scale_px(10))
+        compose_wrap.set_margin_top(UIZoomManager.scale_px(10))
+        compose_wrap.set_margin_bottom(UIZoomManager.scale_px(4))
         self.attach_btn = Gtk.ToggleButton(label=_('Link current file and line'))
         self.attach_btn.set_halign(Gtk.Align.START)
         self.attach_btn.set_tooltip_text(
@@ -404,12 +406,8 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
         self.reply_bar.set_visible(False)
         compose_wrap.prepend(self.reply_bar)
         compose_wrap.append(input_row)
-        chat_tab.append(compose_wrap)
 
         self.agent_hint_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=UIZoomManager.scale_px(6))
-        for setter in (self.agent_hint_box.set_margin_start, self.agent_hint_box.set_margin_end):
-            setter(UIZoomManager.scale_px(12))
-        self.agent_hint_box.set_margin_bottom(UIZoomManager.scale_px(8))
         self.agent_hint_label = Gtk.Label(xalign=0)
         self.agent_hint_label.set_wrap(True)
         self.agent_hint_label.add_css_class('caption')
@@ -422,7 +420,10 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
         self.agent_launch_btn.connect('clicked', self._on_launch_agent_clicked)
         self.agent_hint_box.append(self.agent_launch_btn)
         self.agent_hint_box.set_visible(False)
-        chat_tab.append(self.agent_hint_box)
+        compose_wrap.append(self.agent_hint_box)
+
+        chat_tab.append(compose_wrap)
+        chat_tab.append(self.chat_scroller)
 
         chat_stack_page = self.stack.add_titled_with_icon(
             chat_tab, 'chat', _('Chat'), 'chat-message-new-symbolic')
@@ -795,6 +796,8 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
     # ---------- Chat 渲染与交互 ----------
 
     def _render_chat(self, session, eff_pid=None):
+        # session 消息按旧→新保存，_chat_row_order 同步保存这个顺序（便于前缀复用）；
+        # 界面展示则反向，最新消息挂在列表最上方（ui-guidelines §5.8）。
         if eff_pid is None:
             eff_pid = self.effective_project_id()
         raw = chat_for_project(session, eff_pid)
@@ -810,16 +813,16 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
             common_prefix += 1
 
         vadj = self.chat_scroller.get_vadjustment()
-        near_bottom = True
+        near_top = True
         if vadj is not None:
-            near_bottom = (vadj.get_value() + vadj.get_page_size()
-                           >= vadj.get_upper() - 80)
+            near_top = vadj.get_value() <= 80
 
-        if common_prefix < len(prev_ids):
+        rebuild = common_prefix < len(prev_ids)
+        if rebuild:
             keep = set(new_ids)
-            for mid in list(self._chat_rows.keys()):
-                if mid not in keep:
-                    self._chat_rows.pop(mid)
+            self._chat_rows = {
+                mid: row for mid, row in self._chat_rows.items() if mid in keep
+            }
             for child in list(self.chat_list_box):
                 self.chat_list_box.remove(child)
             self._chat_row_order = []
@@ -827,23 +830,23 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
 
         added_any = False
         my_name = (getattr(session, 'user_name', None) or '').strip().lower()
-        for m in messages[common_prefix if common_prefix >= len(prev_ids) else 0:]:
+        for m in messages[0 if rebuild else common_prefix:]:
             mid = m.get('id')
             if mid in self._chat_rows and mid in self._chat_row_order:
                 continue
             row = self._chat_rows.get(mid) or self._make_chat_row(m, my_name)
             self._chat_rows[mid] = row
-            self.chat_list_box.append(row)
+            self.chat_list_box.prepend(row)
             self._chat_row_order.append(mid)
             added_any = True
 
-        if added_any and near_bottom:
-            GLib.idle_add(self._scroll_chat_to_bottom)
+        if added_any and near_top:
+            GLib.idle_add(self._scroll_chat_to_top)
 
-    def _scroll_chat_to_bottom(self):
+    def _scroll_chat_to_top(self):
         vadj = self.chat_scroller.get_vadjustment()
         if vadj is not None:
-            vadj.set_value(max(0.0, vadj.get_upper() - vadj.get_page_size()))
+            vadj.set_value(0.0)
         return False
 
     def _make_chat_row(self, m, my_name):
@@ -982,7 +985,7 @@ class CollabDiscussWindow(ProjectFilterMixin, Adw.Window):
             self.chat_entry.set_text('')
             self._set_reply_target(None)
             self._mark_chat_read_for_view(session, target_pid)
-            GLib.idle_add(self._scroll_chat_to_bottom)
+            GLib.idle_add(self._scroll_chat_to_top)
             GLib.timeout_add(1200, self._delayed_agent_hint_refresh)
 
     def _mark_chat_read_for_view(self, session, eff_pid):
