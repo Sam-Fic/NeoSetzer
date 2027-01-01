@@ -31,6 +31,18 @@ class PortalPathTest(unittest.TestCase):
                 sandbox.is_document_portal_path(host_file, runtime))
             self.assertFalse(sandbox.is_document_portal_path('', runtime))
 
+    def test_platform_without_getuid_is_not_a_portal(self):
+        # Windows 的 os 没有 getuid，也没有 document portal；不能因此抛异常。
+        class OsWithoutGetuid:
+            def __getattr__(self, name):
+                if name == 'getuid':
+                    raise AttributeError(name)
+                return getattr(os, name)
+
+        with mock.patch.object(sandbox, 'os', OsWithoutGetuid()):
+            self.assertFalse(
+                sandbox.is_document_portal_path('/tmp/main.tex', runtime_dir=''))
+
 
 class PortalGitTest(unittest.TestCase):
     '''Git runs on the host, where a portal folder has another path.'''

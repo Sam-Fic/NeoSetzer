@@ -321,7 +321,9 @@ def is_document_portal_path(path, runtime_dir=None):
     runtime = runtime_dir if runtime_dir is not None else os.environ.get('XDG_RUNTIME_DIR')
     if runtime:
         roots.append(os.path.join(runtime, 'doc'))
-    roots.append(os.path.join('/run/user', str(os.getuid()), 'doc'))
+    # Windows 的 os 没有 getuid；那里也没有 document portal。
+    if hasattr(os, 'getuid'):
+        roots.append(os.path.join('/run/user', str(os.getuid()), 'doc'))
     try:
         real = os.path.realpath(os.path.abspath(path))
     except OSError:
