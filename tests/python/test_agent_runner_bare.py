@@ -25,8 +25,10 @@
 '''
 
 import ast
+import base64
 import builtins
 import os
+import subprocess
 import sys
 import types
 import unittest
@@ -72,7 +74,12 @@ class RunHeadedBareTest(unittest.TestCase):
         self.assertEqual(final_cmd, ['/usr/bin/gnome-terminal',
                                      '--working-directory=/tmp/proj', '--', 'opencode'])
         self.assertEqual(kwargs['cwd'], '/tmp/proj')
-        self.assertTrue(kwargs['start_new_session'])
+        if sys.platform == 'win32':
+            # Windows 用 CREATE_NEW_PROCESS_GROUP 达到脱离进程组的效果。
+            self.assertEqual(kwargs['creationflags'],
+                             subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            self.assertTrue(kwargs['start_new_session'])
 
     def test_unavailable_tool(self):
         '''executable 不在 host PATH：返回失败提示，不启动终端。'''
@@ -185,6 +192,78 @@ class RunHeadedTest(unittest.TestCase):
 
         self.assertIs(success, False)
         self.assertIn('terminal', msg.lower())
+
+
+WT_TERMINAL_PATH = r'C:\Users\u\AppData\Local\Microsoft\WindowsApps\wt.exe'
+
+
+class WindowsTerminalTest(unittest.TestCase):
+    '''Windows Terminal (wt) 启动组装。
+
+    回归：wt 不认 --cwd（CLI11 直接报 unexpected arguments 弹窗），只认
+    -d/--startingDirectory；且 wt 会把 argv 拼回字符串按 ';' 拆成多条命令，
+    prompt 里的分号 / 引号必须留在 PowerShell -EncodedCommand 脚本里。
+    '''
+
+    def setUp(self):
+        self.popen_patch = mock.patch.object(agent_runner.subprocess, 'Popen')
+        self.popen_patch.start()
+        self.addCleanup(self.popen_patch.stop)
+
+    def _wt_info(self):
+        with mock.patch.object(
+                agent_runner, '_which_on_host',
+                side_effect=lambda name: WT_TERMINAL_PATH if name == 'wt' else None):
+            info = agent_runner.detect_terminal(None)
+        self.assertIsNotNone(info)
+        return info
+
+    def test_auto_detect_wt_uses_starting_directory(self):
+        '''工作目录参数是 --startingDirectory，不能再出现 --cwd。'''
+        path, spec = self._wt_info()
+        self.assertEqual(path, WT_TERMINAL_PATH)
+        self.assertEqual(spec['workdir_arg'], ('--startingDirectory',))
+        cmd = agent_runner._build_terminal_command(
+            path, spec, r'C:\My Project', [])
+        self.assertEqual(
+            cmd, [WT_TERMINAL_PATH, '--startingDirectory', r'C:\My Project'])
+        self.assertNotIn('--cwd', cmd)
+
+    def test_agent_command_is_wrapped_in_encoded_powershell(self):
+        '''prompt 的分号 / 引号只在 base64 脚本里，wt 收到的参数不含分号。'''
+        prompt = 'fix it\'s; "quoted" ; second line'
+        tool = {'name': 'claude', 'executable': 'claude',
+                'headed_template': ['claude', '{prompt}']}
+        info = self._wt_info()
+        with mock.patch.object(agent_runner, 'detect_terminal', return_value=info), \
+             mock.patch.object(agent_runner, 'is_flatpak', return_value=False):
+            success, _ = agent_runner.run_headed(
+                tool, prompt, r'C:\My Project', None)
+
+        self.assertTrue(success)
+        final_cmd = _popen_calls()[0][0]
+        self.assertEqual(final_cmd[:5], [
+            WT_TERMINAL_PATH, '--startingDirectory', r'C:\My Project', '--',
+            'powershell.exe'])
+        self.assertEqual(final_cmd[5:7], ['-NoProfile', '-EncodedCommand'])
+        self.assertEqual(len(final_cmd), 8)
+        self.assertTrue(all(';' not in arg for arg in final_cmd))
+        # 内层是 Windows PowerShell 5.1，native 参数里的双引号按 CRT 规则转义。
+        script = base64.b64decode(final_cmd[7]).decode('utf-16-le')
+        self.assertEqual(
+            script,
+            '& \'claude\' \'fix it\'\'s; \\"quoted\\" ; second line\'')
+
+    def test_custom_wt_exe_entry_reuses_builtin_spec(self):
+        '''用户在偏好里填 wt.exe 或完整路径也命中内置 wt spec。'''
+        with mock.patch.object(agent_runner, '_which_on_host',
+                               return_value=WT_TERMINAL_PATH):
+            info = agent_runner.detect_terminal(r'"C:\Apps\wt.exe" --maximized')
+        self.assertIsNotNone(info)
+        _, spec = info
+        self.assertEqual(spec['workdir_arg'], ('--startingDirectory',))
+        self.assertEqual(spec['extra_args'], ['--maximized'])
+        self.assertIn('encoded_shell', spec)
 
 
 class ResolveToolConfigTest(unittest.TestCase):

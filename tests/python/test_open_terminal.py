@@ -23,6 +23,7 @@
 
 import builtins
 import os
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -73,7 +74,12 @@ class LaunchPlainTerminalTest(unittest.TestCase):
         self.assertEqual(final_cmd, ['/usr/bin/gnome-terminal', '--working-directory=/tmp/proj'])
         self.assertNotIn('--', final_cmd)
         self.assertEqual(kwargs['cwd'], '/tmp/proj')
-        self.assertTrue(kwargs['start_new_session'])
+        if sys.platform == 'win32':
+            # Windows 用 CREATE_NEW_PROCESS_GROUP 达到脱离进程组的效果。
+            self.assertEqual(kwargs['creationflags'],
+                             subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            self.assertTrue(kwargs['start_new_session'])
 
     def test_ptyxis_opens_new_window_in_cwd(self):
         '''ptyxis 只有显式新建窗口时才应用 --working-directory。'''
